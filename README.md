@@ -1,0 +1,367 @@
+# BizLog
+
+![License: ISC](https://img.shields.io/badge/license-ISC-3178c6)
+![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)
+![Solid.js](https://img.shields.io/badge/built%20with-Solid.js-2c4f7c)
+![PWA](https://img.shields.io/badge/installable-PWA-5A0FC8)
+![Backend](https://img.shields.io/badge/backend-none-lightgrey)
+
+A tiny, fast expense and mileage logger for people who run a small business and need their bookkeeping to survive an audit — without spending more than a few seconds on it.
+
+Log a purchase or a trip from your phone, attach a photo if you have one, and it lands in a Google Sheet with a linked receipt in Google Drive, named so the two are obviously the same record. Browse, search, and edit everything you've ever logged right in the app — the Sheet and Drive folder are the storage layer, not something you need to open to fix a typo. No backend, no database, no monthly bill — it's a static site that talks to your own Google account.
+
+- **One tap to log.** Amount, vendor, category, done. Photo optional but encouraged.
+- **The Ledger.** Every entry you've ever logged, searchable and editable, right in the app — grouped by month with running totals.
+- **Multiple businesses.** Switch between them from the top bar; each gets its own Drive folder and Sheet.
+- **Works with no signal.** Entries queue on your phone and sync the next time you're online.
+- **Installable.** Add it to your home screen and it opens like a native app.
+- **Nothing to host.** Deploys as a static site on GitHub Pages. Your data lives in your own Google Drive, not on a server anyone runs.
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="250" alt="Home screen: recent entries, with a notice that one is waiting to sync">
+  &nbsp;
+  <img src="docs/screenshots/ledger.png" width="250" alt="The Ledger: every entry, grouped by month with running totals">
+  &nbsp;
+  <img src="docs/screenshots/expense-form.png" width="250" alt="Logging an expense with an attached receipt photo">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/ledger-desktop.png" width="640" alt="The Ledger on a desktop browser">
+</p>
+
+---
+
+## Contents
+
+- [Quick start](#quick-start)
+- [Google Cloud setup](#google-cloud-setup)
+- [Adding a business](#adding-a-business)
+- [Logging entries](#logging-entries)
+- [The Ledger — viewing and editing what you've already logged](#the-ledger--viewing-and-editing-what-youve-already-logged)
+- [Installing to your home screen](#installing-to-your-home-screen)
+- [Backup and multiple devices](#backup-and-multiple-devices)
+- [Does this actually satisfy the IRS?](#does-this-actually-satisfy-the-irs)
+- [Sheet schema](#sheet-schema)
+- [Deploying your own copy](#deploying-your-own-copy)
+- [Development](#development)
+- [Architecture at a glance](#architecture-at-a-glance)
+- [Customizing](#customizing)
+- [Privacy and data](#privacy-and-data)
+- [Known limitations](#known-limitations)
+- [Troubleshooting](#troubleshooting)
+- [License](#license)
+
+---
+
+## Quick start
+
+You'll need [Node.js](https://nodejs.org) 20+ and a Google account. The repo pins its package manager version, so [corepack](https://nodejs.org/api/corepack.html) will pick the right `pnpm` automatically if you have it; otherwise any recent `pnpm` is fine.
+
+```bash
+pnpm install
+cp .env.example .env  # then fill in VITE_GOOGLE_CLIENT_ID — see Google Cloud setup, below
+pnpm dev
+```
+
+The dev server prints a `localhost` URL. Note that it ends in `/bizlog/` — that's the app's base path (see [Deploying your own copy](#deploying-your-own-copy)) — so open `http://localhost:5173/bizlog/`, not just the host and port. Sign in with Google and add your first business.
+
+To try it on a real phone as you work, see [Development](#development). When you're ready to ship it, see [Deploying your own copy](#deploying-your-own-copy).
+
+---
+
+## Google Cloud setup
+
+BizLog talks to Google Sheets and Google Drive directly from your browser — there's no server in between. To do that, it needs its own OAuth client ID. This takes about ten minutes and is a one-time setup per deployment (if you fork this for your own use, you make your own — see [Deploying your own copy](#deploying-your-own-copy)).
+
+Google reorganized this part of the console during 2025–2026 into what it now calls the **Google Auth Platform** — four tabs (Branding / Audience / Data access / Clients) instead of the old single "OAuth consent screen" page. The steps below match that current layout; if Google reshuffles it again, the same four concepts (who you are, who can sign in, what you're asking for, and the actual client ID) will still exist somewhere under **APIs & Services**.
+
+Steps 1–2 below (creating the project and enabling the two APIs) are the only parts of this Google actually exposes an API for, so they can be scripted — run `./scripts/gcp-setup.sh` if you have the [gcloud CLI](https://cloud.google.com/sdk/docs/install) installed and want to skip ahead to step 3. Everything from step 3 onward is console-only: there's no supported API or Terraform resource for OAuth consent screen configuration or client creation. (The one that used to exist for this, the IAP OAuth Admin API, was shut down entirely in March 2026 — and even before that, it only produced internal-only clients locked to IAP with no way to set JavaScript origins, so it was never actually usable for a public single-page app like this one anyway.)
+
+1. Go to [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate) and create a new project. Billing is not required for any of this. After it's created, make sure the project switcher at the top of the console actually shows your new project selected — every link below acts on whichever project is currently selected.
+2. **APIs & Services → Library**: search for and enable both **Google Sheets API** and **Google Drive API**. The first time you enable an API in a project through the console, Google may show a short one-time helper asking how you'll use it — pick the option about **accessing user data** (as opposed to a service account or API key for your own app-internal data). BizLog reads and writes the _signed-in user's own_ Sheets and Drive files, so that's the correct path either way the prompt is worded. (This prompt is a console-UI nicety only — it doesn't appear, and doesn't matter, if you enable the APIs via the script or `gcloud` directly.)
+3. **Configure the consent screen** — go to [console.cloud.google.com/auth/branding](https://console.cloud.google.com/auth/branding) (or **APIs & Services → OAuth consent screen**, or search "OAuth" in the console's top search bar — all three land in the same place). A fresh project shows "Google Auth Platform not configured yet" — click **Get started** and fill in the 4-step wizard:
+   - **App Information**: an app name (e.g. "BizLog") and a support email.
+   - **Audience**: choose **External** (Internal is only available inside a Google Workspace organization, and most people running this don't have one for a personal project).
+   - **Contact Information**: an email for Google's own policy notices.
+   - **Finish**: accept the policy and create.
+4. **Add yourself as a test user** — [console.cloud.google.com/auth/audience](https://console.cloud.google.com/auth/audience) → **Test users** → **Add users** → your own Google account email. An External app starts in "Testing" status, and only accounts on this list can sign in until you publish it — everyone else gets an `access_blocked`/403 error.
+5. **Add the scopes** — [console.cloud.google.com/auth/scopes](https://console.cloud.google.com/auth/scopes) → **Add or remove scopes** → use the **Manually add scopes** box at the bottom and paste in both:
+   ```
+   https://www.googleapis.com/auth/drive.file
+   https://www.googleapis.com/auth/spreadsheets
+   ```
+   → **Add to table** → **Update**.
+6. **Create the OAuth client** — [console.cloud.google.com/auth/clients/create](https://console.cloud.google.com/auth/clients/create) (or the **Clients** tab → **Create Client**):
+   - Application type: **Web application**.
+   - **Authorized JavaScript origins**: add `http://localhost:5173` (the dev server), `http://localhost:4173` (the production preview — see [Development](#development)), and your GitHub Pages URL once you know it, e.g. `https://yourname.github.io`. An origin is scheme + host + port, so each port is its own entry. Google accepts only `https://` origins and `localhost`; raw IP addresses (a LAN address, say) can never be registered.
+   - **Authorized redirect URIs**: **leave this blank**. It doesn't apply here — that field is for server-side apps that get redirected back to a callback URL. BizLog runs entirely in the browser and uses Google Identity Services' popup-based token flow, which never redirects anywhere; it only checks the JavaScript origin. (Google's own reference docs for this API spell it out directly: the redirect URI parameter is "required for redirect UX" and explicitly "ignored" by the popup flow this app uses.)
+   - Click **Create**, then copy the **Client ID** (ends in `.apps.googleusercontent.com`). Unlike a server-side OAuth client, there's no secret to protect here — a Client ID is safe to embed in a public browser bundle, which is exactly what happens next.
+7. Paste that Client ID into `.env` as `VITE_GOOGLE_CLIENT_ID`.
+
+> [!NOTE]
+> **The "Google hasn't verified this app" screen** appears because the app stays in "Testing" status. It's expected — click **Advanced → Go to BizLog (unsafe)** to proceed. It's only "unsafe" in the sense that Google hasn't manually reviewed it; you wrote the code, or trust whoever forked it to you. This project only requests `drive.file` (access to files _it_ creates — not your whole Drive) and `spreadsheets`, never your full Drive.
+
+> [!TIP]
+> **Testing status means your sign-in expires after 7 days**, so you'll occasionally need to tap "Sign in with Google" again in Settings. If that bothers you, you can submit the app for Google's verification review to move it to "In production," which removes the warning screen and the 7-day expiry — overkill for personal use, but straightforward if you're sharing this more widely.
+
+---
+
+## Adding a business
+
+Open **Settings** from the top bar, sign in, and either:
+
+- **Create business** — type a name and tap the button. BizLog creates a Drive folder (`BizLog — <name>`), a `Receipts` subfolder inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. Takes a couple of seconds.
+- **Add it manually** — if you already have a Sheet and folder you want to reuse, expand "Already have a Sheet? Add it manually" and paste in the IDs (the long string in the Sheet's or folder's URL). BizLog checks that both actually exist before saving, so a typo'd ID gets caught immediately instead of on the next sync.
+
+You can add as many businesses as you like. The top bar's dropdown switches between them, and whichever one is selected is where new entries go.
+
+---
+
+## Logging entries
+
+From the home screen, tap **Expense** or **Trip** at the bottom. Both forms are built to be filled out one-handed in a few seconds:
+
+- **Expense**: amount (numeric keypad opens automatically), vendor or payee, a category chip, how you paid, and an optional photo. **Take photo** opens the camera directly; **Choose existing** picks from your gallery or files — so a screenshot of an online order confirmation is as easy to attach as a snapshot of a paper receipt. Works fine for a Home Depot receipt, an online order, or a cash purchase from someone on Facebook Marketplace — for the last one, a screenshot of the listing or chat is good enough evidence.
+- **Trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js)) and is editable if you need to override it.
+
+Photos are automatically resized (long edge capped around 1600px) and re-encoded as JPEG the moment you attach them — plenty for a legible receipt, a fraction of the size of a full-resolution phone photo, and friendlier to a mobile data connection.
+
+Tap **Save** and you're done — the entry is queued immediately, even if you're offline, and syncs to your Sheet and Drive in the background. While anything is waiting to sync, a notice at the top of the home screen says how many entries and offers a **Sync now** button. If a specific entry ever fails to sync (a deleted Sheet, a network hiccup), it shows its own **Retry** button rather than blocking everything else.
+
+---
+
+## The Ledger — viewing and editing what you've already logged
+
+Tap **Ledger** in the top bar to see everything logged for the current business — not just the recent local activity on the home screen, but the full history, read straight from the Sheet. It's grouped by month with a running total (expenses and miles) per month, searches across vendor/route/purpose/notes, and filters by type.
+
+Tap any entry to open it in the same form used to create it, fields already filled in. Save writes straight back to that row in the Sheet; delete removes the row entirely (an attached photo, if any, stays in Drive — deleting the row is not automatically a decision to delete photographic evidence). This makes editing require being online, unlike logging a new entry, which is deliberately offline-safe — correcting a two-year-old entry isn't the time-critical action that capturing a new one is, so it wasn't worth the complexity of an offline edit queue.
+
+Because rows can move — you, or anyone else with access, can sort, filter, insert, or delete rows directly in the Sheet at any time — BizLog re-checks that a row hasn't shifted immediately before writing to it, and refuses with a clear error rather than silently overwriting whatever now happens to be in that position if it has.
+
+With this, the Sheet and Drive folder are the storage layer — genuinely just plumbing — and BizLog is the only interface you need day to day. Opening the Sheet directly still works fine whenever you want to (a pivot table, a one-off filter, handing it to an accountant), it's just no longer the only way to fix a mistake.
+
+---
+
+## Installing to your home screen
+
+Once it's deployed (see [Deploying your own copy](#deploying-your-own-copy)), open the site in your phone's browser. (To try the install flow while you're still developing, without deploying, see [Development](#development).)
+
+- **iOS (Safari)**: tap the Share icon → **Add to Home Screen**.
+- **Android (Chrome)**: tap the ⋮ menu → **Install app** (or you'll see an install banner automatically).
+
+It'll open full-screen, without browser chrome, and stay signed in between launches (subject to the 7-day re-auth note above).
+
+---
+
+## Backup and multiple devices
+
+Your list of businesses (their names and Drive/Sheet IDs) lives in your browser's local storage on each device — it's not synced anywhere by default, since it's just a handful of IDs and there's nothing sensitive in it (the real data is in your Drive either way). In **Settings → Backup**, use **Export config** to download a small JSON file, and **Import config** on a second phone or laptop to pick up the same businesses instantly.
+
+---
+
+## Does this actually satisfy the IRS?
+
+BizLog is built to capture what the IRS actually asks for — but it's a logging tool, not tax advice, and this isn't tax advice either. Talk to a CPA about your specific situation. With that said, here's what it's designed around:
+
+- **Expenses** (Treas. Reg. §1.274-5, and general recordkeeping rules under IRC §6001): you need the amount, date, place, and business purpose. Documentary evidence (a receipt) is required for lodging of any amount and other expenses of $75 or more — under that, a contemporaneous written record is generally sufficient on its own, which is exactly what a same-day log entry is. BizLog captures all of this on every entry, and lets you attach a photo regardless of amount, which matters most exactly where you're least likely to have a formal receipt — cash purchases, private-party buys, Facebook Marketplace.
+- **Mileage** (IRS Pub. 463): the standard mileage rate requires a contemporaneous log of date, destination, business purpose, and miles — again, exactly the Trip form's fields. The app tracks the IRS's official rate by effective date automatically, including the rare mid-year change that took effect July 1, 2026.
+- **"Contemporaneous"** means logged at or near the time of the expense or trip, not reconstructed months later from memory. The entire point of BizLog is to make that the easy option instead of the annoying one.
+
+What it doesn't do: it won't tell you whether something is deductible, handle depreciation or actual-expense-method vehicle deductions, or replace a bookkeeper. It's the capture layer — a clean, timestamped, evidence-backed log that makes doing your taxes (or handing this to your accountant) far less painful.
+
+---
+
+## Sheet schema
+
+Each business's spreadsheet has two tabs:
+
+**Expenses**
+
+| Date | Vendor / Payee | Amount | Category | Payment Method | Business Purpose | Receipt | Notes | Logged At | Entry ID | Edited At |
+| ---- | -------------- | ------ | -------- | -------------- | ---------------- | ------- | ----- | --------- | -------- | --------- |
+
+**Mileage**
+
+| Date | From | To  | Business Purpose | Miles | Rate ($/mi) | Amount | Evidence | Notes | Logged At | Entry ID | Edited At |
+| ---- | ---- | --- | ---------------- | ----- | ----------- | ------ | -------- | ----- | --------- | -------- | --------- |
+
+`Receipt` and `Evidence` are clickable links straight to the photo in Drive. `Logged At` is when you actually tapped Save — captured the moment you logged it, even if the phone was offline and the sync itself didn't happen until later — which is exactly the timestamp that matters for showing an entry was made contemporaneously; it's never overwritten, including by a later edit. `Entry ID` is a short code that also appears in the matching evidence photo's filename in Drive (see [File naming](#file-naming) below), so a receipt and its row are always obviously the same record — never left as an exercise in matching dates and vendor names by eye. `Edited At` is blank until the entry is edited through the Ledger, then shows when that last happened.
+
+Dates and `Logged At`/`Edited At` are written as plain text (not Sheets' native date type) — deliberately, so the app can read its own data back byte-for-byte later regardless of your Sheets locale settings, rather than fighting Sheets' auto-formatting on every read.
+
+If you created businesses with an earlier version of BizLog, your existing sheets won't have the `Entry ID`/`Edited At` header cells — harmless (new rows just land in those columns without a label), but you can add the two header cells by hand if you'd like it tidy. Editing older rows that predate `Entry ID` still works, just without the extra safety check described below.
+
+<a id="file-naming"></a>
+
+### File naming
+
+Every evidence photo is named `<date> <vendor or route> [<entry id>].<ext>` — for example, `2026-09-15 Office Depot [a1b2c3d4].jpg`. The bracketed code is the same one in that row's `Entry ID` column, so you can always tell which photo goes with which line by eye, and so a script or a future feature could match them exactly without guessing from dates and vendor names alone.
+
+---
+
+## Deploying your own copy
+
+This ships with a GitHub Actions workflow that builds and deploys to GitHub Pages automatically.
+
+1. Push this repo to GitHub.
+2. In the repo, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. In **Settings → Secrets and variables → Actions**, add a repository secret named `VITE_GOOGLE_CLIENT_ID` with your OAuth client ID from the setup above.
+4. Open `vite.config.js` and set `BASE` to match your URL:
+   - `https://<user>.github.io/<repo>/` → `'/<repo>/'`
+   - `https://<user>.github.io/` (a user/org page) or a custom domain → `'/'`
+5. Push to `main`. The Actions tab will show the build; once it's green, your site is live at the Pages URL.
+6. Go back to your OAuth client in Google Cloud Console and add that URL to **Authorized JavaScript origins** (step 6 in [Google Cloud setup](#google-cloud-setup)) — the app won't be able to sign in until this matches exactly.
+
+If you'd rather build and push `dist/` by hand instead of using Actions, `pnpm build` produces a static `dist/` folder you can host anywhere that serves static files.
+
+---
+
+## Development
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm dev               # http://localhost:5173/bizlog/
+```
+
+### Scripts
+
+| Script                             | What it does                                                                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                         | Vite dev server with hot reload. No service worker or install manifest — those are generated at build time.                                  |
+| `pnpm dev:usb`                     | Same, bound to `127.0.0.1` on a fixed port — for an Android phone over USB via `adb reverse`.                                                |
+| `pnpm dev:lan`                     | Same, listening on all network interfaces — for a phone on the same Wi-Fi. Layout checks only: Google sign-in can't work from a LAN address. |
+| `pnpm build`                       | Production build into `dist/`, including the service worker.                                                                                 |
+| `pnpm preview`                     | Serves the existing `dist/` at `http://localhost:4173/bizlog/`.                                                                              |
+| `pnpm preview:usb` / `preview:lan` | Rebuild, then preview — in the same two network modes as above.                                                                              |
+| `pnpm lint` / `pnpm format`        | ESLint (with `eslint-plugin-solid`) / Prettier (`format:check` verifies without writing).                                                    |
+| `pnpm test`                        | Unit tests, using Node's built-in runner — no extra dependencies.                                                                            |
+| `pnpm check`                       | Everything CI runs, in order: lint, format check, tests, build. Run it before pushing.                                                       |
+
+### Testing on a phone while you iterate
+
+Layout can be emulated; the camera, numeric keypad, install flow, offline behavior, and Google sign-in popup can't. The short version — [the full guide](docs/mobile-testing.md) covers setup, the PWA build loop, offline testing, remote debugging, a real-device checklist, and troubleshooting:
+
+| I want to…                                                | Run                                                      | Open on the phone                          |
+| --------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------ |
+| Iterate on the UI with hot reload — sign-in, camera, sync | `pnpm dev:usb`, then `adb reverse tcp:5173 tcp:5173`     | `http://localhost:5173/bizlog/`            |
+| Test install, service worker, offline                     | `pnpm preview:usb`, then `adb reverse tcp:4173 tcp:4173` | `http://localhost:4173/bizlog/`            |
+| Glance at layout with no cable (no sign-in, no install)   | `pnpm dev:lan`                                           | `http://<your computer's IP>:5173/bizlog/` |
+| Test on an iPhone, or without a cable, with everything    | An HTTPS tunnel — see the guide                          | Your tunnel's URL                          |
+
+`adb reverse` makes the phone's `localhost` reach your computer over the USB cable, which is what lets an Android phone satisfy both Google's origin rules (HTTPS or `localhost` only) and the browser's secure-context requirement for service workers, with no hosting and no public URL.
+
+---
+
+## Architecture at a glance
+
+| Layer          | Choice                                                                                    | Why                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| UI             | [Solid.js](https://www.solidjs.com/) + [Vite](https://vite.dev/)                          | Fine-grained reactivity, no virtual DOM — the whole app ships as roughly 25 KB of gzipped JavaScript |
+| Styling        | Plain CSS, custom properties                                                              | No Tailwind/CSS-in-JS build step; one file, easy to reskin (see [Customizing](#customizing))         |
+| Auth           | [Google Identity Services](https://developers.google.com/identity/oauth2/web) token model | Pure client-side OAuth popup flow — no backend, no server ever sees your data                        |
+| Data           | Sheets API + Drive API via plain `fetch`                                                  | No `gapi` client library, no server-side proxy                                                       |
+| Offline queue  | IndexedDB via [idb-keyval](https://github.com/jakearchibald/idb-keyval)                   | One record per entry, not one JSON blob — concurrent writes can't clobber each other                 |
+| Installability | [vite-plugin-pwa](https://vite-pwa-org.netlify.app/)                                      | Manifest + service worker, generated at build time                                                   |
+| Tooling        | ESLint (`eslint-plugin-solid`), Prettier, Node's built-in test runner                     | `pnpm check` runs lint, format, tests and build — the same gate CI enforces                          |
+
+No TypeScript, deliberately — this is a small, single-purpose tool where plain JS with a bit of documentation is the actual sweet spot, not a compromise. No React — Solid's primitives (`createSignal`, `createStore`, `createMemo`) read closely enough to hooks that the code should still feel familiar even if that's your background.
+
+```
+src/
+├─ App.jsx                 # Top-level view state (home / settings / ledger) and routing
+├─ main.jsx                # Entry point
+├─ components/
+│  ├─ TopBar.jsx           # Business switcher and settings/ledger/back navigation
+│  ├─ QuickActions.jsx     # The Expense/Trip entry points
+│  ├─ SyncNotice.jsx       # "N entries waiting to sync" row on the home screen
+│  ├─ Sheet.jsx            # Shared modal shell — bottom sheet (mobile) / centered dialog (desktop)
+│  ├─ ExpenseForm.jsx      # Expense entry form — doubles as the Ledger's edit form
+│  ├─ TripForm.jsx         # Mileage entry form — doubles as the Ledger's edit form
+│  ├─ Ledger.jsx           # Full history: search, filter, month totals, tap-to-edit
+│  ├─ ChipGroup.jsx        # Accessible single-select chip row (category, payment method)
+│  ├─ NumberField.jsx      # Ergonomic currency/numeric input — no native spinner
+│  ├─ InfoHint.jsx         # The "ⓘ" popovers linking to official IRS guidance
+│  ├─ FieldLabel.jsx       # Shared label+hint row for every field
+│  ├─ PhotoPicker.jsx      # Take-photo / choose-existing, preview, compression, existing-photo link
+│  ├─ RecentEntries.jsx    # Local activity log — pending/syncing/synced/error
+│  ├─ Settings.jsx         # Business CRUD, sign-in, backup/restore
+│  └─ Toast.jsx            # Toast notification host (persistent live region)
+├─ lib/
+│  ├─ google-auth.js       # GIS token client — sign-in, refresh, request de-duplication
+│  ├─ google-api.js        # Sheets/Drive REST calls: create, append, read, update, delete
+│  ├─ outbox.js            # IndexedDB-backed offline queue, sync + backoff logic
+│  ├─ ledger.js            # Fetch/update/delete already-synced rows, with row-shift safety
+│  ├─ entry-format.js      # Row/filename formatting shared by outbox.js and ledger.js
+│  ├─ store.js             # App-wide Solid store (businesses, auth state, toasts)
+│  ├─ config.js            # Business list persistence (localStorage) + import/export
+│  ├─ image.js             # Client-side photo downscale/recompress before upload
+│  ├─ mileage-rate.js      # IRS standard mileage rate table, by effective date
+│  ├─ categories.js        # Schedule C expense categories + payment methods
+│  ├─ format.js            # Currency/date/mileage display formatting
+│  ├─ numeric.js           # Numeric-input sanitizing — digits and one decimal point (tested)
+│  ├─ group.js             # Month grouping and running totals for the Ledger (tested)
+│  └─ id.js                # ID generation, including the short form used in filenames
+└─ styles/app.css          # Design tokens and all styling, one file
+```
+
+### Tests and CI
+
+`test/` holds unit tests for the pure logic — the cases where a mistake is silent rather than loud. The most important pin the **row builders, the header lists, and the Ledger's parsers to one column layout** (a drift among those three files would quietly shift data into the wrong column), plus the write-to-Sheets-and-read-back round trip, the evidence filename rules, the mileage-rate table's effective dates, numeric-input sanitizing, and the month totals. They were also checked the other way around: each of those bugs was deliberately re-introduced to confirm a test fails.
+
+The flows that need a browser and Google — offline sync, the Ledger's edit and delete path — aren't in the automated suite; they were exercised by hand against mocked API responses, and an end-to-end test of them is the main gap. GitHub Actions runs `pnpm check`'s steps on every pull request and branch push (`.github/workflows/ci.yml`), and the deploy workflow runs lint and tests before building, so a failing commit can't be published.
+
+---
+
+## Customizing
+
+Everything that's likely to differ between businesses or people lives in a few small files, not scattered through the UI code:
+
+- **Expense categories** — [`src/lib/categories.js`](src/lib/categories.js)
+- **Mileage rate table** — [`src/lib/mileage-rate.js`](src/lib/mileage-rate.js) (add a new `{ from, rate }` row whenever the IRS updates it)
+- **Colors and layout tokens** — CSS custom properties at the top of [`src/styles/app.css`](src/styles/app.css)
+- **App name/icons** — `public/icons/`, `public/favicon.svg`, and the `manifest` block in [`vite.config.js`](vite.config.js)
+- **Photo size/quality** — `maxDimension`/`quality` in [`src/lib/image.js`](src/lib/image.js)
+
+---
+
+## Privacy and data
+
+- BizLog has no backend, no analytics, and no third-party services beyond Google's. The hosts the app itself calls are `sheets.googleapis.com` and `www.googleapis.com` (Sheets and Drive), plus `accounts.google.com` for sign-in — the sign-in script it loads from there may fetch its own resources from other Google domains. The IRS links in the field hints are ordinary links that open only if you tap them.
+- Your access token lives in memory for the browser session only; BizLog never writes it to storage. Sign-in is re-established on each launch (silently, when Google's session allows).
+- The OAuth scopes requested are `drive.file` (only files this app creates — never your existing Drive contents) and `spreadsheets`.
+- Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, photo included (resized on-device first). Once an entry syncs, its photo is dropped from the local record; only a lightweight activity entry — no image — is kept for the home screen, capped at the 50 most recent.
+- The Ledger reads your Sheet live every time it's opened. Nothing from it is cached on the device.
+
+---
+
+## Known limitations
+
+- **US-specific.** The expense categories mirror IRS Schedule C, the mileage rates are the IRS standard rates, and the hints link to IRS guidance. Other tax systems would need `categories.js`, `mileage-rate.js`, and the hint text changed.
+- **Editing needs a connection.** Logging is offline-first; editing or deleting an existing entry from the Ledger is not (see [The Ledger](#the-ledger--viewing-and-editing-what-youve-already-logged) for why).
+- **The Ledger loads everything.** It fetches each tab in full whenever it's opened, with no pagination or caching. That's comfortable at a small business's volume; a very large history is where you'd feel it first.
+- **Testing-status sign-in expires weekly.** Until the OAuth app is verified by Google, expect to sign in again about every 7 days (see [Google Cloud setup](#google-cloud-setup)).
+- **The business list is per device.** Use Export/Import config to carry it elsewhere (see [Backup and multiple devices](#backup-and-multiple-devices)).
+- **One Google account at a time.** Sign out in Settings to switch accounts.
+
+---
+
+## Troubleshooting
+
+**Stuck on "Sign in" / nothing happens when I tap it, or `origin_mismatch`.** Check that `VITE_GOOGLE_CLIENT_ID` is set and that the page's exact origin — scheme, host, **and port** — is in the OAuth client's Authorized JavaScript origins list in Google Cloud Console (`http://localhost:5173` and `http://localhost:4173` are different origins, and neither is covered by plain `http://localhost`). Google rejects raw IP addresses and non-HTTPS origins other than localhost, so sign-in can't work from a LAN address like `http://192.168.1.20:5173`. The Authorized redirect URIs field is unrelated to any of this — BizLog never uses it (see [Google Cloud setup](#google-cloud-setup)) — so leaving it empty is correct.
+
+**"This app is blocked" instead of the expected warning screen.** Your Google account isn't in the Test users list yet — add it under OAuth consent screen → Audience → Test users.
+
+**Blank page after deploying to GitHub Pages.** Almost always a `base` mismatch in `vite.config.js` — see step 4 under [Deploying your own copy](#deploying-your-own-copy).
+
+**An entry is stuck with a ⚠️ error.** Tap its **Retry** button, or **Sync now** in the notice at the top of the home screen to retry everything at once. If it keeps failing, open the browser console for the actual Google API error — usually an expired sign-in (tap Settings → Sign in with Google again) or a deleted Drive folder/Sheet.
+
+**"This entry has moved in the Sheet" when saving an edit in the Ledger.** The row shifted position after the Ledger loaded it — someone (possibly you, in another tab) sorted, filtered, or inserted/deleted a row directly in the Sheet in the meantime. Nothing was overwritten; just reopen the Ledger (which re-fetches current row positions) and try the edit again.
+
+**Install prompt never shows up on Android / no "Add to Home Screen" on iOS.** PWA installability requires HTTPS — this works once deployed to GitHub Pages, but not from a plain `http://localhost` dev server on some browsers (Chrome allows it on localhost; Safari does not).
+
+---
+
+## License
+
+ISC — see [LICENSE](LICENSE).

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- No maximum-scale / user-scalable=no: blocking pinch-zoom is an
+         accessibility failure (WCAG 1.4.4). Inputs are 16px, which is
+         what actually prevents iOS from zooming on focus. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Matches the top bar's surface in each color scheme. -->
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161c2c" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Log business expenses and mileage in seconds." />
+
+    <!-- iOS home-screen support -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- "default" keeps the status bar opaque and the page below it.
+         black-translucent would draw the page *under* the clock, with
+         white status text over our white top bar. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="BizLog" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <title>BizLog</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

@@ -1,0 +1,210 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildExpenseRow, buildMileageRow, buildEvidenceFilename } from '../src/lib/entry-format.js'
+import { EXPENSE_HEADERS, MILEAGE_HEADERS } from '../src/lib/google-api.js'
+import { parseExpenseRow, parseMileageRow } from '../src/lib/ledger.js'
+
+const expenseFields = {
+  date: '2026-09-18',
+  vendor: 'Office Depot',
+  amount: '12.5',
+  category: 'Supplies',
+  paymentMethod: 'Cash',
+  description: 'printer paper',
+  notes: 'rush order',
+}
+const mileageFields = {
+  date: '2026-09-18',
+  from: 'Home office',
+  to: 'Client site',
+  purpose: 'site visit',
+  miles: '12.4',
+  rate: '0.76',
+  notes: 'traffic',
+}
+
+// Reads a built row by *header name*, so these tests fail if the builders,
+// the header lists, and the parsers ever drift out of column alignment.
+const at = (headers, row, header) => row[headers.indexOf(header)]
+
+test('expense row: every value lands under the header it belongs to', () => {
+  const row = buildExpenseRow(
+    expenseFields,
+    'https://drive.example/r',
+    'a1b2c3d4',
+    '2026-09-18T14:15:00.000Z',
+    '2026-10-01T09:00:00.000Z',
+  )
+  assert.equal(row.length, EXPENSE_HEADERS.length)
+  const get = (h) => at(EXPENSE_HEADERS, row, h)
+  assert.equal(get('Date'), "'2026-09-18")
+  assert.equal(get('Vendor / Payee'), 'Office Depot')
+  assert.equal(get('Amount'), '12.50')
+  assert.equal(get('Category'), 'Supplies')
+  assert.equal(get('Payment Method'), 'Cash')
+  assert.equal(get('Business Purpose'), 'printer paper')
+  assert.equal(get('Receipt'), '=HYPERLINK("https://drive.example/r","Receipt")')
+  assert.equal(get('Notes'), 'rush order')
+  assert.equal(get('Logged At'), "'2026-09-18T14:15:00.000Z")
+  assert.equal(get('Entry ID'), 'a1b2c3d4')
+  assert.equal(get('Edited At'), "'2026-10-01T09:00:00.000Z")
+})
+
+test('mileage row: every value lands under the header it belongs to', () => {
+  const row = buildMileageRow(
+    mileageFields,
+    'https://drive.example/e',
+    'c3d4e5f6',
+    '2026-09-18T08:00:00.000Z',
+  )
+  assert.equal(row.length, MILEAGE_HEADERS.length)
+  const get = (h) => at(MILEAGE_HEADERS, row, h)
+  assert.equal(get('Date'), "'2026-09-18")
+  assert.equal(get('From'), 'Home office')
+  assert.equal(get('To'), 'Client site')
+  assert.equal(get('Business Purpose'), 'site visit')
+  assert.equal(get('Miles'), '12.4')
+  assert.equal(get('Rate ($/mi)'), '0.76')
+  assert.equal(get('Amount'), '9.42') // 12.4 * 0.76 = 9.424
+  assert.equal(get('Evidence'), '=HYPERLINK("https://drive.example/e","Evidence")')
+  assert.equal(get('Notes'), 'traffic')
+  assert.equal(get('Logged At'), "'2026-09-18T08:00:00.000Z")
+  assert.equal(get('Entry ID'), 'c3d4e5f6')
+  assert.equal(get('Edited At'), '', 'a never-edited entry has no Edited At')
+})
+
+test('optional cells stay empty rather than holding placeholders', () => {
+  const row = buildExpenseRow({ ...expenseFields, description: '', notes: '' }, null, null, 't')
+  assert.equal(at(EXPENSE_HEADERS, row, 'Receipt'), '')
+  assert.equal(at(EXPENSE_HEADERS, row, 'Entry ID'), '')
+  assert.equal(at(EXPENSE_HEADERS, row, 'Business Purpose'), '')
+  assert.equal(at(EXPENSE_HEADERS, row, 'Edited At'), '')
+})
+
+// Simulates what the Sheets API hands back for a written row: text-forced
+// cells lose their leading apostrophe, numeric columns come back as
+// numbers, and a HYPERLINK formula reads as its display text in the plain
+// values but as the full formula when read with the FORMULA render option.
+function readBack(row, numericHeaders, headers) {
+  const main = row.map((cell, i) => {
+    if (typeof cell === 'string' && cell.startsWith("'")) return cell.slice(1)
+    if (typeof cell === 'string' && cell.startsWith('=HYPERLINK')) return /,"(.*)"\)$/.exec(cell)[1]
+    if (numericHeaders.includes(headers[i]) && cell !== '') return Number(cell)
+    return cell
+  })
+  return { main, formulas: row }
+}
+
+test('expense: write -> Sheets -> read round-trips exactly', () => {
+  const row = buildExpenseRow(
+    expenseFields,
+    'https://drive.example/r',
+    'a1b2c3d4',
+    '2026-09-18T14:15:00.000Z',
+  )
+  const { main, formulas } = readBack(row, ['Amount'], EXPENSE_HEADERS)
+  const entry = parseExpenseRow(main, formulas, 7)
+  assert.equal(entry.rowNumber, 7)
+  assert.equal(entry.id, 'a1b2c3d4')
+  assert.equal(entry.loggedAt, '2026-09-18T14:15:00.000Z')
+  assert.equal(entry.evidenceUrl, 'https://drive.example/r')
+  assert.deepEqual(entry.fields, {
+    date: '2026-09-18',
+    vendor: 'Office Depot',
+    amount: 12.5,
+    category: 'Supplies',
+    paymentMethod: 'Cash',
+    description: 'printer paper',
+    notes: 'rush order',
+  })
+})
+
+test('mileage: write -> Sheets -> read round-trips exactly', () => {
+  const row = buildMileageRow(mileageFields, null, 'c3d4e5f6', '2026-09-18T08:00:00.000Z')
+  const { main, formulas } = readBack(row, ['Miles', 'Rate ($/mi)', 'Amount'], MILEAGE_HEADERS)
+  const entry = parseMileageRow(main, formulas, 2)
+  assert.equal(entry.id, 'c3d4e5f6')
+  assert.equal(entry.evidenceUrl, null)
+  assert.deepEqual(entry.fields, {
+    date: '2026-09-18',
+    from: 'Home office',
+    to: 'Client site',
+    purpose: 'site visit',
+    miles: 12.4,
+    rate: 0.76,
+    notes: 'traffic',
+  })
+})
+
+test('parsing tolerates the API omitting trailing empty cells, and legacy rows with no id', () => {
+  // Sheets drops trailing blanks: this row ends after "Logged At", with no
+  // Entry ID / Edited At cells at all — as every pre-Entry-ID row does.
+  const legacy = [
+    '2026-01-05',
+    'Old Vendor',
+    30,
+    'Supplies',
+    'Card',
+    '',
+    '',
+    '',
+    '2026-01-05T10:00:00.000Z',
+  ]
+  const entry = parseExpenseRow(legacy, legacy, 4)
+  assert.equal(entry.id, null)
+  assert.equal(entry.evidenceUrl, null)
+  assert.equal(entry.fields.vendor, 'Old Vendor')
+  assert.equal(entry.fields.amount, 30)
+  assert.equal(entry.fields.notes, '')
+  assert.equal(parseMileageRow([], [], 2).id, null, 'a wholly blank row must not throw')
+})
+
+test('evidence filename: date, descriptor, and the same short id as the row', () => {
+  const item = {
+    id: '7f3a91c2-aaaa-bbbb-cccc-000000000001',
+    type: 'expense',
+    fields: { date: '2026-09-18', vendor: 'Hardware Store' },
+  }
+  assert.equal(
+    buildEvidenceFilename(item, { name: 'IMG_0001.jpg' }),
+    '2026-09-18 Hardware Store [7f3a91c2].jpg',
+  )
+})
+
+test('evidence filename: unsafe characters are removed and whitespace collapsed', () => {
+  const item = {
+    id: 'abcdef12-0000',
+    type: 'expense',
+    fields: { date: '2026-09-18', vendor: 'Tools / Garden:  "Ctr" <A|B>?*' },
+  }
+  const name = buildEvidenceFilename(item, { name: 'x.png' })
+  assert.equal(name, '2026-09-18 Tools Garden Ctr A B [abcdef12].png')
+  assert.doesNotMatch(name, /[\\/:*?"<>|]/)
+})
+
+test('evidence filename: trips use the route; extension is preserved, defaulting to .jpg', () => {
+  const trip = {
+    id: 'c3d4e5f6-0',
+    type: 'mileage',
+    fields: { date: '2026-09-10', from: 'Home', to: 'Client' },
+  }
+  assert.equal(
+    buildEvidenceFilename(trip, { name: 'shot.HEIC' }),
+    '2026-09-10 Home to Client [c3d4e5f6].HEIC',
+  )
+  assert.equal(
+    buildEvidenceFilename(trip, { name: 'no-extension' }),
+    '2026-09-10 Home to Client [c3d4e5f6].jpg',
+  )
+  assert.equal(buildEvidenceFilename(trip, undefined), '2026-09-10 Home to Client [c3d4e5f6].jpg')
+})
+
+test('evidence filename: an over-long vendor is truncated, not allowed to blow the name up', () => {
+  const item = {
+    id: '12345678-0',
+    type: 'expense',
+    fields: { date: '2026-09-18', vendor: 'x'.repeat(200) },
+  }
+  const name = buildEvidenceFilename(item, { name: 'a.jpg' })
+  assert.equal(name, `2026-09-18 ${'x'.repeat(60)} [12345678].jpg`)
+})
