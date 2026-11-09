@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildExpenseRow, buildMileageRow, buildEvidenceFilename } from '../src/lib/entry-format.js'
+import {
+  buildExpenseRow,
+  buildMileageRow,
+  buildEvidenceFilename,
+  buildEvidenceFolderName,
+} from '../src/lib/entry-format.js'
 import { EXPENSE_HEADERS, MILEAGE_HEADERS } from '../src/lib/google-api.js'
 import { parseExpenseRow, parseMileageRow } from '../src/lib/ledger.js'
 
@@ -207,4 +212,22 @@ test('evidence filename: an over-long vendor is truncated, not allowed to blow t
   }
   const name = buildEvidenceFilename(item, { name: 'a.jpg' })
   assert.equal(name, `2026-09-18 ${'x'.repeat(60)} [12345678].jpg`)
+})
+
+test('evidence filename: several files get a numbered suffix and share the folder name', () => {
+  const item = {
+    id: '7f3a91c2-aaaa',
+    type: 'expense',
+    fields: { date: '2026-09-18', vendor: 'Hardware Store' },
+  }
+  assert.equal(buildEvidenceFolderName(item), '2026-09-18 Hardware Store [7f3a91c2]')
+  assert.equal(
+    buildEvidenceFilename(item, { name: 'invoice.pdf' }, 2),
+    '2026-09-18 Hardware Store [7f3a91c2] (2).pdf',
+  )
+  assert.equal(
+    buildEvidenceFilename(item, { name: 'invoice.pdf' }),
+    '2026-09-18 Hardware Store [7f3a91c2].pdf',
+    'no index, no suffix — a lone file is named exactly as before',
+  )
 })

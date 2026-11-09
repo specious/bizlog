@@ -20,12 +20,39 @@ export const SCOPES = [
 ].join(' ')
 
 const TOKEN_TIMEOUT_MS = 15000
+const SESSION_KEY = 'bizlog.hadGoogleSession'
 
 let tokenClient = null
 let accessToken = null
 let tokenExpiresAt = 0
+let lastError = null
 let notify = () => {}
 let pendingRequest = null
+// Set while a silent refresh is waiting on Google, so a failure that
+// arrives through error_callback can reject it straight away.
+let failPending = null
+
+// Whether this browser has ever completed a sign-in. Browsers hold the
+// token only in memory, so a returning launch has to ask Google for a
+// fresh one; remembering that it *can* is what lets the app try that quietly
+// (and only for people who have signed in before — a first-time visitor
+// shouldn't have a Google popup attempted at them in the background).
+function rememberSession(had) {
+  try {
+    if (had) localStorage.setItem(SESSION_KEY, '1')
+    else localStorage.removeItem(SESSION_KEY)
+  } catch {
+    // Storage blocked — the app just won't attempt silent refreshes.
+  }
+}
+
+export function hasPriorSession() {
+  try {
+    return localStorage.getItem(SESSION_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -43,13 +70,29 @@ function handleTokenResponse(resp) {
   if (resp.error) {
     accessToken = null
     tokenExpiresAt = 0
-    notify({ signedIn: false })
+    lastError = resp.error
+    notify({ signedIn: false, error: resp.error })
     return false
   }
   accessToken = resp.access_token
   tokenExpiresAt = Date.now() + (Number(resp.expires_in) - 60) * 1000
+  lastError = null
+  rememberSession(true)
   notify({ signedIn: true })
   return true
+}
+
+//
+// Google reports a sign-in that never produced a response — the popup was
+// blocked (a refresh attempted without a tap), or closed — through
+// error_callback, not callback. Without handling it, a refresh that can't
+// happen looked like a 15-second hang. Unlike an OAuth error, this says
+// nothing about the token we already hold, so it's left alone.
+//
+function handleTokenError(err) {
+  lastError = err?.type || 'unknown'
+  failPending?.()
+  notify({ signedIn: isSignedIn(), error: lastError })
 }
 
 //
@@ -64,6 +107,7 @@ export async function initAuth(clientId, onChange) {
     client_id: clientId,
     scope: SCOPES,
     callback: handleTokenResponse,
+    error_callback: handleTokenError,
   })
   tokenClient.requestAccessToken({ prompt: '' })
 }
@@ -75,18 +119,35 @@ export async function initAuth(clientId, onChange) {
 //
 export function signIn() {
   if (!tokenClient) throw new Error('Auth not initialized — try again in a moment')
-  tokenClient.requestAccessToken({ prompt: 'consent' })
+  // The consent screen is for the first sign-in; after that it's just a
+  // reminder of something already granted, and re-showing it on every
+  // re-sign-in is friction for exactly the person trying to get unstuck.
+  tokenClient.requestAccessToken({ prompt: hasPriorSession() ? '' : 'consent' })
 }
 
 export function signOut() {
   if (accessToken) window.google.accounts.oauth2.revoke(accessToken, () => {})
   accessToken = null
   tokenExpiresAt = 0
+  rememberSession(false)
   notify({ signedIn: false })
 }
 
 export function isSignedIn() {
   return Boolean(accessToken) && Date.now() < tokenExpiresAt
+}
+
+// 'ok'      — a token that's still good
+// 'expired' — we held one and it has lapsed (they last about an hour)
+// 'signed-out' — we hold none
+export function sessionStatus() {
+  if (isSignedIn()) return 'ok'
+  return accessToken ? 'expired' : 'signed-out'
+}
+
+// Everything worth showing about the session, for the activity panel.
+export function sessionInfo() {
+  return { state: sessionStatus(), expiresAt: tokenExpiresAt || null, error: lastError }
 }
 
 //
@@ -110,14 +171,22 @@ export function getAccessToken(force = false) {
       return
     }
 
-    const timeoutId = setTimeout(() => {
+    const settle = () => {
+      clearTimeout(timeoutId)
       tokenClient.callback = handleTokenResponse
+      failPending = null
+    }
+    const timeoutId = setTimeout(() => {
+      settle()
       reject(new Error('sign-in-timeout'))
     }, TOKEN_TIMEOUT_MS)
 
+    failPending = () => {
+      settle()
+      reject(new Error('sign-in-required'))
+    }
     tokenClient.callback = (resp) => {
-      clearTimeout(timeoutId)
-      tokenClient.callback = handleTokenResponse
+      settle()
       if (handleTokenResponse(resp)) resolve(accessToken)
       else reject(new Error('sign-in-required'))
     }

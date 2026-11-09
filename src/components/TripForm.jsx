@@ -1,12 +1,13 @@
 import { createSignal, createEffect, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
-import PhotoPicker from './PhotoPicker.jsx'
+import AttachmentTray from './AttachmentTray.jsx'
 import NumberField from './NumberField.jsx'
 import FieldLabel from './FieldLabel.jsx'
 import InfoHint from './InfoHint.jsx'
 import { todayISO, formatMoney } from '../lib/format.js'
 import { mileageRateFor } from '../lib/mileage-rate.js'
-import { enqueueEntry } from '../lib/outbox.js'
+import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
+import { localFilesOf } from '../lib/entry-files.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { showToast } from '../lib/store.js'
 
@@ -17,8 +18,14 @@ import { showToast } from '../lib/store.js'
 // row) — see the matching comment in ExpenseForm.jsx.
 //
 export default function TripForm(props) {
-  const isEdit = Boolean(props.entry)
-  const initial = props.entry?.fields
+  // Editing either a row already in the Sheet (`entry`, from the Ledger or
+  // an entry that has synced) or an entry still waiting on this device
+  // (`queued`).
+  const isEdit = Boolean(props.entry || props.queued)
+  // Once an entry's files are in Drive (a sync got that far and then
+  // failed), replacing them here would leave the uploaded ones orphaned.
+  const filesLocked = Boolean(props.queued?.evidenceUrl)
+  const initial = (props.entry ?? props.queued)?.fields
 
   const [date, setDate] = createSignal(initial?.date || todayISO())
   const [from, setFrom] = createSignal(initial?.from || '')
@@ -32,7 +39,8 @@ export default function TripForm(props) {
   // the rate had already been manually confirmed.
   const [rateTouched, setRateTouched] = createSignal(isEdit)
   const [notes, setNotes] = createSignal(initial?.notes || '')
-  const [photo, setPhoto] = createSignal(null)
+  const [files, setFiles] = createSignal([])
+  const [attachBusy, setAttachBusy] = createSignal(false)
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
 
@@ -58,9 +66,18 @@ export default function TripForm(props) {
 
     if (isEdit) {
       try {
-        await updateLedgerEntry(props.business, props.entry, fields, photo())
-        showToast('Trip updated')
-        props.onSaved()
+        if (props.queued) {
+          await updateQueuedEntry(props.queued.id, {
+            fields,
+            files: filesLocked ? undefined : files(),
+          })
+          showToast('Trip updated')
+          props.onSaved()
+        } else {
+          const saved = await updateLedgerEntry(props.business, props.entry, fields, files())
+          showToast('Trip updated')
+          props.onSaved({ fields, evidenceUrl: saved.evidenceUrl, filesAdded: files().length > 0 })
+        }
       } catch (err) {
         showToast(`Couldn't save changes: ${err.message}`, 'error')
       }
@@ -68,7 +85,7 @@ export default function TripForm(props) {
       return
     }
 
-    await enqueueEntry({ businessId: props.business.id, type: 'mileage', fields, photo: photo() })
+    await enqueueEntry({ businessId: props.business.id, type: 'mileage', fields, files: files() })
     showToast(`Logged ${miles()} mi · ${formatMoney(amount())}`)
     setSaving(false)
     props.onLogged()
@@ -76,12 +93,15 @@ export default function TripForm(props) {
 
   async function handleDelete() {
     const ok = window.confirm(
-      'Delete this trip? This removes the row from your Sheet — an evidence photo, if any, stays in Drive.',
+      props.queued
+        ? 'Discard this trip? It hasn’t reached your Sheet yet, so it will be gone for good.'
+        : 'Delete this trip? This removes the row from your Sheet — evidence files, if any, stay in Drive.',
     )
     if (!ok) return
     setDeleting(true)
     try {
-      await deleteLedgerEntry(props.business, props.entry)
+      if (props.queued) await deleteQueuedEntry(props.queued.id)
+      else await deleteLedgerEntry(props.business, props.entry)
       showToast('Trip deleted')
       props.onDeleted()
     } catch (err) {
@@ -92,7 +112,11 @@ export default function TripForm(props) {
 
   return (
     <Sheet
-      title={isEdit ? `Edit trip · ${props.business.name}` : `Log trip · ${props.business.name}`}
+      title={
+        isEdit
+          ? `Edit mileage trip · ${props.business.name}`
+          : `Log mileage trip · ${props.business.name}`
+      }
       onClose={props.onClose}
     >
       <NumberField
@@ -185,12 +209,22 @@ export default function TripForm(props) {
 
       <p class="computed-amount">≈ {formatMoney(amount())} deduction</p>
 
-      <PhotoPicker
-        id="trip-photo"
-        label="Evidence (optional)"
-        onSelect={setPhoto}
-        existingUrl={isEdit ? props.entry.evidenceUrl : null}
-      />
+      <Show
+        when={!filesLocked}
+        fallback={
+          <p class="att-hint">
+            This entry's files are already uploaded to Drive — change them once it has synced.
+          </p>
+        }
+      >
+        <AttachmentTray
+          label="Evidence (optional)"
+          onChange={setFiles}
+          onBusyChange={setAttachBusy}
+          existingUrl={props.entry?.evidenceUrl}
+          initialFiles={props.queued ? localFilesOf(props.queued) : undefined}
+        />
+      </Show>
 
       <div class="field">
         <FieldLabel for="trip-notes">Notes (optional)</FieldLabel>
@@ -204,11 +238,17 @@ export default function TripForm(props) {
 
       <button
         class="btn btn-primary btn-block"
-        disabled={!valid() || saving()}
+        disabled={!valid() || saving() || attachBusy()}
         onClick={handleSave}
         type="button"
       >
-        {saving() ? 'Saving…' : isEdit ? 'Save changes' : 'Save trip'}
+        {saving()
+          ? 'Saving…'
+          : attachBusy()
+            ? 'Preparing files…'
+            : isEdit
+              ? 'Save changes'
+              : 'Save mileage trip'}
       </button>
 
       <Show when={isEdit}>

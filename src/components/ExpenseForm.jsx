@@ -1,13 +1,14 @@
 import { createSignal, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
 import ChipGroup from './ChipGroup.jsx'
-import PhotoPicker from './PhotoPicker.jsx'
+import AttachmentTray from './AttachmentTray.jsx'
 import NumberField from './NumberField.jsx'
 import FieldLabel from './FieldLabel.jsx'
 import InfoHint from './InfoHint.jsx'
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from '../lib/categories.js'
 import { todayISO } from '../lib/format.js'
-import { enqueueEntry } from '../lib/outbox.js'
+import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
+import { localFilesOf } from '../lib/entry-files.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { showToast } from '../lib/store.js'
 
@@ -22,8 +23,14 @@ const LAST_PAYMENT_KEY = 'bizlog.lastPaymentMethod'
 // different, lesser-supported app bolted onto the side of the real one.
 //
 export default function ExpenseForm(props) {
-  const isEdit = Boolean(props.entry)
-  const initial = props.entry?.fields
+  // Editing either a row already in the Sheet (`entry`, from the Ledger or
+  // an entry that has synced) or an entry still waiting on this device
+  // (`queued`).
+  const isEdit = Boolean(props.entry || props.queued)
+  // Once an entry's files are in Drive (a sync got that far and then
+  // failed), replacing them here would leave the uploaded ones orphaned.
+  const filesLocked = Boolean(props.queued?.evidenceUrl)
+  const initial = (props.entry ?? props.queued)?.fields
   const initialPaymentId = initial
     ? PAYMENT_METHODS.find((m) => m.label === initial.paymentMethod)?.id || 'card'
     : localStorage.getItem(LAST_PAYMENT_KEY) || 'card'
@@ -35,7 +42,8 @@ export default function ExpenseForm(props) {
   const [date, setDate] = createSignal(initial?.date || todayISO())
   const [description, setDescription] = createSignal(initial?.description || '')
   const [notes, setNotes] = createSignal(initial?.notes || '')
-  const [photo, setPhoto] = createSignal(null)
+  const [files, setFiles] = createSignal([])
+  const [attachBusy, setAttachBusy] = createSignal(false)
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
 
@@ -57,9 +65,18 @@ export default function ExpenseForm(props) {
 
     if (isEdit) {
       try {
-        await updateLedgerEntry(props.business, props.entry, fields, photo())
-        showToast('Expense updated')
-        props.onSaved()
+        if (props.queued) {
+          await updateQueuedEntry(props.queued.id, {
+            fields,
+            files: filesLocked ? undefined : files(),
+          })
+          showToast('Expense updated')
+          props.onSaved()
+        } else {
+          const saved = await updateLedgerEntry(props.business, props.entry, fields, files())
+          showToast('Expense updated')
+          props.onSaved({ fields, evidenceUrl: saved.evidenceUrl, filesAdded: files().length > 0 })
+        }
       } catch (err) {
         showToast(`Couldn't save changes: ${err.message}`, 'error')
       }
@@ -68,7 +85,7 @@ export default function ExpenseForm(props) {
     }
 
     localStorage.setItem(LAST_PAYMENT_KEY, paymentMethod())
-    await enqueueEntry({ businessId: props.business.id, type: 'expense', fields, photo: photo() })
+    await enqueueEntry({ businessId: props.business.id, type: 'expense', fields, files: files() })
     showToast(`Logged $${Number(amount()).toFixed(2)} · ${vendor()}`)
     setSaving(false)
     props.onLogged()
@@ -76,12 +93,15 @@ export default function ExpenseForm(props) {
 
   async function handleDelete() {
     const ok = window.confirm(
-      'Delete this expense? This removes the row from your Sheet — a receipt photo, if any, stays in Drive.',
+      props.queued
+        ? 'Discard this expense? It hasn’t reached your Sheet yet, so it will be gone for good.'
+        : 'Delete this expense? This removes the row from your Sheet — receipt files, if any, stay in Drive.',
     )
     if (!ok) return
     setDeleting(true)
     try {
-      await deleteLedgerEntry(props.business, props.entry)
+      if (props.queued) await deleteQueuedEntry(props.queued.id)
+      else await deleteLedgerEntry(props.business, props.entry)
       showToast('Expense deleted')
       props.onDeleted()
     } catch (err) {
@@ -170,20 +190,30 @@ export default function ExpenseForm(props) {
         />
       </div>
 
-      <PhotoPicker
-        id="expense-photo"
-        label="Receipt / evidence"
-        onSelect={setPhoto}
-        existingUrl={isEdit ? props.entry.evidenceUrl : null}
-        hint={
-          <InfoHint title="receipt requirements" href="https://www.irs.gov/publications/p463">
-            Documentary evidence (a receipt) is required for lodging of any amount, and for other
-            expenses of $75 or more. Below that, a contemporaneous note is generally sufficient on
-            its own — but a photo helps most exactly where a formal receipt is least likely: cash or
-            private-party purchases.
-          </InfoHint>
+      <Show
+        when={!filesLocked}
+        fallback={
+          <p class="att-hint">
+            This entry's files are already uploaded to Drive — change them once it has synced.
+          </p>
         }
-      />
+      >
+        <AttachmentTray
+          label="Receipt / evidence"
+          onChange={setFiles}
+          onBusyChange={setAttachBusy}
+          existingUrl={props.entry?.evidenceUrl}
+          initialFiles={props.queued ? localFilesOf(props.queued) : undefined}
+          hint={
+            <InfoHint title="receipt requirements" href="https://www.irs.gov/publications/p463">
+              Documentary evidence (a receipt) is required for lodging of any amount, and for other
+              expenses of $75 or more. Below that, a contemporaneous note is generally sufficient on
+              its own — but a photo helps most exactly where a formal receipt is least likely: cash
+              or private-party purchases.
+            </InfoHint>
+          }
+        />
+      </Show>
 
       <div class="field">
         <FieldLabel for="expense-notes">Notes (optional)</FieldLabel>
@@ -197,11 +227,17 @@ export default function ExpenseForm(props) {
 
       <button
         class="btn btn-primary btn-block"
-        disabled={!valid() || saving()}
+        disabled={!valid() || saving() || attachBusy()}
         onClick={handleSave}
         type="button"
       >
-        {saving() ? 'Saving…' : isEdit ? 'Save changes' : 'Save expense'}
+        {saving()
+          ? 'Saving…'
+          : attachBusy()
+            ? 'Preparing files…'
+            : isEdit
+              ? 'Save changes'
+              : 'Save expense'}
       </button>
 
       <Show when={isEdit}>

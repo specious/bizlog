@@ -36,6 +36,12 @@ jobs:
       - run: pnpm build
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          # Optional — the Drive attachment source only appears if both are set.
+          VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
+          VITE_GOOGLE_APP_ID: ${{ secrets.VITE_GOOGLE_APP_ID }}
+          # Optional attachment limits — repository *variables*, not secrets.
+          VITE_MAX_FILES_PER_ENTRY: ${{ vars.VITE_MAX_FILES_PER_ENTRY }}
+          VITE_MAX_FILE_MB: ${{ vars.VITE_MAX_FILE_MB }}
 
       - uses: actions/upload-pages-artifact@v3
         with:

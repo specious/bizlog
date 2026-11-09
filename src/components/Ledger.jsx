@@ -4,6 +4,7 @@ import { signIn } from '../lib/google-auth.js'
 import { fetchLedger } from '../lib/ledger.js'
 import { monthKey, groupByMonth } from '../lib/group.js'
 import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
+import TypeFilter from './TypeFilter.jsx'
 import ExpenseForm from './ExpenseForm.jsx'
 import TripForm from './TripForm.jsx'
 import Icon from './Icon.jsx'
@@ -41,17 +42,32 @@ export default function Ledger() {
     if (state.signedIn) load()
   })
 
+  function matchesSearch(e, q) {
+    if (!q) return true
+    const haystack =
+      e.type === 'expense'
+        ? `${e.fields.vendor} ${e.fields.category} ${e.fields.description} ${e.fields.notes}`
+        : `${e.fields.from} ${e.fields.to} ${e.fields.purpose} ${e.fields.notes}`
+    return haystack.toLowerCase().includes(q)
+  }
+
   const filtered = createMemo(() => {
     const q = search().trim().toLowerCase()
-    return entries().filter((e) => {
-      if (typeFilter() !== 'all' && e.type !== typeFilter()) return false
-      if (!q) return true
-      const haystack =
-        e.type === 'expense'
-          ? `${e.fields.vendor} ${e.fields.category} ${e.fields.description} ${e.fields.notes}`
-          : `${e.fields.from} ${e.fields.to} ${e.fields.purpose} ${e.fields.notes}`
-      return haystack.toLowerCase().includes(q)
-    })
+    return entries().filter(
+      (e) => (typeFilter() === 'all' || e.type === typeFilter()) && matchesSearch(e, q),
+    )
+  })
+
+  // How many each toggle would show, ignoring the other toggles but not the
+  // search — the numbers answer "what would I get if I tapped this".
+  const typeCounts = createMemo(() => {
+    const q = search().trim().toLowerCase()
+    const matching = entries().filter((e) => matchesSearch(e, q))
+    return {
+      all: matching.length,
+      expense: matching.filter((e) => e.type === 'expense').length,
+      mileage: matching.filter((e) => e.type === 'mileage').length,
+    }
   })
 
   const groups = createMemo(() => groupByMonth(filtered()))
@@ -98,31 +114,7 @@ export default function Ledger() {
             onInput={(e) => setSearch(e.target.value)}
             aria-label="Search entries"
           />
-          <div class="chip-row">
-            <button
-              type="button"
-              class={`chip ${typeFilter() === 'all' ? 'chip-active' : ''}`}
-              onClick={() => setTypeFilter('all')}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              class={`chip ${typeFilter() === 'expense' ? 'chip-active' : ''}`}
-              onClick={() => setTypeFilter('expense')}
-            >
-              <Icon name="expense" />
-              Expenses
-            </button>
-            <button
-              type="button"
-              class={`chip ${typeFilter() === 'mileage' ? 'chip-active' : ''}`}
-              onClick={() => setTypeFilter('mileage')}
-            >
-              <Icon name="trip" />
-              Trips
-            </button>
-          </div>
+          <TypeFilter value={typeFilter()} onChange={setTypeFilter} counts={typeCounts()} />
         </div>
 
         <Show when={loading()}>

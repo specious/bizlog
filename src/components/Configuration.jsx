@@ -9,7 +9,13 @@ import { initials } from '../lib/format.js'
 import FieldLabel from './FieldLabel.jsx'
 import Icon from './Icon.jsx'
 
-const EMPTY_MANUAL = { name: '', spreadsheetId: '', driveFolderId: '', receiptsFolderId: '' }
+const EMPTY_MANUAL = {
+  name: '',
+  spreadsheetId: '',
+  driveFolderId: '',
+  receiptsFolderId: '',
+  tripsFolderId: '',
+}
 
 export default function Configuration() {
   const [newName, setNewName] = createSignal('')
@@ -47,7 +53,8 @@ export default function Configuration() {
       !m.name.trim() ||
       !m.spreadsheetId.trim() ||
       !m.driveFolderId.trim() ||
-      !m.receiptsFolderId.trim()
+      !m.receiptsFolderId.trim() ||
+      !m.tripsFolderId.trim()
     ) {
       showToast('Fill in every field', 'error')
       return
@@ -64,6 +71,7 @@ export default function Configuration() {
       verifySpreadsheet(m.spreadsheetId.trim()),
       verifyFolder(m.driveFolderId.trim()),
       verifyFolder(m.receiptsFolderId.trim()),
+      verifyFolder(m.tripsFolderId.trim()),
     ])
     const failures = results.filter((r) => r.status === 'rejected').map((r) => r.reason.message)
     if (failures.length > 0) {
@@ -78,6 +86,7 @@ export default function Configuration() {
       spreadsheetId: m.spreadsheetId.trim(),
       driveFolderId: m.driveFolderId.trim(),
       receiptsFolderId: m.receiptsFolderId.trim(),
+      tripsFolderId: m.tripsFolderId.trim(),
       createdAt: new Date().toISOString(),
     })
     setManual({ ...EMPTY_MANUAL })
@@ -292,6 +301,15 @@ export default function Configuration() {
               type="text"
               value={manual().receiptsFolderId}
               onInput={(e) => setManual({ ...manual(), receiptsFolderId: e.target.value })}
+            />
+          </div>
+          <div class="field">
+            <FieldLabel for="manual-trips">Trips subfolder ID</FieldLabel>
+            <input
+              id="manual-trips"
+              type="text"
+              value={manual().tripsFolderId}
+              onInput={(e) => setManual({ ...manual(), tripsFolderId: e.target.value })}
             />
           </div>
           <button

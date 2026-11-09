@@ -62,7 +62,9 @@ export default defineConfig(({ mode }) => {
           // App shell + static assets only — every network call this app
           // makes goes straight to Google's own domains, never back to
           // same-origin, so there's no API route here to special-case.
-          globPatterns: ['**/*.{js,css,html,svg,png}'],
+          // .mjs is the PDF.js worker (see src/lib/pdf.js): precached so a
+          // PDF staged with no signal still gets its thumbnail and viewer.
+          globPatterns: ['**/*.{js,mjs,css,html,svg,png}'],
         },
       }),
     ],

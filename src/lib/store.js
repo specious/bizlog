@@ -17,7 +17,29 @@ export const [state, setState] = createStore({
   profile: null,
 })
 
-export const [pendingCount, setPendingCount] = createSignal(0)
+// What's on this device waiting to go out: { pending, syncing, failed,
+// lastSyncedAt }, over every business. Feeds the status strip on the home
+// screen and the activity panel.
+export const [queue, setQueue] = createSignal({
+  pending: 0,
+  syncing: 0,
+  failed: 0,
+  lastSyncedAt: null,
+})
+// { state: 'ok' | 'expired' | 'signed-out', expiresAt, error } — mirrors
+// google-auth.js, which isn't reactive (see App's syncSession).
+export const [session, setSession] = createSignal({
+  state: 'signed-out',
+  expiresAt: null,
+  error: null,
+})
+export const [online, setOnline] = createSignal(
+  typeof navigator === 'undefined' || navigator.onLine,
+)
+export const [syncRunning, setSyncRunning] = createSignal(false)
+// { at, trigger, result } of the most recent sync attempt this session,
+// including the ones that stopped before sending anything (and why).
+export const [lastAttempt, setLastAttempt] = createSignal(null)
 export const [toast, setToast] = createSignal(null)
 
 export const activeBusiness = createMemo(

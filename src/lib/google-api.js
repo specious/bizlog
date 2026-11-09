@@ -51,16 +51,17 @@ async function extractErrorMessage(res) {
 // timeout means a stalled mobile connection fails loudly instead of
 // leaving the UI stuck on "Saving…" forever.
 //
-async function apiFetch(url, options = {}, retry = true) {
+async function apiRequest(url, options = {}, retry = true) {
+  const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options
   const token = await getAccessToken()
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   let res
   try {
     res = await fetch(url, {
-      ...options,
-      headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` },
+      ...fetchOptions,
+      headers: { ...(fetchOptions.headers || {}), Authorization: `Bearer ${token}` },
       signal: controller.signal,
     })
   } catch (err) {
@@ -74,12 +75,17 @@ async function apiFetch(url, options = {}, retry = true) {
 
   if (res.status === 401 && retry) {
     await getAccessToken(true)
-    return apiFetch(url, options, false)
+    return apiRequest(url, options, false)
   }
   if (!res.ok) {
     const message = await extractErrorMessage(res)
     throw new Error(`Google API error (${res.status}): ${message.slice(0, 300)}`)
   }
+  return res
+}
+
+async function apiFetch(url, options = {}) {
+  const res = await apiRequest(url, options)
   if (res.status === 204) return null
   return res.json()
 }
@@ -226,16 +232,23 @@ export async function updateTabRow(spreadsheetId, tabName, rowNumber, values) {
   )
 }
 
-// The internal numeric grid id a tab needs for structural operations
-// (like deleting a row) — distinct from, and not derivable from, the
+// Every tab's internal numeric grid id, by title. A tab needs it for
+// structural operations (like deleting a row) and for a link that opens
+// the Sheet on that tab — it's distinct from, and not derivable from, the
 // spreadsheet's own id or the tab's title.
-export async function getTabSheetId(spreadsheetId, tabName) {
+export async function getTabSheetIds(spreadsheetId) {
   const data = await apiFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties`,
   )
-  const sheet = data.sheets?.find((s) => s.properties.title === tabName)
-  if (!sheet) throw new Error(`Couldn't find a "${tabName}" tab in this spreadsheet`)
-  return sheet.properties.sheetId
+  return Object.fromEntries(
+    (data.sheets || []).map((s) => [s.properties.title, s.properties.sheetId]),
+  )
+}
+
+export async function getTabSheetId(spreadsheetId, tabName) {
+  const ids = await getTabSheetIds(spreadsheetId)
+  if (!(tabName in ids)) throw new Error(`Couldn't find a "${tabName}" tab in this spreadsheet`)
+  return ids[tabName]
 }
 
 export async function deleteTabRow(spreadsheetId, tabName, rowNumber) {
@@ -283,7 +296,50 @@ export async function uploadEvidence(folderId, file, filename) {
       method: 'POST',
       headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
       body,
+      timeoutMs: uploadTimeoutMs(file.size),
     },
+  )
+}
+
+// The flat 30s timeout suits a Sheets call, not a 20MB PDF over a phone
+// connection — give uploads another 10s per megabyte on top of it.
+function uploadTimeoutMs(bytes) {
+  return REQUEST_TIMEOUT_MS + Math.ceil(bytes / (1024 * 1024)) * 10000
+}
+
+//
+// Downloads a file the user picked from Drive (see drive-picker.js) as a
+// Blob. Google's own formats (Docs, Sheets, Slides) have no bytes to
+// download, so those are exported as PDF instead — which is also the
+// form an accountant wants a receipt in.
+//
+export async function downloadDriveFile(fileId, { exportAsPdf = false } = {}) {
+  const url = exportAsPdf
+    ? `https://www.googleapis.com/drive/v3/files/${fileId}/export?mimeType=application%2Fpdf`
+    : `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`
+  const res = await apiRequest(url, { timeoutMs: 120000 })
+  return res.blob()
+}
+
+// What a Drive folder holds, as { id, name, mimeType, size } — used to
+// number files added to an entry's evidence folder and to open them.
+export async function listFolderFiles(folderId) {
+  const params = new URLSearchParams({
+    q: `'${folderId}' in parents and trashed = false`,
+    fields: 'files(id,name,mimeType,size)',
+    pageSize: '1000',
+  })
+  const data = await apiFetch(`https://www.googleapis.com/drive/v3/files?${params}`)
+  return data.files || []
+}
+
+export async function countFolderFiles(folderId) {
+  return (await listFolderFiles(folderId)).length
+}
+
+export function getDriveFileInfo(fileId) {
+  return apiFetch(
+    `https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,mimeType,size`,
   )
 }
 
@@ -292,8 +348,9 @@ export async function deleteFile(fileId) {
 }
 
 //
-// One-tap setup for a new business: a Drive folder, a "Receipts"
-// subfolder inside it, and a spreadsheet (moved into that folder) with
+// One-tap setup for a new business: a Drive folder, "Receipts" and
+// "Trips" subfolders inside it (evidence for expenses and for mileage
+// trips respectively), and a spreadsheet (moved into that folder) with
 // Expenses/Mileage tabs already headered. Returns everything a Business
 // record needs.
 //
@@ -307,11 +364,13 @@ export async function provisionBusiness(name) {
   const folder = await createDriveFolder(`Bizlog — ${name}`)
   try {
     const receipts = await createDriveFolder('Receipts', folder.id)
+    const trips = await createDriveFolder('Trips', folder.id)
     const spreadsheet = await createSpreadsheet(`Bizlog — ${name}`)
     await moveFileIntoFolder(spreadsheet.spreadsheetId, folder.id)
     return {
       driveFolderId: folder.id,
       receiptsFolderId: receipts.id,
+      tripsFolderId: trips.id,
       spreadsheetId: spreadsheet.spreadsheetId,
     }
   } catch (err) {

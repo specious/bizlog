@@ -29,20 +29,23 @@ PROJECT_ID="${1:-bizlog-$(date +%s | tail -c 6)}"
 echo "==> Creating project: $PROJECT_ID"
 gcloud projects create "$PROJECT_ID" --name="Bizlog" --set-as-default
 
-echo "==> Enabling Google Sheets API and Google Drive API"
+echo "==> Enabling Google Sheets API, Google Drive API and Google Picker API"
 gcloud services enable \
   sheets.googleapis.com \
   drive.googleapis.com \
+  picker.googleapis.com \
   --project="$PROJECT_ID"
 
 cat <<EOF
 
-Done what's automatable. Project "$PROJECT_ID" exists with both APIs enabled.
+Done what's automatable. Project "$PROJECT_ID" exists with the Sheets, Drive and Picker APIs enabled.
 
 Everything from here is console-only — Google doesn't expose an API for
 OAuth consent screen configuration or client creation. Continue at:
 
   https://console.cloud.google.com/auth/branding?project=$PROJECT_ID
 
-...and follow steps 3 onward in README.md's "Google Cloud setup" section.
+...and follow steps 3 onward in README.md's "Google Cloud setup" section. (The
+Picker API is only used by the optional Drive attachment button; the README
+says how to set up its API key.)
 EOF

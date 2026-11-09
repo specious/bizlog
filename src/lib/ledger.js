@@ -1,5 +1,6 @@
 import { makeId, shortId } from './id.js'
-import { buildExpenseRow, buildMileageRow, buildEvidenceFilename } from './entry-format.js'
+import { buildExpenseRow, buildMileageRow } from './entry-format.js'
+import { addEvidence, evidenceFolderId } from './evidence.js'
 import {
   EXPENSE_HEADERS,
   MILEAGE_HEADERS,
@@ -7,7 +8,6 @@ import {
   fetchTabRows,
   updateTabRow,
   deleteTabRow,
-  uploadEvidence,
   getValues,
 } from './google-api.js'
 
@@ -152,6 +152,31 @@ export async function fetchLedger(business) {
 }
 
 //
+// One entry, found by the Entry ID its row was written with (the short id
+// the outbox entry has — see syncOne). This is how the home screen asks
+// "is this really in the Sheet, and where?" and gets the row's own values
+// for editing. Null when no row carries that id: it was deleted, or the
+// entry predates Entry IDs, or it never actually made it.
+//
+export async function findLedgerEntry(business, type, entryId) {
+  const isExpense = type === 'expense'
+  const tab = isExpense ? 'Expenses' : 'Mileage'
+  const { main, formulas } = await fetchTabRows(
+    business.spreadsheetId,
+    tab,
+    isExpense ? EXPENSE_COLUMNS : MILEAGE_COLUMNS,
+  )
+  const idColumn = isExpense ? EXPENSE_COL.entryId : MILEAGE_COL.entryId
+  const index = main.findIndex((row) => String(row[idColumn] ?? '') === entryId)
+  if (index === -1) return null
+  return (isExpense ? parseExpenseRow : parseMileageRow)(
+    main[index],
+    formulas[index] || [],
+    index + 2,
+  )
+}
+
+//
 // Rows can move: the user (or anyone else with access) can sort, filter,
 // insert, or delete rows directly in the Sheet at any time, including
 // while this app has the Ledger open. Before writing to a row this app
@@ -186,14 +211,14 @@ async function verifyRowUnmoved(business, entry) {
 const ROW_MOVED_MESSAGE =
   'This entry has moved in the Sheet since it was loaded — refresh and try again'
 
-export async function updateLedgerEntry(business, entry, newFields, newPhoto) {
+export async function updateLedgerEntry(business, entry, newFields, newFiles = []) {
   if (!(await verifyRowUnmoved(business, entry))) throw new Error(ROW_MOVED_MESSAGE)
 
   // A legacy row (predating the Entry ID column) has no id yet. Since
   // saving an edit rewrites the whole row regardless, this is a natural
   // moment to backfill one rather than leaving it permanently id-less —
-  // it's used consistently below for both the row and (if a new photo
-  // is attached) the evidence filename, so the two stay linked exactly
+  // it's used consistently below for both the row and (if new files
+  // are attached) the evidence filenames, so the two stay linked exactly
   // like every row created after this feature existed.
   //
   // Two easy mistakes to reintroduce here, both worth naming explicitly
@@ -207,15 +232,12 @@ export async function updateLedgerEntry(business, entry, newFields, newPhoto) {
   // buildEvidenceFilename shortens whatever id it's given regardless).
   const entryId = entry.id || shortId(makeId())
 
-  let evidenceUrl = entry.evidenceUrl
-  if (newPhoto) {
-    const filename = buildEvidenceFilename(
-      { id: entryId, type: entry.type, fields: newFields },
-      newPhoto,
-    )
-    const uploaded = await uploadEvidence(business.receiptsFolderId, newPhoto, filename)
-    evidenceUrl = uploaded.webViewLink
-  }
+  const evidenceUrl = await addEvidence(
+    evidenceFolderId(business, entry.type),
+    { id: entryId, type: entry.type, fields: newFields },
+    entry.evidenceUrl,
+    newFiles,
+  )
 
   const editedAt = new Date().toISOString()
   const row =
@@ -223,6 +245,7 @@ export async function updateLedgerEntry(business, entry, newFields, newPhoto) {
       ? buildExpenseRow(newFields, evidenceUrl, entryId, entry.loggedAt, editedAt)
       : buildMileageRow(newFields, evidenceUrl, entryId, entry.loggedAt, editedAt)
   await updateTabRow(business.spreadsheetId, entry.tab, entry.rowNumber, row)
+  return { evidenceUrl }
 }
 
 export async function deleteLedgerEntry(business, entry) {

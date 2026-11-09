@@ -8,9 +8,9 @@
 
 A tiny, fast expense and mileage logger for people who run a small business and need their bookkeeping to survive an audit — without spending more than a few seconds on it.
 
-Log a purchase or a trip from your phone, attach a photo if you have one, and it lands in a Google Sheet with a linked receipt in Google Drive, named so the two are obviously the same record. Browse, search, and edit everything you've ever logged right in the app — the Sheet and Drive folder are the storage layer, not something you need to open to fix a typo. No backend, no database, no monthly bill — it's a static site that talks to your own Google account.
+Log a purchase or a trip from your phone, attach a photo, PDF or any other file if you have one, and it lands in a Google Sheet with a linked receipt in Google Drive, named so the two are obviously the same record. Browse, search, and edit everything you've ever logged right in the app — the Sheet and Drive folder are the storage layer, not something you need to open to fix a typo. No backend, no database, no monthly bill — it's a static site that talks to your own Google account.
 
-- **One tap to log.** Amount, vendor, category, done. Photo optional but encouraged.
+- **One tap to log.** Amount, vendor, category, done. Receipt optional but encouraged — a photo, a PDF, a file from Drive.
 - **The Ledger.** Every entry you've ever logged, searchable and editable, right in the app — grouped by month with running totals.
 - **Multiple businesses.** Switch between them from the top bar; each gets its own Drive folder and Sheet.
 - **Works with no signal.** Entries queue on your phone and sync the next time you're online.
@@ -99,6 +99,14 @@ Steps 1–2 below (creating the project and enabling the two APIs) are the only 
    - Click **Create**, then copy the **Client ID** (ends in `.apps.googleusercontent.com`). Unlike a server-side OAuth client, there's no secret to protect here — a Client ID is safe to embed in a public browser bundle, which is exactly what happens next.
 7. Paste that Client ID into `.env` as `VITE_GOOGLE_CLIENT_ID`.
 
+**Optional — attaching files from Google Drive.** The **Drive** button in the attachment tray uses Google's own file Picker, which needs two more values; without them the button simply doesn't appear, and everything else works the same:
+
+1. Enable the **Google Picker API** in the same project (**APIs & Services → Library**).
+2. **Credentials → Create credentials → API key.** Restrict it: _Website restrictions_ to the same origins as in step 6, and _API restrictions_ to the Picker API. Put it in `.env` as `VITE_GOOGLE_API_KEY`.
+3. Put the project's **number** (not its ID — it's on the console's project dashboard) in `.env` as `VITE_GOOGLE_APP_ID`. Google needs it to extend the app's `drive.file` access to the files you pick; without it the Picker opens but the downloads fail.
+
+No new OAuth scope is involved — the Picker grants access to exactly the files you select, and nothing else in your Drive. Both values are safe in a public bundle, as long as the key is restricted as above.
+
 > [!NOTE]
 > **The "Google hasn't verified this app" screen** appears because the app stays in "Testing" status. It's expected — click **Advanced → Go to Bizlog (unsafe)** to proceed. It's only "unsafe" in the sense that Google hasn't manually reviewed it; you wrote the code, or trust whoever forked it to you. This project only requests `drive.file` (access to files _it_ creates — not your whole Drive) and `spreadsheets`, never your full Drive, plus the basic sign-in identity scopes (`openid`, `email`, `profile`) that show your account name.
 
@@ -111,7 +119,7 @@ Steps 1–2 below (creating the project and enabling the two APIs) are the only 
 
 Open **Configuration** from the top bar, sign in, and either:
 
-- **Create business** — type a name and tap the button. Bizlog creates a Drive folder (`Bizlog — <name>`), a `Receipts` subfolder inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. Takes a couple of seconds.
+- **Create business** — type a name and tap the button. Bizlog creates a Drive folder (`Bizlog — <name>`), `Receipts` and `Trips` subfolders inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. Takes a couple of seconds.
 - **Add it manually** — if you already have a Sheet and folder you want to reuse, expand "Already have a Sheet? Add it manually" and paste in the IDs (the long string in the Sheet's or folder's URL). Bizlog checks that both actually exist before saving, so a typo'd ID gets caught immediately instead of on the next sync.
 
 You can add as many businesses as you like. The top bar's dropdown switches between them, and whichever one is selected is where new entries go.
@@ -120,14 +128,40 @@ You can add as many businesses as you like. The top bar's dropdown switches betw
 
 ## Logging entries
 
-From the home screen, tap **Expense** or **Trip** at the bottom. Both forms are built to be filled out one-handed in a few seconds:
+From the home screen, tap **Add expense** or **Add mileage trip** at the bottom. Both forms are built to be filled out one-handed in a few seconds:
 
-- **Expense**: amount (numeric keypad opens automatically), vendor or payee, a category chip, how you paid, and an optional photo. **Take photo** opens the camera directly; **Choose existing** picks from your gallery or files — so a screenshot of an online order confirmation is as easy to attach as a snapshot of a paper receipt. Works fine for a Home Depot receipt, an online order, or a cash purchase from someone on Facebook Marketplace — for the last one, a screenshot of the listing or chat is good enough evidence.
-- **Trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js)) and is editable if you need to override it.
+- **Expense**: amount (numeric keypad opens automatically), vendor or payee, a category chip, how you paid, and optional attachments (see below). Works fine for a Home Depot receipt, an online order, or a cash purchase from someone on Facebook Marketplace — for the last one, a screenshot of the listing or chat is good enough evidence.
+- **Mileage trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js)) and is editable if you need to override it.
 
-Photos are automatically resized (long edge capped around 1600px) and re-encoded as JPEG the moment you attach them — plenty for a legible receipt, a fraction of the size of a full-resolution phone photo, and friendlier to a mobile data connection.
+### Attachments
 
-Tap **Save** and you're done — the entry is queued immediately, even if you're offline, and syncs to your Sheet and Drive in the background. While anything is waiting to sync, a notice at the top of the home screen says how many entries and offers a **Sync now** button. If a specific entry ever fails to sync (a deleted Sheet, a network hiccup), it shows its own **Retry** button rather than blocking everything else.
+Both forms have an attachment tray. Add several files (up to 10 per entry, each up to 25 MB by default — see below to change that) from any of these, then review them before saving:
+
+- **Camera** opens the camera directly (phones and tablets).
+- **Photos** picks from your gallery — so a screenshot of an online order confirmation is as easy to attach as a snapshot of a paper receipt.
+- **Files** picks anything: PDFs, Word and Excel documents, CSVs, text files. On a computer you can also drag files straight onto the tray.
+- **Drive** picks from your Google Drive (when configured — see [Google Cloud setup](#google-cloud-setup)). Google Docs, Sheets and Slides are converted to PDF as they're attached.
+
+Every file shows up as a preview you can recognise at a glance — a photo's own picture, a PDF's first page (with a page count), a color-coded tile for everything else (red PDF, blue DOCX, green XLSX) — with its name and size underneath. **Tap any preview to see the whole thing**: images zoom, PDFs scroll page by page and zoom sharply, text files show their text, and anything else (a Word file, say) opens in whatever app your device has for it. It's meant for the last check before you save — is the total legible, is it the right invoice. Swipe or use the arrows to move between files; **Remove** drops one.
+
+Photos are automatically resized (long edge capped around 1600px) and re-encoded as JPEG the moment you attach them — plenty for a legible receipt, a fraction of the size of a full-resolution phone photo, and friendlier to a mobile data connection. Everything else is attached exactly as it is.
+
+Tap **Save** and you're done — the entry is queued immediately, even if you're offline, and syncs to your Sheet and Drive in the background. The home screen lists what you've logged on this device, with the details that matter (category and payment method, or a trip's purpose), whether each entry is still waiting to sync, and — under any entry with attachments — a thumbnail for each file and a count ("2 files · 43 KB"). Tap a thumbnail to open the file in the same full-size viewer. Before an entry syncs the files open instantly from the device; after it syncs they're fetched from Drive the first time you open them (so that needs a connection), one file at a time. Where do they live? Expense files go in the business's `Receipts` folder and mileage-trip files in its `Trips` folder. Either way, a single file sits directly in the folder, and an entry with several files gets its own subfolder there, named like `2026-11-09 Home office to Henderson site [3b86725b]`.
+
+### Seeing what's going on
+
+A status strip at the top of the home screen always says whether your entries are getting sent — and if something is in the way, _why_, with the one button that fixes it: **Offline** (entries wait on the device and send by themselves), **Google session expired** or **Not signed in** (tap **Sign in**), **N failed to sync** (tap **Retry all**), or simply **All synced** with the time of the last sync. Google sign-ins last about an hour; the app renews them quietly whenever it can, and only asks you to tap when Google insists.
+
+Tap the strip for **Sync & activity**: the state of the connection, your Google session and the queue; when the last sync was attempted, what triggered it and what happened; and a running log of everything the app has done (saved, uploaded, synced, skipped and why, failed and why). **Copy report** puts the same picture on the clipboard as plain text, for sending to whoever is helping you.
+
+The home screen's list has **All / Expenses / Trips** toggles (with counts) above it; the choice is remembered. Tap any entry to open its page:
+
+- its status, and for one that hasn't synced, exactly why — including the full error and the step it failed on — with **Retry now** or **Sign in** right there;
+- its details, its files as real previews (tap one for the full-size viewer), and the record of when it was logged and synced, with its Entry ID;
+- **Sheet · row N** and **Files in Drive** links that open the right place directly. For a synced entry the app looks it up in the Sheet by Entry ID, which is also a check that it's really there — if the row has been deleted or moved, the page says so;
+- **Edit** and **Delete**. An entry still waiting on the device is edited (files included) or discarded locally; a synced one is edited or deleted in the Sheet itself. Files already in Drive are never deleted by the app.
+
+If an entry has been attempted before, the app checks the Sheet for its Entry ID before adding the row again, so a sync that was interrupted or whose response was lost can't create a duplicate.
 
 ---
 
@@ -135,7 +169,7 @@ Tap **Save** and you're done — the entry is queued immediately, even if you're
 
 Tap **Ledger** in the top bar to see everything logged for the current business — not just the recent local activity on the home screen, but the full history, read straight from the Sheet. It's grouped by month with a running total (expenses and miles) per month, searches across vendor/route/purpose/notes, and filters by type.
 
-Tap any entry to open it in the same form used to create it, fields already filled in. Save writes straight back to that row in the Sheet; delete removes the row entirely (an attached photo, if any, stays in Drive — deleting the row is not automatically a decision to delete photographic evidence). This makes editing require being online, unlike logging a new entry, which is deliberately offline-safe — correcting a two-year-old entry isn't the time-critical action that capturing a new one is, so it wasn't worth the complexity of an offline edit queue.
+Tap any entry to open it in the same form used to create it, fields already filled in. Whatever's already attached shows as a "Current attachment" tile that opens in Drive; files you add are added to it, not swapped in for it. Save writes straight back to that row in the Sheet; delete removes the row entirely (attached files, if any, stay in Drive — deleting the row is not automatically a decision to delete the evidence). This makes editing require being online, unlike logging a new entry, which is deliberately offline-safe — correcting a two-year-old entry isn't the time-critical action that capturing a new one is, so it wasn't worth the complexity of an offline edit queue.
 
 Because rows can move — you, or anyone else with access, can sort, filter, insert, or delete rows directly in the Sheet at any time — Bizlog re-checks that a row hasn't shifted immediately before writing to it, and refuses with a clear error rather than silently overwriting whatever now happens to be in that position if it has.
 
@@ -186,7 +220,7 @@ Each business's spreadsheet has two tabs:
 | Date | From | To  | Business Purpose | Miles | Rate ($/mi) | Amount | Evidence | Notes | Logged At | Entry ID | Edited At |
 | ---- | ---- | --- | ---------------- | ----- | ----------- | ------ | -------- | ----- | --------- | -------- | --------- |
 
-`Receipt` and `Evidence` are clickable links straight to the photo in Drive. `Logged At` is when you actually tapped Save — captured the moment you logged it, even if the phone was offline and the sync itself didn't happen until later — which is exactly the timestamp that matters for showing an entry was made contemporaneously; it's never overwritten, including by a later edit. `Entry ID` is a short code that also appears in the matching evidence photo's filename in Drive (see [File naming](#file-naming) below), so a receipt and its row are always obviously the same record — never left as an exercise in matching dates and vendor names by eye. `Edited At` is blank until the entry is edited through the Ledger, then shows when that last happened.
+`Receipt` and `Evidence` are clickable links straight to the file in Drive — or, when an entry has more than one file, to a folder holding them. `Logged At` is when you actually tapped Save — captured the moment you logged it, even if the phone was offline and the sync itself didn't happen until later — which is exactly the timestamp that matters for showing an entry was made contemporaneously; it's never overwritten, including by a later edit. `Entry ID` is a short code that also appears in the matching evidence file's filename in Drive (see [File naming](#file-naming) below), so a receipt and its row are always obviously the same record — never left as an exercise in matching dates and vendor names by eye. `Edited At` is blank until the entry is edited through the Ledger, then shows when that last happened.
 
 Dates and `Logged At`/`Edited At` are written as plain text (not Sheets' native date type) — deliberately, so the app can read its own data back byte-for-byte later regardless of your Sheets locale settings, rather than fighting Sheets' auto-formatting on every read.
 
@@ -196,7 +230,7 @@ If you created businesses with an earlier version of Bizlog, your existing sheet
 
 ### File naming
 
-Every evidence photo is named `<date> <vendor or route> [<entry id>].<ext>` — for example, `2026-09-15 Office Depot [a1b2c3d4].jpg`. The bracketed code is the same one in that row's `Entry ID` column, so you can always tell which photo goes with which line by eye, and so a script or a future feature could match them exactly without guessing from dates and vendor names alone.
+Every evidence file is named `<date> <vendor or route> [<entry id>].<ext>` — for example, `2026-09-15 Office Depot [a1b2c3d4].jpg`. An entry with several files gets a folder with that name (minus the extension) holding them as `… [a1b2c3d4] (1).pdf`, `… (2).jpg`, and so on. The bracketed code is the same one in that row's `Entry ID` column, so you can always tell which file goes with which line by eye, and so a script or a future feature could match them exactly without guessing from dates and vendor names alone.
 
 ---
 
@@ -206,7 +240,7 @@ This ships with a GitHub Actions workflow that builds and deploys to GitHub Page
 
 1. Push this repo to GitHub.
 2. In the repo, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. In **Settings → Secrets and variables → Actions**, add a repository secret named `VITE_GOOGLE_CLIENT_ID` with your OAuth client ID from the setup above.
+3. In **Settings → Secrets and variables → Actions**, add a repository secret named `VITE_GOOGLE_CLIENT_ID` with your OAuth client ID from the setup above. If you set up the optional Drive picker, add `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` the same way.
 4. Open `vite.config.js` and set `BASE` to match your URL:
    - `https://<user>.github.io/<repo>/` → `'/<repo>/'`
    - `https://<user>.github.io/` (a user/org page) or a custom domain → `'/'`
@@ -275,7 +309,11 @@ src/
 ├─ components/
 │  ├─ TopBar.jsx           # Business switcher and configuration/ledger/back navigation
 │  ├─ QuickActions.jsx     # The Expense/Trip entry points
-│  ├─ SyncNotice.jsx       # "N entries waiting to sync" row on the home screen
+│  ├─ SyncStatus.jsx       # Home-screen strip: sync state, the reason if stuck, the fixing button
+│  ├─ ActivityPanel.jsx    # Sync & activity: connection/session/queue state and the event log
+│  ├─ TypeFilter.jsx       # All / Expenses / Trips toggle buttons (home list and Ledger)
+│  ├─ EntryDetail.jsx      # One entry's page: status, files, Sheet/Drive links, edit, delete
+│  ├─ ExistingEvidence.jsx # An edited entry's current attachments as previews
 │  ├─ Sheet.jsx            # Shared modal shell — bottom sheet (mobile) / centered dialog (desktop)
 │  ├─ ExpenseForm.jsx      # Expense entry form — doubles as the Ledger's edit form
 │  ├─ TripForm.jsx         # Mileage entry form — doubles as the Ledger's edit form
@@ -284,8 +322,10 @@ src/
 │  ├─ NumberField.jsx      # Ergonomic currency/numeric input — no native spinner
 │  ├─ InfoHint.jsx         # The "ⓘ" popovers linking to official IRS guidance
 │  ├─ FieldLabel.jsx       # Shared label+hint row for every field
-│  ├─ PhotoPicker.jsx      # Take-photo / choose-existing, preview, compression, existing-photo link
-│  ├─ RecentEntries.jsx    # Local activity log — pending/syncing/synced/error
+│  ├─ AttachmentTray.jsx   # Staging area: sources, previews, drag-and-drop, existing-attachment tile
+│  ├─ AttachmentTile.jsx   # One recognisable file preview (picture, or a color-coded type tile)
+│  ├─ AttachmentViewer.jsx # Full-size viewer: zoomable images and PDFs, text, open-in-app fallback
+│  ├─ RecentEntries.jsx    # The home log: filterable rows that open an entry's page
 │  ├─ Configuration.jsx    # Business CRUD, sign-in, backup/restore
 │  └─ Toast.jsx            # Toast notification host (persistent live region)
 ├─ lib/
@@ -296,6 +336,11 @@ src/
 │  ├─ entry-format.js      # Row/filename formatting shared by outbox.js and ledger.js
 │  ├─ store.js             # App-wide Solid store (businesses, auth state, toasts)
 │  ├─ config.js            # Business list persistence (localStorage) + import/export
+│  ├─ attachments.js       # File kinds, sizes, Drive-link parsing (tested)
+│  ├─ attachment-sources.js # Where files can come from — add an entry here to add a source
+│  ├─ drive-picker.js      # Google Drive Picker source: pick, then download as File objects
+│  ├─ evidence.js          # Uploading an entry's files (single file or folder), with resume
+│  ├─ pdf.js               # Lazy-loaded PDF.js: thumbnails and page rendering
 │  ├─ image.js             # Client-side photo downscale/recompress before upload
 │  ├─ mileage-rate.js      # IRS standard mileage rate table, by effective date
 │  ├─ categories.js        # Schedule C expense categories + payment methods
@@ -323,15 +368,17 @@ Everything that's likely to differ between businesses or people lives in a few s
 - **Colors and layout tokens** — CSS custom properties at the top of [`src/styles/app.css`](src/styles/app.css)
 - **App name/icons** — `public/icons/`, `public/favicon.svg`, and the `manifest` block in [`vite.config.js`](vite.config.js)
 - **Photo size/quality** — `maxDimension`/`quality` in [`src/lib/image.js`](src/lib/image.js)
+- **Attachment limits** — set `VITE_MAX_FILES_PER_ENTRY` (default 10) and `VITE_MAX_FILE_MB` (default 25) in `.env` before building; for the deployed site, add them as repository _variables_ (Settings → Secrets and variables → Actions → Variables). They're baked into the bundle, so changing them means a rebuild. A blank or invalid value falls back to the default. Very large files still have to upload over one request, so raising the size limit makes slow connections slower to sync.
+- **Where attachments can come from** — the list in [`src/lib/attachment-sources.js`](src/lib/attachment-sources.js). A source is either a native file input or an async `pick()` that returns `File`s; the tray renders whatever's listed, so another online drive is one entry there plus a module like [`drive-picker.js`](src/lib/drive-picker.js).
 
 ---
 
 ## Privacy and data
 
-- Bizlog has no backend, no analytics, and no third-party services beyond Google's. The hosts the app itself calls are `sheets.googleapis.com` and `www.googleapis.com` (Sheets, Drive and your account name), plus `accounts.google.com` for sign-in and `googleusercontent.com` for your profile picture — the sign-in script it loads from there may fetch its own resources from other Google domains. The IRS links in the field hints are ordinary links that open only if you tap them.
+- Bizlog has no backend, no analytics, and no third-party services beyond Google's. The hosts the app itself calls are `sheets.googleapis.com` and `www.googleapis.com` (Sheets, Drive and your account name), plus `accounts.google.com` for sign-in (and, only if you configured the optional Drive picker, `apis.google.com` for Google's file Picker) and `googleusercontent.com` for your profile picture — the sign-in script it loads from there may fetch its own resources from other Google domains. The IRS links in the field hints are ordinary links that open only if you tap them.
 - Your access token lives in memory for the browser session only; Bizlog never writes it to storage. Sign-in is re-established on each launch (silently, when Google's session allows).
-- The OAuth scopes requested are `drive.file` (only files this app creates — never your existing Drive contents) and `spreadsheets`, plus the basic `openid`, `email` and `profile` identity scopes, used only to show which Google account is signed in. Your name, email and profile-picture URL are held in memory for the session and never stored. The picture itself is fetched from Google's avatar host (`googleusercontent.com`) when you open the Configuration screen; accounts without one show initials instead.
-- Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, photo included (resized on-device first). Once an entry syncs, its photo is dropped from the local record; only a lightweight activity entry — no image — is kept for the home screen, capped at the 50 most recent.
+- The OAuth scopes requested are `drive.file` (only files this app creates, plus any you explicitly pick in the Drive picker — never the rest of your Drive) and `spreadsheets`, plus the basic `openid`, `email` and `profile` identity scopes, used only to show which Google account is signed in. Your name, email and profile-picture URL are held in memory for the session and never stored. The picture itself is fetched from Google's avatar host (`googleusercontent.com`) when you open the Configuration screen; accounts without one show initials instead.
+- Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, attachments included (photos resized on-device first). Once an entry syncs, its files are dropped from the local record; only a lightweight activity entry — no files — is kept for the home screen, capped at the 50 most recent.
 - The Ledger reads your Sheet live every time it's opened. Nothing from it is cached on the device.
 
 ---
@@ -355,7 +402,7 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 **Blank page after deploying to GitHub Pages.** Almost always a `base` mismatch in `vite.config.js` — see step 4 under [Deploying your own copy](#deploying-your-own-copy).
 
-**An entry is stuck with a ⚠️ error.** Tap its **Retry** button, or **Sync now** in the notice at the top of the home screen to retry everything at once. If it keeps failing, open the browser console for the actual Google API error — usually an expired sign-in (tap Configuration → Sign in with Google again) or a deleted Drive folder/Sheet.
+**An entry won't sync.** Look at the status strip at the top of the home screen — it names the reason. **Google session expired / Not signed in**: tap **Sign in**. **Offline**: nothing to do; it sends when you're back online. **Failed**: tap the entry to see the full error and the step it failed on (also in the activity log, behind the strip), then **Retry now**. Usually the cause is an expired sign-in or a deleted Drive folder or Sheet. If you're asking someone for help, **Copy report** in the activity panel gives them everything they'd need.
 
 **"This entry has moved in the Sheet" when saving an edit in the Ledger.** The row shifted position after the Ledger loaded it — someone (possibly you, in another tab) sorted, filtered, or inserted/deleted a row directly in the Sheet in the meantime. Nothing was overwritten; just reopen the Ledger (which re-fetches current row positions) and try the edit again.
 

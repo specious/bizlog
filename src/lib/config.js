@@ -1,6 +1,6 @@
 //
 // Business config lives in localStorage on this device. It's small
-// (a handful of businesses, each just a name + two Drive/Sheets IDs) and
+// (a handful of businesses, each just a name + a few Drive/Sheets IDs) and
 // there's nothing sensitive in it — the actual data lives in your own
 // Google Drive. Export/import exists so you can carry it to a second
 // phone or laptop without retyping IDs.
@@ -9,7 +9,7 @@ const BUSINESSES_KEY = 'bizlog.businesses'
 const ACTIVE_ID_KEY = 'bizlog.activeBusinessId'
 
 // Returns the saved businesses (each a { id, name, emoji, spreadsheetId,
-// driveFolderId, receiptsFolderId, createdAt }), or [] if none yet.
+// driveFolderId, receiptsFolderId, tripsFolderId, createdAt }), or [] if none yet.
 export function loadBusinesses() {
   try {
     const raw = localStorage.getItem(BUSINESSES_KEY)

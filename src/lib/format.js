@@ -25,6 +25,19 @@ export function formatDateShort(iso) {
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
+// A moment as a person would say it: "Nov 9, 2:11 PM". Empty for a
+// missing or unparseable value.
+export function formatStamp(iso) {
+  const date = new Date(iso)
+  if (!iso || Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 export function formatMiles(miles) {
   const n = Number(miles)
   if (Number.isNaN(n)) return '0 mi'

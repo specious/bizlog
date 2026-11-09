@@ -54,16 +54,19 @@ export function buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt
 }
 
 //
-// The filename an evidence photo gets in Drive: date, a short human
+// The filename an evidence file gets in Drive: date, a short human
 // descriptor, and the same short id that sits in the sheet row's
 // "Entry ID" column — so matching a file to its row (or back) is just
 // reading the bracketed code, never guesswork or cross-referencing by
 // approximate date and vendor.
 //
-export function buildEvidenceFilename(item, file) {
+// An entry with several files keeps them together in a folder named
+// buildEvidenceFolderName (the same name, minus the extension), and each
+// file inside takes a " (n)" suffix so they sort in the order they were
+// attached. `index` is that 1-based n; omit it for a lone file.
+//
+function evidenceBaseName(item) {
   const id = shortId(item.id)
-  const extMatch = /\.[^.]+$/.exec(file?.name || '')
-  const ext = extMatch ? extMatch[0] : '.jpg'
   const descriptor =
     item.type === 'expense' ? item.fields.vendor : `${item.fields.from} to ${item.fields.to}`
   const safeDescriptor = String(descriptor || '')
@@ -71,5 +74,16 @@ export function buildEvidenceFilename(item, file) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 60)
-  return `${item.fields.date} ${safeDescriptor} [${id}]${ext}`
+  return `${item.fields.date} ${safeDescriptor} [${id}]`
+}
+
+export function buildEvidenceFolderName(item) {
+  return evidenceBaseName(item)
+}
+
+export function buildEvidenceFilename(item, file, index) {
+  const extMatch = /\.[^.]+$/.exec(file?.name || '')
+  const ext = extMatch ? extMatch[0] : '.jpg'
+  const suffix = index ? ` (${index})` : ''
+  return `${evidenceBaseName(item)}${suffix}${ext}`
 }
