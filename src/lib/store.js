@@ -12,6 +12,9 @@ export const [state, setState] = createStore({
   activeBusinessId: loadActiveBusinessId(),
   signedIn: false,
   authReady: false,
+  // { name, email, picture } of the signed-in Google account, or null while it's
+  // loading, if the lookup failed, or when signed out.
+  profile: null,
 })
 
 export const [pendingCount, setPendingCount] = createSignal(0)
@@ -57,6 +60,10 @@ export function setActiveBusinessId(id) {
 
 export function setSignedIn(value) {
   setState('signedIn', value)
+}
+
+export function setProfile(value) {
+  setState('profile', value)
 }
 
 export function setAuthReady(value) {

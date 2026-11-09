@@ -4,12 +4,14 @@ import {
   activeBusiness,
   setSignedIn,
   setAuthReady,
+  setProfile,
   pendingCount,
   setPendingCount,
   toast,
   showToast,
 } from './lib/store.js'
 import { initAuth, isSignedIn } from './lib/google-auth.js'
+import { fetchUserProfile } from './lib/google-api.js'
 import { listEntries, syncOutbox } from './lib/outbox.js'
 import TopBar from './components/TopBar.jsx'
 import QuickActions from './components/QuickActions.jsx'
@@ -81,7 +83,12 @@ export default function App() {
 
     initAuth(CLIENT_ID, ({ signedIn }) => {
       setSignedIn(signedIn)
-      if (signedIn) trySync()
+      if (signedIn) {
+        loadProfile()
+        trySync()
+      } else {
+        setProfile(null)
+      }
     })
       .then(() => setAuthReady(true))
       .catch((err) => {
@@ -89,6 +96,16 @@ export default function App() {
         showToast('Sign-in unavailable — check your connection', 'error')
       })
   })
+
+  // The auth callback fires again on every silent token refresh, so only
+  // look the account up when we don't already have it. A failure just
+  // leaves the Configuration screen showing a generic "Signed in".
+  function loadProfile() {
+    if (state.profile) return
+    fetchUserProfile()
+      .then(setProfile)
+      .catch((err) => console.warn('Could not load the Google account profile', err))
+  }
 
   function handleLogged() {
     setOpenSheet(null)

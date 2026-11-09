@@ -6,7 +6,15 @@
 // is ever persisted to disk here — a fresh token is requested on each
 // app launch.
 //
+// openid/email/profile exist only so the Configuration screen can say
+// which Google account is signed in — they grant no access to anything
+// in the account. They're non-sensitive, so Google grants them whether or
+// not they're declared on the consent screen.
+//
 export const SCOPES = [
+  'openid',
+  'email',
+  'profile',
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/spreadsheets',
 ].join(' ')

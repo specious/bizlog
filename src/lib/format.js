@@ -30,3 +30,13 @@ export function formatMiles(miles) {
   if (Number.isNaN(n)) return '0 mi'
   return `${n.toLocaleString('en-US', { maximumFractionDigits: 1 })} mi`
 }
+
+// Up to two uppercase letters for an avatar: first and last word of a
+// name ("Ada Lovelace" -> "AL"), or the first character of an email when
+// there's no name.
+export function initials(name, email) {
+  const words = (name || '').trim().split(/\s+/).filter(Boolean)
+  if (words.length > 1) return (words[0][0] + words[words.length - 1][0]).toUpperCase()
+  const single = words[0] || (email || '').trim()
+  return single ? single[0].toUpperCase() : '?'
+}

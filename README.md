@@ -90,6 +90,7 @@ Steps 1–2 below (creating the project and enabling the two APIs) are the only 
    https://www.googleapis.com/auth/drive.file
    https://www.googleapis.com/auth/spreadsheets
    ```
+   (The app also asks for the basic `openid`, `email` and `profile` scopes so the Configuration screen can show which account is signed in. Google treats those as non-sensitive and grants them without them being listed here, so declaring them is optional.)
    → **Add to table** → **Update**.
 6. **Create the OAuth client** — [console.cloud.google.com/auth/clients/create](https://console.cloud.google.com/auth/clients/create) (or the **Clients** tab → **Create Client**):
    - Application type: **Web application**.
@@ -99,7 +100,7 @@ Steps 1–2 below (creating the project and enabling the two APIs) are the only 
 7. Paste that Client ID into `.env` as `VITE_GOOGLE_CLIENT_ID`.
 
 > [!NOTE]
-> **The "Google hasn't verified this app" screen** appears because the app stays in "Testing" status. It's expected — click **Advanced → Go to Bizlog (unsafe)** to proceed. It's only "unsafe" in the sense that Google hasn't manually reviewed it; you wrote the code, or trust whoever forked it to you. This project only requests `drive.file` (access to files _it_ creates — not your whole Drive) and `spreadsheets`, never your full Drive.
+> **The "Google hasn't verified this app" screen** appears because the app stays in "Testing" status. It's expected — click **Advanced → Go to Bizlog (unsafe)** to proceed. It's only "unsafe" in the sense that Google hasn't manually reviewed it; you wrote the code, or trust whoever forked it to you. This project only requests `drive.file` (access to files _it_ creates — not your whole Drive) and `spreadsheets`, never your full Drive, plus the basic sign-in identity scopes (`openid`, `email`, `profile`) that show your account name.
 
 > [!TIP]
 > **Testing status means your sign-in expires after 7 days**, so you'll occasionally need to tap "Sign in with Google" again in Configuration. If that bothers you, you can submit the app for Google's verification review to move it to "In production," which removes the warning screen and the 7-day expiry — overkill for personal use, but straightforward if you're sharing this more widely.
@@ -327,9 +328,9 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 ## Privacy and data
 
-- Bizlog has no backend, no analytics, and no third-party services beyond Google's. The hosts the app itself calls are `sheets.googleapis.com` and `www.googleapis.com` (Sheets and Drive), plus `accounts.google.com` for sign-in — the sign-in script it loads from there may fetch its own resources from other Google domains. The IRS links in the field hints are ordinary links that open only if you tap them.
+- Bizlog has no backend, no analytics, and no third-party services beyond Google's. The hosts the app itself calls are `sheets.googleapis.com` and `www.googleapis.com` (Sheets, Drive and your account name), plus `accounts.google.com` for sign-in and `googleusercontent.com` for your profile picture — the sign-in script it loads from there may fetch its own resources from other Google domains. The IRS links in the field hints are ordinary links that open only if you tap them.
 - Your access token lives in memory for the browser session only; Bizlog never writes it to storage. Sign-in is re-established on each launch (silently, when Google's session allows).
-- The OAuth scopes requested are `drive.file` (only files this app creates — never your existing Drive contents) and `spreadsheets`.
+- The OAuth scopes requested are `drive.file` (only files this app creates — never your existing Drive contents) and `spreadsheets`, plus the basic `openid`, `email` and `profile` identity scopes, used only to show which Google account is signed in. Your name, email and profile-picture URL are held in memory for the session and never stored. The picture itself is fetched from Google's avatar host (`googleusercontent.com`) when you open the Configuration screen; accounts without one show initials instead.
 - Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, photo included (resized on-device first). Once an entry syncs, its photo is dropped from the local record; only a lightweight activity entry — no image — is kept for the home screen, capped at the 50 most recent.
 - The Ledger reads your Sheet live every time it's opened. Nothing from it is cached on the device.
 

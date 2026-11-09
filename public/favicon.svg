@@ -1,7 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#1e4b8f"/>
-  <circle cx="13.5" cy="13.5" r="9" fill="#ffffff"/>
-  <text x="13.5" y="17.6" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#1e4b8f" text-anchor="middle">$</text>
-  <rect x="17.5" y="15.5" width="10.5" height="13" rx="1.6" fill="#eaf1fb" stroke="#1e4b8f" stroke-width="0.8"/>
-  <path d="M19.8 19.5h5.9M19.8 22.5h5.9M19.8 25.5h5.9" stroke="#8fa9d1" stroke-width="1.1" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#0e7490"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="9" fill="url(#g)"/>
+  <g transform="translate(-1 0)" fill="#ffffff" stroke="#ffffff">
+    <path d="M9 10.5h10M9 16h14M9 21.5h8" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+    <circle cx="24.3" cy="10.5" r="2.4" stroke="none"/>
+  </g>
 </svg>

@@ -84,6 +84,14 @@ async function apiFetch(url, options = {}, retry = true) {
   return res.json()
 }
 
+// The signed-in account's display name, email and profile-picture URL,
+// for the Configuration screen. Any of them can be empty (accounts
+// without a custom photo have no `picture`, for one).
+export async function fetchUserProfile() {
+  const info = await apiFetch('https://www.googleapis.com/oauth2/v3/userinfo')
+  return { name: info.name || '', email: info.email || '', picture: info.picture || '' }
+}
+
 // A1-notation column letter for a 1-based column number (1 -> A, 27 -> AA).
 // This app never needs more than a dozen columns, but the loop is cheap
 // and correct beyond Z regardless.

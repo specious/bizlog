@@ -5,6 +5,7 @@ import { provisionBusiness, verifySpreadsheet, verifyFolder } from '../lib/googl
 import { exportConfigBlob, parseConfigImport } from '../lib/config.js'
 import { deleteEntriesForBusiness } from '../lib/outbox.js'
 import { makeId } from '../lib/id.js'
+import { initials } from '../lib/format.js'
 import FieldLabel from './FieldLabel.jsx'
 import Icon from './Icon.jsx'
 
@@ -134,6 +135,10 @@ export default function Configuration() {
     <main class="configuration">
       <Show when={!state.signedIn}>
         <div class="card auth-card">
+          <p class="account-status">
+            <span class="status-dot status-dot-off" aria-hidden="true" />
+            Not signed in
+          </p>
           <p>Sign in with Google to create businesses and sync entries.</p>
           <button
             class="btn btn-primary btn-block"
@@ -147,12 +152,40 @@ export default function Configuration() {
       </Show>
 
       <Show when={state.signedIn}>
-        <div class="card auth-card">
-          <p>Signed in with Google.</p>
-          <button class="btn btn-secondary btn-block" type="button" onClick={() => signOut()}>
+        <section class="card auth-card account-card" aria-label="Google account">
+          <p class="account-status">
+            <span class="status-dot" aria-hidden="true" />
+            Signed in with Google
+          </p>
+          <div class="account-identity">
+            <span class="avatar" aria-hidden="true">
+              {initials(state.profile?.name, state.profile?.email)}
+              {/* Drawn over the initials, which stay as the fallback: no
+                  photo on the account, a slow load, or a failed one.
+                  No referrer, because Google's avatar host can refuse
+                  requests that carry one. */}
+              <Show when={state.profile?.picture}>
+                <img
+                  src={state.profile.picture}
+                  alt=""
+                  referrerpolicy="no-referrer"
+                  onError={(e) => e.currentTarget.remove()}
+                />
+              </Show>
+            </span>
+            <div class="account-text">
+              <strong class="account-name">
+                {state.profile?.name || state.profile?.email || 'Google account'}
+              </strong>
+              <Show when={state.profile?.name && state.profile?.email}>
+                <span class="account-email">{state.profile.email}</span>
+              </Show>
+            </div>
+          </div>
+          <button class="btn btn-secondary account-signout" type="button" onClick={() => signOut()}>
             Sign out
           </button>
-        </div>
+        </section>
       </Show>
 
       <section class="card businesses-card">
