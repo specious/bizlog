@@ -25,7 +25,7 @@
     "solid-js",
     "google-sheets"
   ],
-  "author": "",
+  "author": "Ildar Sagdejev",
   "license": "ISC",
   "packageManager": "pnpm@12.4.1",
   "type": "module",

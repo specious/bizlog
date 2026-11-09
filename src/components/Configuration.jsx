@@ -6,10 +6,11 @@ import { exportConfigBlob, parseConfigImport } from '../lib/config.js'
 import { deleteEntriesForBusiness } from '../lib/outbox.js'
 import { makeId } from '../lib/id.js'
 import FieldLabel from './FieldLabel.jsx'
+import Icon from './Icon.jsx'
 
 const EMPTY_MANUAL = { name: '', spreadsheetId: '', driveFolderId: '', receiptsFolderId: '' }
 
-export default function Settings() {
+export default function Configuration() {
   const [newName, setNewName] = createSignal('')
   const [creating, setCreating] = createSignal(false)
   const [manual, setManual] = createSignal({ ...EMPTY_MANUAL })
@@ -85,7 +86,7 @@ export default function Settings() {
 
   function handleRemove(id, name) {
     const ok = window.confirm(
-      `Remove "${name}" from BizLog? Nothing in Drive is deleted — this only forgets it on this device.`,
+      `Remove "${name}" from Bizlog? Nothing in Drive is deleted — this only forgets it on this device.`,
     )
     if (!ok) return
     removeBusiness(id)
@@ -130,7 +131,7 @@ export default function Settings() {
   }
 
   return (
-    <main class="settings">
+    <main class="configuration">
       <Show when={!state.signedIn}>
         <div class="card auth-card">
           <p>Sign in with Google to create businesses and sync entries.</p>
@@ -188,7 +189,7 @@ export default function Settings() {
                   onClick={() => handleRemove(b.id, b.name)}
                   aria-label={`Remove ${b.name}`}
                 >
-                  🗑
+                  <Icon name="trash" />
                 </button>
               </li>
             )}

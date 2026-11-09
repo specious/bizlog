@@ -36,8 +36,8 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['favicon.svg', 'icons/*.png'],
         manifest: {
           id: BASE,
-          name: 'BizLog',
-          short_name: 'BizLog',
+          name: 'Bizlog',
+          short_name: 'Bizlog',
           description: 'Log business expenses and mileage in seconds.',
           // Light, to match the app. (Splash and status bar are static in a
           // manifest; the meta tags in index.html handle dark mode at runtime.)

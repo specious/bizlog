@@ -6,6 +6,7 @@ import { monthKey, groupByMonth } from '../lib/group.js'
 import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
 import ExpenseForm from './ExpenseForm.jsx'
 import TripForm from './TripForm.jsx'
+import Icon from './Icon.jsx'
 
 export default function Ledger() {
   const [entries, setEntries] = createSignal([])
@@ -110,14 +111,16 @@ export default function Ledger() {
               class={`chip ${typeFilter() === 'expense' ? 'chip-active' : ''}`}
               onClick={() => setTypeFilter('expense')}
             >
-              💵 Expenses
+              <Icon name="expense" />
+              Expenses
             </button>
             <button
               type="button"
               class={`chip ${typeFilter() === 'mileage' ? 'chip-active' : ''}`}
               onClick={() => setTypeFilter('mileage')}
             >
-              🚗 Trips
+              <Icon name="trip" />
+              Trips
             </button>
           </div>
         </div>
@@ -154,7 +157,9 @@ export default function Ledger() {
                 aria-controls={`month-panel-${group.key}`}
               >
                 <span class="month-header-title">
-                  <span class="month-chevron">{expanded().has(group.key) ? '▾' : '▸'}</span>
+                  <span class="month-chevron">
+                    <Icon name="chevron-down" />
+                  </span>
                   {group.label}
                 </span>
                 <span class="month-header-totals">
@@ -173,7 +178,11 @@ export default function Ledger() {
                           class="entry-row entry-row-button"
                           onClick={() => setEditingEntry(entry)}
                         >
-                          <span class="entry-icon">{entry.type === 'expense' ? '💵' : '🚗'}</span>
+                          <span
+                            class={`entry-icon ${entry.type === 'expense' ? '' : 'entry-icon-trip'}`}
+                          >
+                            <Icon name={entry.type === 'expense' ? 'expense' : 'trip'} />
+                          </span>
                           <div class="entry-main">
                             <span class="entry-title">
                               {entry.type === 'expense'
@@ -192,8 +201,8 @@ export default function Ledger() {
                               ? formatMoney(entry.fields.amount)
                               : formatMiles(entry.fields.miles)}
                           </span>
-                          <span class="entry-edit-chevron" aria-hidden="true">
-                            ›
+                          <span class="entry-edit-chevron">
+                            <Icon name="chevron-right" />
                           </span>
                         </button>
                       </li>

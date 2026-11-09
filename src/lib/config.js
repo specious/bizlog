@@ -42,6 +42,6 @@ export function exportConfigBlob() {
 
 export function parseConfigImport(text) {
   const payload = JSON.parse(text)
-  if (!Array.isArray(payload.businesses)) throw new Error('Not a BizLog config export')
+  if (!Array.isArray(payload.businesses)) throw new Error('Not a Bizlog config export')
   return payload.businesses
 }

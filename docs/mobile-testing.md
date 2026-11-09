@@ -1,6 +1,6 @@
-# Testing BizLog on a real phone while you iterate
+# Testing Bizlog on a real phone while you iterate
 
-A desktop browser's device emulation gets layout roughly right and almost everything else wrong. The parts of BizLog that matter most on a phone — the camera, the numeric keypad, safe-area insets under the gesture bar, the install flow, offline behavior, the Google sign-in popup — only behave truthfully on real hardware. This guide covers how to run the code you're editing on a phone with a fast feedback loop.
+A desktop browser's device emulation gets layout roughly right and almost everything else wrong. The parts of Bizlog that matter most on a phone — the camera, the numeric keypad, safe-area insets under the gesture bar, the install flow, offline behavior, the Google sign-in popup — only behave truthfully on real hardware. This guide covers how to run the code you're editing on a phone with a fast feedback loop.
 
 - [Two constraints that decide everything](#two-constraints-that-decide-everything)
 - [Pick a setup](#pick-a-setup)
@@ -150,7 +150,7 @@ There's no `adb reverse` equivalent, so USB-only testing isn't available. Use th
 
 - **Debugging:** enable Settings → Safari → Advanced → Web Inspector on the phone (the exact path shifts between iOS versions), connect it to a Mac by cable, and use Safari's **Develop** menu on the Mac.
 - **Install:** Share → **Add to Home Screen**.
-- **Separate storage:** a home-screen web app on iOS keeps its own storage, separate from the same site in a Safari tab. Expect the installed app to start without your business list — use **Settings → Backup → Export config** in one and **Import config** in the other.
+- **Separate storage:** a home-screen web app on iOS keeps its own storage, separate from the same site in a Safari tab. Expect the installed app to start without your business list — use **Configuration → Backup → Export config** in one and **Import config** in the other.
 
 ---
 

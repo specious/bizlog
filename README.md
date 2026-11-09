@@ -1,4 +1,4 @@
-# BizLog
+# Bizlog
 
 ![License: ISC](https://img.shields.io/badge/license-ISC-3178c6)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)
@@ -71,16 +71,16 @@ To try it on a real phone as you work, see [Development](#development). When you
 
 ## Google Cloud setup
 
-BizLog talks to Google Sheets and Google Drive directly from your browser — there's no server in between. To do that, it needs its own OAuth client ID. This takes about ten minutes and is a one-time setup per deployment (if you fork this for your own use, you make your own — see [Deploying your own copy](#deploying-your-own-copy)).
+Bizlog talks to Google Sheets and Google Drive directly from your browser — there's no server in between. To do that, it needs its own OAuth client ID. This takes about ten minutes and is a one-time setup per deployment (if you fork this for your own use, you make your own — see [Deploying your own copy](#deploying-your-own-copy)).
 
 Google reorganized this part of the console during 2025–2026 into what it now calls the **Google Auth Platform** — four tabs (Branding / Audience / Data access / Clients) instead of the old single "OAuth consent screen" page. The steps below match that current layout; if Google reshuffles it again, the same four concepts (who you are, who can sign in, what you're asking for, and the actual client ID) will still exist somewhere under **APIs & Services**.
 
 Steps 1–2 below (creating the project and enabling the two APIs) are the only parts of this Google actually exposes an API for, so they can be scripted — run `./scripts/gcp-setup.sh` if you have the [gcloud CLI](https://cloud.google.com/sdk/docs/install) installed and want to skip ahead to step 3. Everything from step 3 onward is console-only: there's no supported API or Terraform resource for OAuth consent screen configuration or client creation. (The one that used to exist for this, the IAP OAuth Admin API, was shut down entirely in March 2026 — and even before that, it only produced internal-only clients locked to IAP with no way to set JavaScript origins, so it was never actually usable for a public single-page app like this one anyway.)
 
 1. Go to [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate) and create a new project. Billing is not required for any of this. After it's created, make sure the project switcher at the top of the console actually shows your new project selected — every link below acts on whichever project is currently selected.
-2. **APIs & Services → Library**: search for and enable both **Google Sheets API** and **Google Drive API**. The first time you enable an API in a project through the console, Google may show a short one-time helper asking how you'll use it — pick the option about **accessing user data** (as opposed to a service account or API key for your own app-internal data). BizLog reads and writes the _signed-in user's own_ Sheets and Drive files, so that's the correct path either way the prompt is worded. (This prompt is a console-UI nicety only — it doesn't appear, and doesn't matter, if you enable the APIs via the script or `gcloud` directly.)
+2. **APIs & Services → Library**: search for and enable both **Google Sheets API** and **Google Drive API**. The first time you enable an API in a project through the console, Google may show a short one-time helper asking how you'll use it — pick the option about **accessing user data** (as opposed to a service account or API key for your own app-internal data). Bizlog reads and writes the _signed-in user's own_ Sheets and Drive files, so that's the correct path either way the prompt is worded. (This prompt is a console-UI nicety only — it doesn't appear, and doesn't matter, if you enable the APIs via the script or `gcloud` directly.)
 3. **Configure the consent screen** — go to [console.cloud.google.com/auth/branding](https://console.cloud.google.com/auth/branding) (or **APIs & Services → OAuth consent screen**, or search "OAuth" in the console's top search bar — all three land in the same place). A fresh project shows "Google Auth Platform not configured yet" — click **Get started** and fill in the 4-step wizard:
-   - **App Information**: an app name (e.g. "BizLog") and a support email.
+   - **App Information**: an app name (e.g. "Bizlog") and a support email.
    - **Audience**: choose **External** (Internal is only available inside a Google Workspace organization, and most people running this don't have one for a personal project).
    - **Contact Information**: an email for Google's own policy notices.
    - **Finish**: accept the policy and create.
@@ -94,24 +94,24 @@ Steps 1–2 below (creating the project and enabling the two APIs) are the only 
 6. **Create the OAuth client** — [console.cloud.google.com/auth/clients/create](https://console.cloud.google.com/auth/clients/create) (or the **Clients** tab → **Create Client**):
    - Application type: **Web application**.
    - **Authorized JavaScript origins**: add `http://localhost:5173` (the dev server), `http://localhost:4173` (the production preview — see [Development](#development)), and your GitHub Pages URL once you know it, e.g. `https://yourname.github.io`. An origin is scheme + host + port, so each port is its own entry. Google accepts only `https://` origins and `localhost`; raw IP addresses (a LAN address, say) can never be registered.
-   - **Authorized redirect URIs**: **leave this blank**. It doesn't apply here — that field is for server-side apps that get redirected back to a callback URL. BizLog runs entirely in the browser and uses Google Identity Services' popup-based token flow, which never redirects anywhere; it only checks the JavaScript origin. (Google's own reference docs for this API spell it out directly: the redirect URI parameter is "required for redirect UX" and explicitly "ignored" by the popup flow this app uses.)
+   - **Authorized redirect URIs**: **leave this blank**. It doesn't apply here — that field is for server-side apps that get redirected back to a callback URL. Bizlog runs entirely in the browser and uses Google Identity Services' popup-based token flow, which never redirects anywhere; it only checks the JavaScript origin. (Google's own reference docs for this API spell it out directly: the redirect URI parameter is "required for redirect UX" and explicitly "ignored" by the popup flow this app uses.)
    - Click **Create**, then copy the **Client ID** (ends in `.apps.googleusercontent.com`). Unlike a server-side OAuth client, there's no secret to protect here — a Client ID is safe to embed in a public browser bundle, which is exactly what happens next.
 7. Paste that Client ID into `.env` as `VITE_GOOGLE_CLIENT_ID`.
 
 > [!NOTE]
-> **The "Google hasn't verified this app" screen** appears because the app stays in "Testing" status. It's expected — click **Advanced → Go to BizLog (unsafe)** to proceed. It's only "unsafe" in the sense that Google hasn't manually reviewed it; you wrote the code, or trust whoever forked it to you. This project only requests `drive.file` (access to files _it_ creates — not your whole Drive) and `spreadsheets`, never your full Drive.
+> **The "Google hasn't verified this app" screen** appears because the app stays in "Testing" status. It's expected — click **Advanced → Go to Bizlog (unsafe)** to proceed. It's only "unsafe" in the sense that Google hasn't manually reviewed it; you wrote the code, or trust whoever forked it to you. This project only requests `drive.file` (access to files _it_ creates — not your whole Drive) and `spreadsheets`, never your full Drive.
 
 > [!TIP]
-> **Testing status means your sign-in expires after 7 days**, so you'll occasionally need to tap "Sign in with Google" again in Settings. If that bothers you, you can submit the app for Google's verification review to move it to "In production," which removes the warning screen and the 7-day expiry — overkill for personal use, but straightforward if you're sharing this more widely.
+> **Testing status means your sign-in expires after 7 days**, so you'll occasionally need to tap "Sign in with Google" again in Configuration. If that bothers you, you can submit the app for Google's verification review to move it to "In production," which removes the warning screen and the 7-day expiry — overkill for personal use, but straightforward if you're sharing this more widely.
 
 ---
 
 ## Adding a business
 
-Open **Settings** from the top bar, sign in, and either:
+Open **Configuration** from the top bar, sign in, and either:
 
-- **Create business** — type a name and tap the button. BizLog creates a Drive folder (`BizLog — <name>`), a `Receipts` subfolder inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. Takes a couple of seconds.
-- **Add it manually** — if you already have a Sheet and folder you want to reuse, expand "Already have a Sheet? Add it manually" and paste in the IDs (the long string in the Sheet's or folder's URL). BizLog checks that both actually exist before saving, so a typo'd ID gets caught immediately instead of on the next sync.
+- **Create business** — type a name and tap the button. Bizlog creates a Drive folder (`Bizlog — <name>`), a `Receipts` subfolder inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. Takes a couple of seconds.
+- **Add it manually** — if you already have a Sheet and folder you want to reuse, expand "Already have a Sheet? Add it manually" and paste in the IDs (the long string in the Sheet's or folder's URL). Bizlog checks that both actually exist before saving, so a typo'd ID gets caught immediately instead of on the next sync.
 
 You can add as many businesses as you like. The top bar's dropdown switches between them, and whichever one is selected is where new entries go.
 
@@ -136,9 +136,9 @@ Tap **Ledger** in the top bar to see everything logged for the current business 
 
 Tap any entry to open it in the same form used to create it, fields already filled in. Save writes straight back to that row in the Sheet; delete removes the row entirely (an attached photo, if any, stays in Drive — deleting the row is not automatically a decision to delete photographic evidence). This makes editing require being online, unlike logging a new entry, which is deliberately offline-safe — correcting a two-year-old entry isn't the time-critical action that capturing a new one is, so it wasn't worth the complexity of an offline edit queue.
 
-Because rows can move — you, or anyone else with access, can sort, filter, insert, or delete rows directly in the Sheet at any time — BizLog re-checks that a row hasn't shifted immediately before writing to it, and refuses with a clear error rather than silently overwriting whatever now happens to be in that position if it has.
+Because rows can move — you, or anyone else with access, can sort, filter, insert, or delete rows directly in the Sheet at any time — Bizlog re-checks that a row hasn't shifted immediately before writing to it, and refuses with a clear error rather than silently overwriting whatever now happens to be in that position if it has.
 
-With this, the Sheet and Drive folder are the storage layer — genuinely just plumbing — and BizLog is the only interface you need day to day. Opening the Sheet directly still works fine whenever you want to (a pivot table, a one-off filter, handing it to an accountant), it's just no longer the only way to fix a mistake.
+With this, the Sheet and Drive folder are the storage layer — genuinely just plumbing — and Bizlog is the only interface you need day to day. Opening the Sheet directly still works fine whenever you want to (a pivot table, a one-off filter, handing it to an accountant), it's just no longer the only way to fix a mistake.
 
 ---
 
@@ -155,17 +155,17 @@ It'll open full-screen, without browser chrome, and stay signed in between launc
 
 ## Backup and multiple devices
 
-Your list of businesses (their names and Drive/Sheet IDs) lives in your browser's local storage on each device — it's not synced anywhere by default, since it's just a handful of IDs and there's nothing sensitive in it (the real data is in your Drive either way). In **Settings → Backup**, use **Export config** to download a small JSON file, and **Import config** on a second phone or laptop to pick up the same businesses instantly.
+Your list of businesses (their names and Drive/Sheet IDs) lives in your browser's local storage on each device — it's not synced anywhere by default, since it's just a handful of IDs and there's nothing sensitive in it (the real data is in your Drive either way). In **Configuration → Backup**, use **Export config** to download a small JSON file, and **Import config** on a second phone or laptop to pick up the same businesses instantly.
 
 ---
 
 ## Does this actually satisfy the IRS?
 
-BizLog is built to capture what the IRS actually asks for — but it's a logging tool, not tax advice, and this isn't tax advice either. Talk to a CPA about your specific situation. With that said, here's what it's designed around:
+Bizlog is built to capture what the IRS actually asks for — but it's a logging tool, not tax advice, and this isn't tax advice either. Talk to a CPA about your specific situation. With that said, here's what it's designed around:
 
-- **Expenses** (Treas. Reg. §1.274-5, and general recordkeeping rules under IRC §6001): you need the amount, date, place, and business purpose. Documentary evidence (a receipt) is required for lodging of any amount and other expenses of $75 or more — under that, a contemporaneous written record is generally sufficient on its own, which is exactly what a same-day log entry is. BizLog captures all of this on every entry, and lets you attach a photo regardless of amount, which matters most exactly where you're least likely to have a formal receipt — cash purchases, private-party buys, Facebook Marketplace.
+- **Expenses** (Treas. Reg. §1.274-5, and general recordkeeping rules under IRC §6001): you need the amount, date, place, and business purpose. Documentary evidence (a receipt) is required for lodging of any amount and other expenses of $75 or more — under that, a contemporaneous written record is generally sufficient on its own, which is exactly what a same-day log entry is. Bizlog captures all of this on every entry, and lets you attach a photo regardless of amount, which matters most exactly where you're least likely to have a formal receipt — cash purchases, private-party buys, Facebook Marketplace.
 - **Mileage** (IRS Pub. 463): the standard mileage rate requires a contemporaneous log of date, destination, business purpose, and miles — again, exactly the Trip form's fields. The app tracks the IRS's official rate by effective date automatically, including the rare mid-year change that took effect July 1, 2026.
-- **"Contemporaneous"** means logged at or near the time of the expense or trip, not reconstructed months later from memory. The entire point of BizLog is to make that the easy option instead of the annoying one.
+- **"Contemporaneous"** means logged at or near the time of the expense or trip, not reconstructed months later from memory. The entire point of Bizlog is to make that the easy option instead of the annoying one.
 
 What it doesn't do: it won't tell you whether something is deductible, handle depreciation or actual-expense-method vehicle deductions, or replace a bookkeeper. It's the capture layer — a clean, timestamped, evidence-backed log that makes doing your taxes (or handing this to your accountant) far less painful.
 
@@ -189,7 +189,7 @@ Each business's spreadsheet has two tabs:
 
 Dates and `Logged At`/`Edited At` are written as plain text (not Sheets' native date type) — deliberately, so the app can read its own data back byte-for-byte later regardless of your Sheets locale settings, rather than fighting Sheets' auto-formatting on every read.
 
-If you created businesses with an earlier version of BizLog, your existing sheets won't have the `Entry ID`/`Edited At` header cells — harmless (new rows just land in those columns without a label), but you can add the two header cells by hand if you'd like it tidy. Editing older rows that predate `Entry ID` still works, just without the extra safety check described below.
+If you created businesses with an earlier version of Bizlog, your existing sheets won't have the `Entry ID`/`Edited At` header cells — harmless (new rows just land in those columns without a label), but you can add the two header cells by hand if you'd like it tidy. Editing older rows that predate `Entry ID` still works, just without the extra safety check described below.
 
 <a id="file-naming"></a>
 
@@ -269,10 +269,10 @@ No TypeScript, deliberately — this is a small, single-purpose tool where plain
 
 ```
 src/
-├─ App.jsx                 # Top-level view state (home / settings / ledger) and routing
+├─ App.jsx                 # Top-level view state (home / configuration / ledger) and routing
 ├─ main.jsx                # Entry point
 ├─ components/
-│  ├─ TopBar.jsx           # Business switcher and settings/ledger/back navigation
+│  ├─ TopBar.jsx           # Business switcher and configuration/ledger/back navigation
 │  ├─ QuickActions.jsx     # The Expense/Trip entry points
 │  ├─ SyncNotice.jsx       # "N entries waiting to sync" row on the home screen
 │  ├─ Sheet.jsx            # Shared modal shell — bottom sheet (mobile) / centered dialog (desktop)
@@ -285,7 +285,7 @@ src/
 │  ├─ FieldLabel.jsx       # Shared label+hint row for every field
 │  ├─ PhotoPicker.jsx      # Take-photo / choose-existing, preview, compression, existing-photo link
 │  ├─ RecentEntries.jsx    # Local activity log — pending/syncing/synced/error
-│  ├─ Settings.jsx         # Business CRUD, sign-in, backup/restore
+│  ├─ Configuration.jsx    # Business CRUD, sign-in, backup/restore
 │  └─ Toast.jsx            # Toast notification host (persistent live region)
 ├─ lib/
 │  ├─ google-auth.js       # GIS token client — sign-in, refresh, request de-duplication
@@ -327,8 +327,8 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 ## Privacy and data
 
-- BizLog has no backend, no analytics, and no third-party services beyond Google's. The hosts the app itself calls are `sheets.googleapis.com` and `www.googleapis.com` (Sheets and Drive), plus `accounts.google.com` for sign-in — the sign-in script it loads from there may fetch its own resources from other Google domains. The IRS links in the field hints are ordinary links that open only if you tap them.
-- Your access token lives in memory for the browser session only; BizLog never writes it to storage. Sign-in is re-established on each launch (silently, when Google's session allows).
+- Bizlog has no backend, no analytics, and no third-party services beyond Google's. The hosts the app itself calls are `sheets.googleapis.com` and `www.googleapis.com` (Sheets and Drive), plus `accounts.google.com` for sign-in — the sign-in script it loads from there may fetch its own resources from other Google domains. The IRS links in the field hints are ordinary links that open only if you tap them.
+- Your access token lives in memory for the browser session only; Bizlog never writes it to storage. Sign-in is re-established on each launch (silently, when Google's session allows).
 - The OAuth scopes requested are `drive.file` (only files this app creates — never your existing Drive contents) and `spreadsheets`.
 - Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, photo included (resized on-device first). Once an entry syncs, its photo is dropped from the local record; only a lightweight activity entry — no image — is kept for the home screen, capped at the 50 most recent.
 - The Ledger reads your Sheet live every time it's opened. Nothing from it is cached on the device.
@@ -342,19 +342,19 @@ Everything that's likely to differ between businesses or people lives in a few s
 - **The Ledger loads everything.** It fetches each tab in full whenever it's opened, with no pagination or caching. That's comfortable at a small business's volume; a very large history is where you'd feel it first.
 - **Testing-status sign-in expires weekly.** Until the OAuth app is verified by Google, expect to sign in again about every 7 days (see [Google Cloud setup](#google-cloud-setup)).
 - **The business list is per device.** Use Export/Import config to carry it elsewhere (see [Backup and multiple devices](#backup-and-multiple-devices)).
-- **One Google account at a time.** Sign out in Settings to switch accounts.
+- **One Google account at a time.** Sign out in Configuration to switch accounts.
 
 ---
 
 ## Troubleshooting
 
-**Stuck on "Sign in" / nothing happens when I tap it, or `origin_mismatch`.** Check that `VITE_GOOGLE_CLIENT_ID` is set and that the page's exact origin — scheme, host, **and port** — is in the OAuth client's Authorized JavaScript origins list in Google Cloud Console (`http://localhost:5173` and `http://localhost:4173` are different origins, and neither is covered by plain `http://localhost`). Google rejects raw IP addresses and non-HTTPS origins other than localhost, so sign-in can't work from a LAN address like `http://192.168.1.20:5173`. The Authorized redirect URIs field is unrelated to any of this — BizLog never uses it (see [Google Cloud setup](#google-cloud-setup)) — so leaving it empty is correct.
+**Stuck on "Sign in" / nothing happens when I tap it, or `origin_mismatch`.** Check that `VITE_GOOGLE_CLIENT_ID` is set and that the page's exact origin — scheme, host, **and port** — is in the OAuth client's Authorized JavaScript origins list in Google Cloud Console (`http://localhost:5173` and `http://localhost:4173` are different origins, and neither is covered by plain `http://localhost`). Google rejects raw IP addresses and non-HTTPS origins other than localhost, so sign-in can't work from a LAN address like `http://192.168.1.20:5173`. The Authorized redirect URIs field is unrelated to any of this — Bizlog never uses it (see [Google Cloud setup](#google-cloud-setup)) — so leaving it empty is correct.
 
 **"This app is blocked" instead of the expected warning screen.** Your Google account isn't in the Test users list yet — add it under OAuth consent screen → Audience → Test users.
 
 **Blank page after deploying to GitHub Pages.** Almost always a `base` mismatch in `vite.config.js` — see step 4 under [Deploying your own copy](#deploying-your-own-copy).
 
-**An entry is stuck with a ⚠️ error.** Tap its **Retry** button, or **Sync now** in the notice at the top of the home screen to retry everything at once. If it keeps failing, open the browser console for the actual Google API error — usually an expired sign-in (tap Settings → Sign in with Google again) or a deleted Drive folder/Sheet.
+**An entry is stuck with a ⚠️ error.** Tap its **Retry** button, or **Sync now** in the notice at the top of the home screen to retry everything at once. If it keeps failing, open the browser console for the actual Google API error — usually an expired sign-in (tap Configuration → Sign in with Google again) or a deleted Drive folder/Sheet.
 
 **"This entry has moved in the Sheet" when saving an edit in the Ledger.** The row shifted position after the Ledger loaded it — someone (possibly you, in another tab) sorted, filtered, or inserted/deleted a row directly in the Sheet in the meantime. Nothing was overwritten; just reopen the Ledger (which re-fetches current row positions) and try the edit again.
 

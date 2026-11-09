@@ -127,7 +127,7 @@ async function runSync(businesses, options) {
     if (!business) {
       await patchEntry(item.id, {
         status: 'error',
-        error: 'That business was removed from settings',
+        error: 'That business was removed from configuration',
       })
       failed++
       continue

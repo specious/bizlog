@@ -17,7 +17,7 @@ import SyncNotice from './components/SyncNotice.jsx'
 import RecentEntries from './components/RecentEntries.jsx'
 import ExpenseForm from './components/ExpenseForm.jsx'
 import TripForm from './components/TripForm.jsx'
-import Settings from './components/Settings.jsx'
+import Configuration from './components/Configuration.jsx'
 import Ledger from './components/Ledger.jsx'
 import Toast from './components/Toast.jsx'
 
@@ -26,7 +26,7 @@ const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 function AppCrashed() {
   return (
     <div class="empty-state">
-      <p>Something went wrong loading BizLog.</p>
+      <p>Something went wrong loading Bizlog.</p>
       <button class="btn btn-primary" type="button" onClick={() => window.location.reload()}>
         Reload
       </button>
@@ -35,9 +35,9 @@ function AppCrashed() {
 }
 
 export default function App() {
-  // 'home' | 'settings' | 'ledger' — see TopBar for the navigation that
+  // 'home' | 'configuration' | 'ledger' — see TopBar for the navigation that
   // moves between them.
-  const [mode, setMode] = createSignal(state.businesses.length === 0 ? 'settings' : 'home')
+  const [mode, setMode] = createSignal(state.businesses.length === 0 ? 'configuration' : 'home')
   const [openSheet, setOpenSheet] = createSignal(null)
   const [refreshTick, setRefreshTick] = createSignal(0)
 
@@ -108,13 +108,13 @@ export default function App() {
       <div class="app">
         <TopBar
           mode={mode()}
-          onOpenSettings={() => setMode('settings')}
+          onOpenConfiguration={() => setMode('configuration')}
           onOpenLedger={() => setMode('ledger')}
           onBack={() => setMode('home')}
         />
 
-        <Show when={mode() === 'settings'}>
-          <Settings />
+        <Show when={mode() === 'configuration'}>
+          <Configuration />
         </Show>
 
         <Show when={mode() === 'ledger'}>
@@ -144,7 +144,7 @@ export default function App() {
                     <button
                       class="btn btn-primary"
                       type="button"
-                      onClick={() => setMode('settings')}
+                      onClick={() => setMode('configuration')}
                     >
                       Add a business
                     </button>

@@ -27,7 +27,7 @@ fi
 PROJECT_ID="${1:-bizlog-$(date +%s | tail -c 6)}"
 
 echo "==> Creating project: $PROJECT_ID"
-gcloud projects create "$PROJECT_ID" --name="BizLog" --set-as-default
+gcloud projects create "$PROJECT_ID" --name="Bizlog" --set-as-default
 
 echo "==> Enabling Google Sheets API and Google Drive API"
 gcloud services enable \

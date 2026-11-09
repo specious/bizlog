@@ -2,8 +2,9 @@ import { createSignal, createEffect, For, Show } from 'solid-js'
 import { activeBusiness } from '../lib/store.js'
 import { listEntries, retryEntry } from '../lib/outbox.js'
 import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
+import Icon from './Icon.jsx'
 
-const STATUS_ICON = { pending: '⏳', syncing: '↻', synced: '✓', error: '⚠️' }
+const STATUS_ICON = { pending: 'clock', syncing: 'sync', synced: 'check', error: 'alert' }
 
 export default function RecentEntries(props) {
   const [items, setItems] = createSignal([])
@@ -39,10 +40,12 @@ export default function RecentEntries(props) {
     <div class="recent">
       <div class="quick-links">
         <a class="link-chip" href={sheetUrl()} target="_blank" rel="noopener noreferrer">
-          📊 Sheet
+          <Icon name="sheet" />
+          Sheet
         </a>
         <a class="link-chip" href={folderUrl()} target="_blank" rel="noopener noreferrer">
-          📁 Drive folder
+          <Icon name="folder" />
+          Drive folder
         </a>
       </div>
 
@@ -59,7 +62,9 @@ export default function RecentEntries(props) {
           <For each={items()}>
             {(item) => (
               <li class={`entry-row status-${item.status}`}>
-                <span class="entry-icon">{item.type === 'expense' ? '💵' : '🚗'}</span>
+                <span class={`entry-icon ${item.type === 'expense' ? '' : 'entry-icon-trip'}`}>
+                  <Icon name={item.type === 'expense' ? 'expense' : 'trip'} />
+                </span>
                 <div class="entry-main">
                   <span class="entry-title">
                     {item.type === 'expense'
@@ -80,7 +85,7 @@ export default function RecentEntries(props) {
                   when={item.status === 'error'}
                   fallback={
                     <span class="entry-status" role="img" aria-label={item.status}>
-                      {STATUS_ICON[item.status]}
+                      <Icon name={STATUS_ICON[item.status]} />
                     </span>
                   }
                 >

@@ -296,10 +296,10 @@ export async function deleteFile(fileId) {
 // no obvious way to find or remove it.
 //
 export async function provisionBusiness(name) {
-  const folder = await createDriveFolder(`BizLog — ${name}`)
+  const folder = await createDriveFolder(`Bizlog — ${name}`)
   try {
     const receipts = await createDriveFolder('Receipts', folder.id)
-    const spreadsheet = await createSpreadsheet(`BizLog — ${name}`)
+    const spreadsheet = await createSpreadsheet(`Bizlog — ${name}`)
     await moveFileIntoFolder(spreadsheet.spreadsheetId, folder.id)
     return {
       driveFolderId: folder.id,
