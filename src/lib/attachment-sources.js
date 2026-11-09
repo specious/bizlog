@@ -50,7 +50,7 @@ export const SOURCES = [
   },
   {
     id: 'files',
-    label: 'Files',
+    label: 'Browse files',
     icon: 'file',
     kind: 'input',
     multiple: true,

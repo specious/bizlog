@@ -1,29 +1,64 @@
 # Bizlog
 
-![License: ISC](https://img.shields.io/badge/license-ISC-3178c6)
-![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)
-![Solid.js](https://img.shields.io/badge/built%20with-Solid.js-2c4f7c)
+### Log business expenses in seconds — in a Google Sheet you own, in the form the IRS asks for.
+
+Snap the receipt, tap Save. Bizlog writes a row to a Google Sheet and files the receipt in Google Drive, with the amount, date, vendor, business purpose and a timestamp the IRS's substantiation rules call for. One business or five. **No backend, no database, no subscription — just Google Drive and Sheets**, which you can open, edit, or export whenever you like.
+
+![IRS-ready records](https://img.shields.io/badge/records-IRS--ready-2c4f7c)
+![Storage: Google Sheets + Drive](https://img.shields.io/badge/storage-Google%20Sheets%20%2B%20Drive-1a8754)
+![Backend: none](https://img.shields.io/badge/backend-none-lightgrey)
 ![PWA](https://img.shields.io/badge/installable-PWA-5A0FC8)
-![Backend](https://img.shields.io/badge/backend-none-lightgrey)
-
-A tiny, fast expense and mileage logger for people who run a small business and need their bookkeeping to survive an audit — without spending more than a few seconds on it.
-
-Log a purchase or a trip from your phone, attach a photo, PDF or any other file if you have one, and it lands in a Google Sheet with a linked receipt in Google Drive, named so the two are obviously the same record. Browse, search, and edit everything you've ever logged right in the app — the Sheet and Drive folder are the storage layer, not something you need to open to fix a typo. No backend, no database, no monthly bill — it's a static site that talks to your own Google account.
-
-- **One tap to log.** Amount, vendor, category, done. Receipt optional but encouraged — a photo, a PDF, a file from Drive.
-- **The Ledger.** Every entry you've ever logged, searchable and editable, right in the app — grouped by month with running totals.
-- **Multiple businesses.** Switch between them from the top bar; each gets its own Drive folder and Sheet.
-- **Works with no signal.** Entries queue on your phone and sync the next time you're online.
-- **Installable.** Add it to your home screen and it opens like a native app.
-- **Nothing to host.** Deploys as a static site on GitHub Pages. Your data lives in your own Google Drive, not on a server anyone runs.
+![License: ISC](https://img.shields.io/badge/license-ISC-3178c6)
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="250" alt="Home screen: recent entries, with a notice that one is waiting to sync">
+  <img src="docs/screenshots/home.png" width="250" alt="Home screen: recent entries for Acme Consulting, with Expense and Trip buttons at the bottom">
+  &nbsp;
+  <img src="docs/screenshots/expense-form.png" width="250" alt="Logging an expense: category, payment method, date, business purpose, and an attached receipt photo">
   &nbsp;
   <img src="docs/screenshots/ledger.png" width="250" alt="The Ledger: every entry, grouped by month with running totals">
-  &nbsp;
-  <img src="docs/screenshots/expense-form.png" width="250" alt="Logging an expense with an attached receipt photo">
 </p>
+
+## How it works
+
+1. **Tap Expense.** Amount, vendor, category, business purpose, and a photo of the receipt — a few seconds, one-handed, works offline.
+2. **It lands in your Google account.** A new row in the business's Sheet, and the receipt in its Drive folder, named so the two are obviously the same record: `2026-09-15 Office Depot [a1b2c3d4].jpg` ↔ Entry ID `a1b2c3d4`.
+3. **Use it however you want.** Browse and edit in the app's Ledger, or open the Sheet directly — filter it, pivot it, download it as CSV or Excel, share it with your accountant. There's nothing to export _from_, because the Sheet is the data.
+
+Mileage trips work the same way, with the IRS's standard rate filled in for you.
+
+## Transparently IRS-ready
+
+Every entry captures what the IRS asks you to substantiate — as plain columns in your own Sheet, not a black box:
+
+| The IRS wants…                      | Bizlog records…                                                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Amount, date, and place             | `Amount`, `Date`, `Vendor / Payee` on every row                                                                             |
+| Business purpose                    | A dedicated `Business Purpose` field and column on every entry                                                              |
+| A receipt (lodging, or $75 and up)  | The file in Drive, linked from the row's `Receipt` cell — attach one at any amount                                          |
+| A record made at the time           | `Logged At`, stamped when you tap Save (even offline) and never overwritten, plus `Edited At` if you later change the entry |
+| Mileage: date, destination, purpose | Date, From, To, Business Purpose, Miles, and the IRS rate in effect that day                                                |
+
+Bizlog is a logging tool, not tax advice — it's the capture layer, and it won't tell you what's deductible. See [Does this actually satisfy the IRS?](#does-this-actually-satisfy-the-irs) for the citations and the limits.
+
+## Minimal underpinnings
+
+Each business is exactly this, in your own Google Drive:
+
+```
+Bizlog — Acme Consulting/
+├── Bizlog — Acme Consulting   ← a Google Sheet with an Expenses tab and a Mileage tab
+├── Receipts/                  ← one file per receipt (a folder if an entry has several)
+└── Trips/                     ← evidence for mileage entries
+```
+
+That's the whole system. Bizlog is a static web page that talks straight to Google from your browser; nobody runs a server, there's no account to create besides your Google one, and if you stop using the app tomorrow, your records are still sitting in a Sheet and a folder, fully readable. Switch between businesses from the top bar — each gets its own folder and Sheet. See [Sheet schema](#sheet-schema) for every column, and [Privacy and data](#privacy-and-data) for exactly what the app touches.
+
+## Also
+
+- **Works with no signal.** Entries queue on your phone and sync when you're back online.
+- **Installable.** Add it to your home screen and it opens like a native app.
+- **Receipts of any kind.** Camera, photo library, PDFs and other files, or straight from Google Drive; preview them before you save.
+- **Nothing to host but a static site.** Deploys to GitHub Pages in a few clicks.
 
 <p align="center">
   <img src="docs/screenshots/ledger-desktop.png" width="640" alt="The Ledger on a desktop browser">
@@ -33,6 +68,8 @@ Log a purchase or a trip from your phone, attach a photo, PDF or any other file 
 
 ## Contents
 
+- [How it works](#how-it-works)
+- [Transparently IRS-ready](#transparently-irs-ready)
 - [Quick start](#quick-start)
 - [Google Cloud setup](#google-cloud-setup)
 - [Adding a business](#adding-a-business)
@@ -54,6 +91,8 @@ Log a purchase or a trip from your phone, attach a photo, PDF or any other file 
 ---
 
 ## Quick start
+
+Bizlog is self-hosted: you run your own copy against your own Google account, which is exactly what keeps your data yours. The one-time Google Cloud setup takes about ten minutes.
 
 You'll need [Node.js](https://nodejs.org) 20+ and a Google account. The repo pins its package manager version, so [corepack](https://nodejs.org/api/corepack.html) will pick the right `pnpm` automatically if you have it; otherwise any recent `pnpm` is fine.
 
