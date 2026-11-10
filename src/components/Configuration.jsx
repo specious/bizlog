@@ -3,7 +3,6 @@ import {
   state,
   session,
   addBusiness,
-  removeBusiness,
   replaceBusinesses,
   showToast,
   storageHealth,
@@ -12,7 +11,6 @@ import {
 import { signIn, signOut, isSignedIn } from '../lib/google-auth.js'
 import { provisionBusiness, verifySpreadsheet, verifyFolder } from '../lib/google-api.js'
 import { exportConfigBlob, parseConfigImport } from '../lib/config.js'
-import { deleteEntriesForBusiness } from '../lib/outbox.js'
 import {
   backupStats,
   backupsEnabled,
@@ -24,6 +22,7 @@ import { formatBytes } from '../lib/attachments.js'
 import { makeId } from '../lib/id.js'
 import { initials } from '../lib/format.js'
 import FieldLabel from './FieldLabel.jsx'
+import RemoveBusiness from './RemoveBusiness.jsx'
 import Icon from './Icon.jsx'
 
 const EMPTY_MANUAL = {
@@ -40,6 +39,7 @@ export default function Configuration() {
   const [createStep, setCreateStep] = createSignal('')
   const [manual, setManual] = createSignal({ ...EMPTY_MANUAL })
   const [verifying, setVerifying] = createSignal(false)
+  const [removingId, setRemovingId] = createSignal(null)
 
   // What's being kept on this device, re-read whenever it changes.
   const [stats] = createResource(backupsTick, () => backupStats())
@@ -159,19 +159,6 @@ export default function Configuration() {
     setManual({ ...EMPTY_MANUAL })
     showToast(`Added "${m.name.trim()}"`)
     setVerifying(false)
-  }
-
-  function handleRemove(id, name) {
-    const ok = window.confirm(
-      `Remove "${name}" from Bizlog? Nothing in Drive is deleted — this only forgets it on this device, including any entries still waiting to send and the on-device copies of its receipts.`,
-    )
-    if (!ok) return
-    removeBusiness(id)
-    deleteEntriesForBusiness(id).catch((err) => {
-      // Best-effort cleanup — if it fails, a few orphaned local records
-      // remain, harmless and invisible, but worth a trace for debugging.
-      console.warn('Failed to clean up local entries for removed business', err)
-    })
   }
 
   function handleExport() {
@@ -315,7 +302,7 @@ export default function Configuration() {
                     <button
                       class="icon-btn"
                       type="button"
-                      onClick={() => handleRemove(b.id, b.name)}
+                      onClick={() => setRemovingId(b.id)}
                       aria-label={`Remove ${b.name}`}
                     >
                       <Icon name="trash" />
@@ -489,6 +476,10 @@ export default function Configuration() {
           </section>
         </div>
       </div>
+
+      <Show when={removingId()}>
+        <RemoveBusiness businessId={removingId()} onClose={() => setRemovingId(null)} />
+      </Show>
     </main>
   )
 }

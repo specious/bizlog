@@ -3175,3 +3175,182 @@ button.att-preview:not(:disabled):active .att-tile {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* ── Removing a business ─────────────────────────────────────────────── */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: var(--accent-ink);
+}
+
+.btn-danger:hover {
+  filter: brightness(1.08);
+}
+
+.remove-lead {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.remove-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: none;
+}
+
+.remove-choice {
+  --tone: var(--accent);
+  --tone-soft: var(--accent-soft);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.remove-choice[data-tone='danger'] {
+  --tone: var(--danger);
+  --tone-soft: var(--danger-soft);
+}
+
+.remove-choice:hover {
+  border-color: var(--border-strong);
+}
+
+.remove-choice[data-selected] {
+  border-color: var(--tone);
+  background: var(--tone-soft);
+}
+
+.remove-choice[data-disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* The radio itself is hidden; the card is the control, and the ring shows
+   keyboard focus on it. */
+.remove-choice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: inherit;
+}
+
+.remove-choice:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.remove-choice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.remove-choice[data-selected] .remove-choice-icon {
+  background: var(--tone);
+  color: var(--accent-ink);
+}
+
+.remove-choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.remove-choice-body strong {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.remove-tag {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.remove-choice-note {
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.remove-device {
+  margin: 0 0 14px;
+}
+
+.remove-device h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.remove-device ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.remove-device li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.remove-device li .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--success);
+}
+
+.remove-device li[data-tone='warn'] .icon {
+  color: var(--warn);
+}
+
+.remove-actions .btn-danger-outline {
+  margin-top: 0;
+}

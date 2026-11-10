@@ -518,6 +518,50 @@ export async function checkFile(fileId) {
   }
 }
 
+// Moves a file or folder to the Drive trash — not a permanent delete: Drive
+// keeps it for 30 days and it can be restored until then. A folder takes its
+// contents with it. A 404 means it's already gone, which is what was wanted.
+export async function trashFile(fileId) {
+  try {
+    await apiFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,trashed`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true }),
+    })
+  } catch (err) {
+    if (err.status !== 404) throw err
+  }
+}
+
+//
+// Trashes everything a business keeps in Drive: the Sheet, the business
+// folder, and its Expenses and Trips folders. Normally the last three are
+// inside the first, but a business added by hand can point anywhere, so each
+// is trashed in its own right (once, if two fields share an ID). Every one
+// is attempted even if another fails, and the failures are reported
+// together — trashing is safe to repeat, so the person can simply try again.
+//
+export async function trashBusinessFiles(business) {
+  const ids = [
+    ...new Set(
+      [
+        business.spreadsheetId,
+        business.driveFolderId,
+        business.expensesFolderId,
+        business.tripsFolderId,
+      ].filter(Boolean),
+    ),
+  ]
+  const results = await Promise.allSettled(ids.map(trashFile))
+  const failed = results.filter((r) => r.status === 'rejected')
+  if (failed.length > 0) {
+    throw new Error(
+      `${failed.length} of ${ids.length} Drive items couldn't be moved to the trash. ${failed[0].reason.message}`,
+      { cause: failed[0].reason },
+    )
+  }
+}
+
 // Takes a file or folder back out of the Drive trash. A folder's contents
 // come back with it.
 export function untrashFile(fileId) {
