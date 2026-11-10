@@ -41,6 +41,12 @@ export const [syncRunning, setSyncRunning] = createSignal(false)
 // including the ones that stopped before sending anything (and why).
 export const [lastAttempt, setLastAttempt] = createSignal(null)
 export const [toast, setToast] = createSignal(null)
+// What the last look at each business's Drive files found, by business id:
+// { checkedAt, checks, tabs, diagnosis } — see storage-health.js. A business
+// with no entry hasn't been looked at yet this session.
+export const [storageHealth, setStorageHealth] = createSignal({})
+// The id of the business whose repair sheet is open, or null.
+export const [repairBusinessId, setRepairBusinessId] = createSignal(null)
 
 export const activeBusiness = createMemo(
   () => state.businesses.find((b) => b.id === state.activeBusinessId) || null,
@@ -67,6 +73,11 @@ export function replaceBusinesses(list) {
   persistBusinesses(list)
   const stillValid = list.some((b) => b.id === state.activeBusinessId)
   if (!stillValid) setActiveBusinessId(list[0]?.id || null)
+}
+
+// Merges fields into one business — new Drive IDs after a repair, say.
+export function updateBusiness(id, patch) {
+  persistBusinesses(state.businesses.map((b) => (b.id === id ? { ...b, ...patch } : b)))
 }
 
 export function removeBusiness(id) {

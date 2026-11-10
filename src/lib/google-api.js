@@ -32,6 +32,9 @@ export const MILEAGE_HEADERS = [
 
 const REQUEST_TIMEOUT_MS = 30000
 const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder'
+export const EXPENSES_FOLDER_NAME = 'Expenses'
+export const TRIPS_FOLDER_NAME = 'Trips'
+export const HOME_FOLDER_NAME = 'Bizlog'
 
 async function extractErrorMessage(res) {
   const bodyText = await res.text().catch(() => '')
@@ -79,7 +82,9 @@ async function apiRequest(url, options = {}, retry = true) {
   }
   if (!res.ok) {
     const message = await extractErrorMessage(res)
-    throw new Error(`Google API error (${res.status}): ${message.slice(0, 300)}`)
+    const err = new Error(`Google API error (${res.status}): ${message.slice(0, 300)}`)
+    err.status = res.status
+    throw err
   }
   return res
 }
@@ -131,30 +136,54 @@ export async function createSpreadsheet(title) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       properties: { title },
-      sheets: [{ properties: { title: 'Expenses' } }, { properties: { title: 'Mileage' } }],
+      sheets: TABS.map((tab) => ({ properties: { title: tab.title } })),
     }),
   })
-  const expenseRange = `Expenses!A1:${colLetter(EXPENSE_HEADERS.length)}1`
-  const mileageRange = `Mileage!A1:${colLetter(MILEAGE_HEADERS.length)}1`
-  await Promise.all([
-    apiFetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${data.spreadsheetId}/values/${encodeURIComponent(expenseRange)}?valueInputOption=RAW`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values: [EXPENSE_HEADERS] }),
-      },
-    ),
-    apiFetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${data.spreadsheetId}/values/${encodeURIComponent(mileageRange)}?valueInputOption=RAW`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values: [MILEAGE_HEADERS] }),
-      },
-    ),
-  ])
+  try {
+    await Promise.all(TABS.map((tab) => writeTabHeaders(data.spreadsheetId, tab)))
+  } catch (err) {
+    // The caller never gets the id of a Sheet that throws here, so nobody
+    // else could remove it — it'd sit in the Drive root with empty tabs.
+    await deleteFile(data.spreadsheetId).catch(() => {})
+    throw err
+  }
   return data
+}
+
+// The two tabs every business Sheet has, and the header row each starts with.
+const TABS = [
+  { title: 'Expenses', headers: EXPENSE_HEADERS },
+  { title: 'Mileage', headers: MILEAGE_HEADERS },
+]
+
+function writeTabHeaders(spreadsheetId, tab) {
+  const range = `${tab.title}!A1:${colLetter(tab.headers.length)}1`
+  return apiFetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values: [tab.headers] }),
+    },
+  )
+}
+
+// Puts back any of the standard tabs a Sheet has lost (someone deleted the
+// Mileage tab, say), headers and all. Returns the titles it added. A tab
+// that exists is left alone, whatever's in it.
+export async function ensureTabs(spreadsheetId) {
+  const have = Object.keys(await getTabSheetIds(spreadsheetId))
+  const missing = TABS.filter((tab) => !have.includes(tab.title))
+  if (missing.length === 0) return []
+  await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      requests: missing.map((tab) => ({ addSheet: { properties: { title: tab.title } } })),
+    }),
+  })
+  await Promise.all(missing.map((tab) => writeTabHeaders(spreadsheetId, tab)))
+  return missing.map((tab) => tab.title)
 }
 
 //
@@ -348,37 +377,78 @@ export async function deleteFile(fileId) {
 }
 
 //
-// One-tap setup for a new business: a Drive folder, "Receipts" and
-// "Trips" subfolders inside it (evidence for expenses and for mileage
-// trips respectively), and a spreadsheet (moved into that folder) with
-// Expenses/Mileage tabs already headered. Returns everything a Business
-// record needs.
+// The one "Bizlog" folder every business folder lives in, so the app adds a
+// single item to the top of someone's Drive rather than one per business.
+// Found by name, created if there isn't one. Under drive.file the search
+// only ever sees folders this app made (or was handed through the Picker),
+// so it can't mistake a person's own "Bizlog" folder for ours — and it
+// doesn't care where in Drive the folder has since been moved. If there
+// are several (two devices set up at once), the oldest wins.
 //
-// If any step after the top-level folder succeeds, the whole thing is
+export async function ensureHomeFolder() {
+  const params = new URLSearchParams({
+    q: `name = '${HOME_FOLDER_NAME}' and mimeType = '${FOLDER_MIME_TYPE}' and trashed = false`,
+    orderBy: 'createdTime',
+    fields: 'files(id)',
+    pageSize: '1',
+  })
+  const data = await apiFetch(`https://www.googleapis.com/drive/v3/files?${params}`)
+  return data.files?.[0] || createDriveFolder(HOME_FOLDER_NAME)
+}
+
+//
+// One-tap setup for a new business: a Drive folder (inside the Bizlog
+// home folder), "Expenses" and "Trips" subfolders inside it (evidence for
+// expenses and for mileage trips respectively), and a spreadsheet (moved
+// into that folder) with Expenses/Mileage tabs already headered. Returns
+// everything a Business record needs.
+//
+// If any step after the business folder succeeds, the whole thing is
 // rolled back by deleting that folder (which recursively removes
 // whatever was created inside it) rather than leaving a half-set-up,
 // unlinked folder sitting in the user's Drive with no record of it and
-// no obvious way to find or remove it.
+// no obvious way to find or remove it. The home folder is left: it's
+// shared, and the next attempt reuses it.
 //
-export async function provisionBusiness(name) {
-  const folder = await createDriveFolder(`Bizlog — ${name}`)
+// onStep, if given, is called with a plain-language description of each stage
+// as it begins, so the UI can show something other than a frozen button
+// through what is several round trips to Google.
+//
+export async function provisionBusiness(name, onStep = () => {}) {
+  onStep('Finding your Bizlog folder…')
+  const home = await ensureHomeFolder()
+  onStep('Creating the business folder…')
+  const folder = await createDriveFolder(name, home.id)
+  // The two subfolders and the Sheet don't depend on one another, so they
+  // go out together. Nothing is rolled back until all three have settled:
+  // if one fails the others are still in flight, and a Sheet that lands
+  // after the cleanup would sit orphaned in the Drive root.
+  onStep('Creating the folders and the Sheet…')
+  const [expenses, trips, sheet] = await Promise.allSettled([
+    createDriveFolder(EXPENSES_FOLDER_NAME, folder.id),
+    createDriveFolder(TRIPS_FOLDER_NAME, folder.id),
+    createSpreadsheet(`Bizlog — ${name}`),
+  ])
   try {
-    const receipts = await createDriveFolder('Receipts', folder.id)
-    const trips = await createDriveFolder('Trips', folder.id)
-    const spreadsheet = await createSpreadsheet(`Bizlog — ${name}`)
-    await moveFileIntoFolder(spreadsheet.spreadsheetId, folder.id)
+    for (const r of [expenses, trips, sheet]) if (r.status === 'rejected') throw r.reason
+    onStep('Moving the Sheet into the folder…')
+    await moveFileIntoFolder(sheet.value.spreadsheetId, folder.id)
     return {
       driveFolderId: folder.id,
-      receiptsFolderId: receipts.id,
-      tripsFolderId: trips.id,
-      spreadsheetId: spreadsheet.spreadsheetId,
+      expensesFolderId: expenses.value.id,
+      tripsFolderId: trips.value.id,
+      spreadsheetId: sheet.value.spreadsheetId,
     }
   } catch (err) {
-    await deleteFile(folder.id).catch(() => {
-      // Best-effort — if even the cleanup fails (e.g. the network drop
-      // that caused the original failure hasn't recovered yet), the
-      // original error is still what the user needs to see, not this.
-    })
+    // Best-effort — if even the cleanup fails (e.g. the network drop
+    // that caused the original failure hasn't recovered yet), the
+    // original error is still what the user needs to see, not this.
+    // The Sheet is only inside the folder once it's been moved, so if it
+    // exists it has to be removed by itself as well.
+    await Promise.all([
+      deleteFile(folder.id).catch(() => {}),
+      sheet.status === 'fulfilled' && deleteFile(sheet.value.spreadsheetId).catch(() => {}),
+    ])
     throw err
   }
 }
@@ -420,4 +490,40 @@ export async function verifyFolder(fileId) {
     throw new Error(`"${data.name}" is a file, not a folder`)
   }
   return data.name
+}
+
+//
+// Looks at one Drive file or folder — works for a Sheet too, which is a
+// Drive file — and says what state it's in: 'ok', 'trashed' (still
+// reachable, which is why a trashed folder keeps syncing silently),
+// 'missing' (Google answers 404: deleted for good, or not this account's),
+// or 'unknown' when the question itself couldn't be answered. Anything
+// other than a clear 404 is 'unknown' — a dropped connection must never be
+// reported as "your files are gone".
+//
+export async function checkFile(fileId) {
+  try {
+    const data = await apiFetch(
+      `https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,mimeType,trashed,explicitlyTrashed`,
+    )
+    return {
+      state: data.trashed ? 'trashed' : 'ok',
+      name: data.name,
+      mimeType: data.mimeType,
+      trashed: Boolean(data.trashed),
+      explicitlyTrashed: Boolean(data.explicitlyTrashed),
+    }
+  } catch (err) {
+    return { state: err.status === 404 ? 'missing' : 'unknown', error: err.message }
+  }
+}
+
+// Takes a file or folder back out of the Drive trash. A folder's contents
+// come back with it.
+export function untrashFile(fileId) {
+  return apiFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,trashed`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trashed: false }),
+  })
 }

@@ -14,10 +14,13 @@
 //   running       — a sync pass is in progress
 //   counts        — { pending, syncing, failed } over the active business
 //   lastSyncedAt  — ISO time of the last entry that reached the Sheet
+//   storage       — businesses whose Drive files are in the trash or gone:
+//                   [{ businessId, name, title, detail, reason, tone }],
+//                   the active business first (see storage-health.js)
 //
 // Results are { tone, icon, title, detail, action }; `tone` is one of
 // ok | busy | warn | error, and `action` is null or one of
-// 'sign-in' | 'sync' | 'retry', which the caller wires to a button.
+// 'sign-in' | 'sync' | 'retry' | 'repair', which the caller wires to a button.
 //
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -26,10 +29,35 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 // the first letter: the rest may hold a proper noun ("…your Sheet").
 export const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1)
 
+// Drive files in the trash or gone, for one business or all of them. Unlike
+// the rest this can be true while offline or signed out (it was found
+// earlier), but then it's not what's in the way *now* — see blockerOf.
+export function storageBlocker(ctx, businessId = null) {
+  const broken = (ctx.storage || []).filter((b) => !businessId || b.businessId === businessId)
+  if (broken.length > 0) {
+    const [first] = broken
+    return {
+      kind: 'storage',
+      reason: broken.length === 1 ? first.reason : 'Drive files need attention',
+      tone: broken.some((b) => b.tone === 'error') ? 'error' : 'warn',
+      icon: 'alert',
+      title:
+        broken.length === 1
+          ? first.title
+          : `${broken.length} businesses can’t reach their Drive files`,
+      detail: broken.length === 1 ? first.detail : 'Tap to see what happened and how to fix it.',
+      action: 'repair',
+      businessId: first.businessId,
+    }
+  }
+  return null
+}
+
 // Why nothing is being sent right now, if something is in the way.
 // (Failures of individual entries aren't blockers — those are reported
-// per entry.)
-export function blockerOf(ctx) {
+// per entry.) `businessId`, when given, narrows the Drive-files blocker to
+// that business — an entry only cares about its own.
+export function blockerOf(ctx, businessId = null) {
   if (!ctx.configured) {
     return {
       kind: 'config',
@@ -66,7 +94,7 @@ export function blockerOf(ctx) {
       action: 'sign-in',
     }
   }
-  return null
+  return storageBlocker(ctx, businessId)
 }
 
 export function describeSync(ctx, now = Date.now()) {
@@ -84,7 +112,10 @@ export function describeSync(ctx, now = Date.now()) {
   }
 
   if (waiting === 0) {
-    const blocker = !ctx.configured ? blockerOf(ctx) : null
+    // Nothing to send, but two things are still worth saying: sign-in that
+    // can't work at all, and Drive files that have gone missing (better
+    // heard now than at the next entry).
+    const blocker = ctx.configured ? storageBlocker(ctx) : blockerOf(ctx)
     if (blocker) return blocker
     return {
       tone: 'ok',
@@ -147,6 +178,13 @@ export function describeEntry(item, ctx, now = Date.now()) {
     }
   }
 
+  // An entry held up (or failed) because its business's Drive files are
+  // missing is that, not a mystery error of its own.
+  const storage = storageBlocker(ctx, item.businessId)
+  if (storage) {
+    return { ...storage, title: `Waiting — ${storage.reason}` }
+  }
+
   if (item.status === 'error') {
     const where = item.errorStage ? ` while ${lowerFirst(item.errorStage)}` : ''
     return {
@@ -158,7 +196,7 @@ export function describeEntry(item, ctx, now = Date.now()) {
     }
   }
 
-  const blocker = blockerOf(ctx)
+  const blocker = blockerOf(ctx, item.businessId)
   if (blocker) return { ...blocker, title: `Waiting — ${blocker.reason}` }
   return {
     tone: 'warn',

@@ -6,7 +6,12 @@ import { activityTick, clearActivity, listActivity } from '../lib/activity.js'
 import { buildReport, formatAgo, formatClock } from '../lib/sync-status.js'
 
 const LEVEL_ICON = { info: 'check', warn: 'alert', error: 'alert' }
-const ACTION_LABEL = { 'sign-in': 'Sign in', sync: 'Sync now', retry: 'Retry all' }
+const ACTION_LABEL = {
+  'sign-in': 'Sign in',
+  sync: 'Sync now',
+  retry: 'Retry all',
+  repair: 'Fix this',
+}
 
 // Reads "after logging an entry" etc. in the "Last attempt" row.
 const TRIGGER_TEXT = {
@@ -17,6 +22,7 @@ const TRIGGER_TEXT = {
   foreground: 'when the app was reopened',
   manual: 'from Sync now',
   retry: 'from Retry',
+  recovered: 'after your Drive files came back',
 }
 
 function sessionText(s, now) {

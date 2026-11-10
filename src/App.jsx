@@ -1,4 +1,13 @@
-import { onMount, onCleanup, createSignal, createMemo, ErrorBoundary, Show } from 'solid-js'
+import {
+  onMount,
+  onCleanup,
+  createSignal,
+  createMemo,
+  createEffect,
+  untrack,
+  ErrorBoundary,
+  Show,
+} from 'solid-js'
 import {
   state,
   activeBusiness,
@@ -16,17 +25,29 @@ import {
   setLastAttempt,
   toast,
   showToast,
+  storageHealth,
+  repairBusinessId,
+  setRepairBusinessId,
 } from './lib/store.js'
 import {
   getAccessToken,
   hasPriorSession,
   initAuth,
   isSignedIn,
+  checkExpiry,
   sessionInfo,
   signIn,
 } from './lib/google-auth.js'
 import { fetchUserProfile } from './lib/google-api.js'
-import { listEntries, retryAllFailed, retryEntry, syncOutbox } from './lib/outbox.js'
+import {
+  listEntries,
+  retryAllFailed,
+  retryEntry,
+  requeueEntry,
+  retryFailedForBusiness,
+  syncOutbox,
+} from './lib/outbox.js'
+import { refreshHealth, setRecoveryHandler } from './lib/storage-repair.js'
 import { logActivity } from './lib/activity.js'
 import { describeSync } from './lib/sync-status.js'
 import TopBar from './components/TopBar.jsx'
@@ -37,6 +58,7 @@ import RecentEntries from './components/RecentEntries.jsx'
 import ExpenseForm from './components/ExpenseForm.jsx'
 import TripForm from './components/TripForm.jsx'
 import Configuration from './components/Configuration.jsx'
+import StorageRepair from './components/StorageRepair.jsx'
 import Ledger from './components/Ledger.jsx'
 import Toast from './components/Toast.jsx'
 
@@ -88,6 +110,19 @@ export default function App() {
     })
   }
 
+  // Businesses whose Drive files are in the trash or gone, the active one
+  // first — what the status strip and each entry say about why they wait.
+  const brokenStorage = createMemo(() => {
+    const health = storageHealth()
+    return state.businesses
+      .filter((b) => health[b.id]?.diagnosis.status === 'problem')
+      .map((b) => ({ businessId: b.id, name: b.name, ...health[b.id].diagnosis }))
+      .sort(
+        (a, b) =>
+          (b.businessId === state.activeBusinessId) - (a.businessId === state.activeBusinessId),
+      )
+  })
+
   const syncCtx = createMemo(() => ({
     configured: Boolean(CLIENT_ID),
     online: online(),
@@ -95,8 +130,33 @@ export default function App() {
     running: syncRunning(),
     counts: queue(),
     lastSyncedAt: queue().lastSyncedAt,
+    storage: brokenStorage(),
   }))
   const syncInfo = createMemo(() => describeSync(syncCtx(), now()))
+
+  //
+  // Looks at every business's Drive files (Drive only answers once the
+  // token is good, so this waits for a session). Cheap — four small
+  // requests per business — and throttled, because launch, sign-in and
+  // coming back to the app all ask at once. `force` is for after something
+  // went wrong and the cause is worth knowing now.
+  //
+  async function checkAllHealth(force = false) {
+    if (!navigator.onLine || !isSignedIn()) return
+    await Promise.all(
+      state.businesses.map((b) =>
+        refreshHealth(b, { force }).catch((err) => console.warn('Drive check failed', err)),
+      ),
+    )
+  }
+
+  // Files that were in the trash or gone are back: whatever failed while
+  // they were away (or was held) goes out now.
+  setRecoveryHandler(async (business) => {
+    await retryFailedForBusiness(business.id)
+    setRefreshTick((t) => t + 1)
+    trySync('recovered', true)
+  })
 
   function noteProgress() {
     refreshQueue()
@@ -150,11 +210,18 @@ export default function App() {
       }
     }
 
+    // Entries for a business with no Drive files to go to wait, rather than
+    // fail one by one — and a trashed Sheet would otherwise take them
+    // silently. The look is throttled unless the person asked for this.
+    await checkAllHealth(force)
+    const heldBusinessIds = new Set(brokenStorage().map((b) => b.businessId))
+
     setSyncRunning(true)
     try {
-      const { synced, failed } = await syncOutbox(state.businesses, {
+      const { synced, failed } = await syncOutbox(() => state.businesses, {
         force,
         trigger,
+        heldBusinessIds,
         onProgress: noteProgress,
       })
       setLastAttempt({
@@ -162,6 +229,8 @@ export default function App() {
         trigger,
         result: `${synced} sent, ${failed} failed`,
       })
+      // A failure might be Drive files that vanished mid-pass.
+      if (failed > 0) checkAllHealth(true)
     } catch (err) {
       setLastAttempt({ at: new Date().toISOString(), trigger, result: `Error — ${err.message}` })
       logActivity('error', `Sync (${trigger}) crashed — ${err.message}`)
@@ -187,6 +256,18 @@ export default function App() {
   // is about, if it's about one.
   async function handleAction(action, item) {
     if (action === 'sign-in') return signInNow()
+    if (action === 'resend') {
+      try {
+        await requeueEntry(item.id)
+      } catch (err) {
+        return showToast(err.message, 'error')
+      }
+      setRefreshTick((t) => t + 1)
+      return trySync('retry', true)
+    }
+    if (action === 'repair') {
+      return setRepairBusinessId(item?.businessId ?? brokenStorage()[0]?.businessId ?? null)
+    }
     if (action === 'retry') {
       if (item) await retryEntry(item.id)
       else await retryAllFailed()
@@ -212,14 +293,17 @@ export default function App() {
     // likeliest moment for a lapsed token and a waiting entry.
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
+      checkExpiry()
       syncSession()
       setNow(Date.now())
       trySync('foreground')
+      checkAllHealth()
     }
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
     document.addEventListener('visibilitychange', onVisible)
     const clock = setInterval(() => {
+      checkExpiry()
       syncSession()
       setNow(Date.now())
     }, 20000)
@@ -236,7 +320,7 @@ export default function App() {
     }
 
     let firstResponse = true
-    initAuth(CLIENT_ID, ({ signedIn, error }) => {
+    initAuth(CLIENT_ID, ({ signedIn, error, expired }) => {
       const wasSignedIn = state.signedIn
       syncSession()
       setSignedIn(signedIn)
@@ -247,12 +331,17 @@ export default function App() {
         if (!wasSignedIn || signInRequested) {
           logActivity('info', 'Signed in to Google')
           trySync(firstResponse ? 'startup' : 'sign-in')
+          checkAllHealth()
         }
       } else {
         setProfile(null)
         logActivity(
           'warn',
-          error ? `Google sign-in didn't complete (${error})` : 'Not signed in to Google',
+          expired
+            ? 'Google session expired'
+            : error
+              ? `Google sign-in didn't complete (${error})`
+              : 'Not signed in to Google',
         )
       }
       signInRequested = false
@@ -264,6 +353,19 @@ export default function App() {
         logActivity('error', `Google sign-in could not load — ${err.message}`)
         showToast('Sign-in unavailable — check your connection', 'error')
       })
+  })
+
+  // Only one sheet is ever open: the repair sheet takes over from the
+  // activity panel or a form that was showing.
+  createEffect(() => {
+    if (!repairBusinessId()) return
+    setActivityOpen(false)
+    setOpenSheet(null)
+  })
+
+  // Switching business is a fine moment to make sure its files are there.
+  createEffect(() => {
+    if (state.signedIn && state.activeBusinessId) untrack(() => checkAllHealth())
   })
 
   // The auth callback fires again on every silent token refresh, so only
@@ -373,6 +475,13 @@ export default function App() {
             info={syncInfo}
             onAction={handleAction}
             onClose={() => setActivityOpen(false)}
+          />
+        </Show>
+
+        <Show when={repairBusinessId()}>
+          <StorageRepair
+            businessId={repairBusinessId()}
+            onClose={() => setRepairBusinessId(null)}
           />
         </Show>
 

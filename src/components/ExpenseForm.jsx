@@ -75,7 +75,12 @@ export default function ExpenseForm(props) {
         } else {
           const saved = await updateLedgerEntry(props.business, props.entry, fields, files())
           showToast('Expense updated')
-          props.onSaved({ fields, evidenceUrl: saved.evidenceUrl, filesAdded: files().length > 0 })
+          props.onSaved({
+            fields,
+            evidenceUrl: saved.evidenceUrl,
+            filesAdded: files().length > 0,
+            files: files(),
+          })
         }
       } catch (err) {
         showToast(`Couldn't save changes: ${err.message}`, 'error')

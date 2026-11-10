@@ -107,3 +107,34 @@ export async function pickFromDrive() {
     }),
   )
 }
+
+//
+// Picks one existing Sheet or folder — the replacement for one a business
+// lost (see storage-repair.js). Resolves { id, name }, or null if the
+// person cancelled. Picking is also what grants the app access to it under
+// drive.file, which is why this goes through the Picker and not a pasted ID.
+//
+export async function pickDriveItem(kind) {
+  await loadPicker()
+  const token = await getAccessToken()
+  return new Promise((resolve) => {
+    const { picker } = window.google
+    const view =
+      kind === 'folder'
+        ? new picker.DocsView(picker.ViewId.FOLDERS).setSelectFolderEnabled(true)
+        : new picker.DocsView(picker.ViewId.SPREADSHEETS)
+    new picker.PickerBuilder()
+      .setAppId(APP_ID)
+      .setDeveloperKey(API_KEY)
+      .setOAuthToken(token)
+      .setOrigin(window.location.origin)
+      .addView(view)
+      .setCallback((data) => {
+        if (data.action === picker.Action.PICKED)
+          resolve({ id: data.docs[0].id, name: data.docs[0].name })
+        else if (data.action === picker.Action.CANCEL) resolve(null)
+      })
+      .build()
+      .setVisible(true)
+  })
+}

@@ -1,14 +1,15 @@
-import { createSignal, createEffect, untrack, For, Show } from 'solid-js'
+import { createSignal, createEffect, onCleanup, untrack, For, Show } from 'solid-js'
 import { unwrap } from 'solid-js/store'
 import Sheet from './Sheet.jsx'
 import Icon from './Icon.jsx'
+import StorageNotice from './StorageNotice.jsx'
 import AttachmentTile from './AttachmentTile.jsx'
 import AttachmentViewer from './AttachmentViewer.jsx'
-import { session, online, showToast } from '../lib/store.js'
+import { session, online, showToast, storageHealth } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
 import { formatMoney, formatMiles, formatDateShort, formatStamp } from '../lib/format.js'
 import { KIND_META, displayName, formatBytes, kindOf } from '../lib/attachments.js'
-import { localFilesOf } from '../lib/entry-files.js'
+import { localFilesOf, receiptsLost } from '../lib/entry-files.js'
 import { createEntryEvidence } from '../lib/entry-evidence.js'
 import { activityTick, listActivity } from '../lib/activity.js'
 import { describeEntry, formatClock } from '../lib/sync-status.js'
@@ -16,7 +17,12 @@ import { findLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { deleteQueuedEntry } from '../lib/outbox.js'
 import { cachedTabGid, sheetUrl, tabGid } from '../lib/sheet-links.js'
 
-const ACTION_LABEL = { 'sign-in': 'Sign in', sync: 'Sync now', retry: 'Retry now' }
+const ACTION_LABEL = {
+  'sign-in': 'Sign in',
+  sync: 'Sync now',
+  retry: 'Retry now',
+  repair: 'Fix this',
+}
 
 // The facts of an entry as label/value pairs, in the order a bookkeeper
 // would read them. Empty ones are left out.
@@ -65,11 +71,14 @@ export default function EntryDetail(props) {
           tone: 'warn',
           icon: 'alert',
           title: 'Missing from your Sheet',
-          detail: 'This entry synced earlier, but no row with its ID is in the Sheet now.',
-          action: null,
+          detail:
+            'This entry synced earlier, but no row with its ID is in the Sheet now. It can be added back from this device.',
+          action: 'resend',
         }
       : describeEntry(item(), props.ctx())
   const synced = () => item().status === 'synced'
+  // When the cause is already named by the notice, Google's raw error is noise.
+  const driveProblem = () => storageHealth()[item().businessId]?.diagnosis.status === 'problem'
 
   // idle → checking → found | missing | failed, or 'unavailable' when
   // there's no way to ask (offline, signed out).
@@ -120,6 +129,27 @@ export default function EntryDetail(props) {
     if (item().status === 'syncing') return false
     return !synced() || found() !== null
   }
+  // Why Edit is greyed out, in words — a button that silently does nothing
+  // is the worst answer. Null when it's available.
+  const editBlocked = () => {
+    if (canEdit()) return null
+    if (item().status === 'syncing') return 'It’s syncing right now — try again in a moment.'
+    const phase = lookup().phase
+    if (phase === 'missing') {
+      return 'Edit needs this entry’s row in your Sheet, and it isn’t there right now (see above).'
+    }
+    if (phase === 'failed')
+      return 'Edit needs to find this entry in your Sheet, and checking failed.'
+    if (phase === 'unavailable')
+      return `Edit needs to find this entry in your Sheet. ${lookup().reason}.`
+    return 'Checking your Sheet — Edit is available once the entry is found.'
+  }
+
+  function editEntry() {
+    if (!canEdit() || busy()) return
+    props.onEdit(synced() ? { kind: 'sheet', entry: found().entry } : { kind: 'queued' })
+  }
+
   const canDelete = () => {
     if (item().status === 'syncing') return false
     return !synced() || found() !== null || lookup().phase === 'missing'
@@ -202,7 +232,14 @@ export default function EntryDetail(props) {
       {/* Rebuilt whenever `version` changes — the parent bumps it after an edit
           that may have changed the files — and not on a mere refresh. */}
       <Show when={{ v: props.version }} keyed>
-        {() => <DetailFiles entry={unwrap(untrack(item))} onDescribed={props.onDescribed} />}
+        {() => (
+          <DetailFiles
+            entry={unwrap(untrack(item))}
+            onDescribed={props.onDescribed}
+            canAttach={canEdit() && !busy()}
+            onAttach={editEntry}
+          />
+        )}
       </Show>
 
       <h3 class="panel-heading">Open in Google</h3>
@@ -219,6 +256,7 @@ export default function EntryDetail(props) {
         </Show>
       </div>
       <Show when={synced()}>
+        <StorageNotice businessId={item().businessId} compact />
         <p class="detail-check" data-phase={lookup().phase}>
           <Show when={lookup().phase === 'checking'}>Checking your Sheet…</Show>
           <Show when={lookup().phase === 'found'}>
@@ -229,7 +267,7 @@ export default function EntryDetail(props) {
             <Icon name="alert" /> Not found in your Sheet. It may have been deleted there, or moved
             to another tab.
           </Show>
-          <Show when={lookup().phase === 'failed'}>
+          <Show when={lookup().phase === 'failed' && !driveProblem()}>
             <Icon name="alert" /> Couldn't check your Sheet: {lookup().error}{' '}
             <button type="button" class="text-btn" onClick={check}>
               Try again
@@ -295,9 +333,7 @@ export default function EntryDetail(props) {
           type="button"
           class="btn btn-secondary"
           disabled={!canEdit() || busy()}
-          onClick={() =>
-            props.onEdit(synced() ? { kind: 'sheet', entry: found().entry } : { kind: 'queued' })
-          }
+          onClick={editEntry}
         >
           <Icon name="edit" /> Edit
         </button>
@@ -310,6 +346,9 @@ export default function EntryDetail(props) {
           <Icon name="trash" /> {busy() ? 'Deleting…' : 'Delete'}
         </button>
       </div>
+      <Show when={editBlocked()}>
+        <p class="detail-note">{editBlocked()}</p>
+      </Show>
     </Sheet>
   )
 }
@@ -331,55 +370,119 @@ function DetailFiles(props) {
 
   const meta = (item) => item.file || item.meta
 
+  // What a rebuilt entry remembers of receipts that exist nowhere now: the
+  // names and small previews, shown as what they are.
+  const lost = receiptsLost(props.entry)
+  const remembered = (props.entry.attachments ?? []).map((a) => ({
+    meta: a,
+    url: a.thumb ? URL.createObjectURL(a.thumb) : undefined,
+  }))
+  onCleanup(() => remembered.forEach((r) => r.url && URL.revokeObjectURL(r.url)))
+
   return (
     <>
-      <Show
-        when={evidence.phase() !== 'failed'}
-        fallback={
-          <p class="detail-note">
-            <Icon name="alert" /> {evidence.error()}{' '}
-            <Show when={props.entry.evidenceUrl}>
-              <a href={props.entry.evidenceUrl} target="_blank" rel="noopener noreferrer">
-                Open in Drive
-              </a>
+      <Show when={lost}>
+        <div class="lost-receipt" role="note">
+          <Icon name="alert" />
+          <div>
+            <strong>The receipt{remembered.length === 1 ? '' : 's'} couldn’t be recovered</strong>
+            <p>
+              This entry was added back to a rebuilt Sheet after its Drive folder was deleted. Its
+              receipt lived only in that folder, and this device didn’t have a copy to upload again
+              — backups were off, the copy had been deleted, or the entry was sent before backups
+              existed. Nothing can bring the original back.
+            </p>
+            <p>
+              <Show when={remembered.length > 0}>
+                What’s shown below is only the small preview this entry kept.{' '}
+              </Show>
+              If you still have the receipt, you can attach it again.
+            </p>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              disabled={!props.canAttach}
+              onClick={props.onAttach}
+            >
+              <Icon name="paperclip" /> Attach the receipt again
+            </button>
+            <Show when={!props.canAttach}>
+              <p>
+                Available once this entry is in your Sheet — if it says it’s missing, add it back
+                first.
+              </p>
             </Show>
-          </p>
-        }
-      >
-        <Show
-          when={evidence.items.length > 0}
-          fallback={<p class="detail-note">No files attached.</p>}
-        >
-          <ul class="att-grid">
-            <For each={evidence.items}>
-              {(item, i) => (
+          </div>
+        </div>
+        <Show when={remembered.length > 0}>
+          <ul class="att-grid is-lost">
+            <For each={remembered}>
+              {(r) => (
                 <li class="att-item">
                   <div class="att-cell">
-                    <button
-                      type="button"
-                      class="att-preview"
-                      onClick={() => setViewing(i())}
-                      aria-label={`View ${meta(item).name}`}
-                    >
-                      <AttachmentTile
-                        file={meta(item)}
-                        thumbUrl={item.thumbUrl}
-                        previewUrl={item.previewUrl}
-                        busy={item.status === 'loading' && !item.thumbUrl}
-                      />
-                    </button>
+                    <span class="att-preview">
+                      <AttachmentTile file={r.meta} thumbUrl={r.url} />
+                    </span>
                   </div>
                   <div class="att-caption">
-                    <strong title={meta(item).name}>{displayName(meta(item).name)}</strong>
-                    <span>
-                      {KIND_META[kindOf(meta(item))].label}
-                      <Show when={meta(item).size}> · {formatBytes(meta(item).size)}</Show>
-                    </span>
+                    <strong title={r.meta.name}>{displayName(r.meta.name)}</strong>
+                    <span>Preview only</span>
                   </div>
                 </li>
               )}
             </For>
           </ul>
+        </Show>
+      </Show>
+      <Show when={!lost}>
+        <Show
+          when={evidence.phase() !== 'failed'}
+          fallback={
+            <p class="detail-note">
+              <Icon name="alert" /> {evidence.error()}{' '}
+              <Show when={props.entry.evidenceUrl}>
+                <a href={props.entry.evidenceUrl} target="_blank" rel="noopener noreferrer">
+                  Open in Drive
+                </a>
+              </Show>
+            </p>
+          }
+        >
+          <Show
+            when={evidence.items.length > 0}
+            fallback={<p class="detail-note">No files attached.</p>}
+          >
+            <ul class="att-grid">
+              <For each={evidence.items}>
+                {(item, i) => (
+                  <li class="att-item">
+                    <div class="att-cell">
+                      <button
+                        type="button"
+                        class="att-preview"
+                        onClick={() => setViewing(i())}
+                        aria-label={`View ${meta(item).name}`}
+                      >
+                        <AttachmentTile
+                          file={meta(item)}
+                          thumbUrl={item.thumbUrl}
+                          previewUrl={item.previewUrl}
+                          busy={item.status === 'loading' && !item.thumbUrl}
+                        />
+                      </button>
+                    </div>
+                    <div class="att-caption">
+                      <strong title={meta(item).name}>{displayName(meta(item).name)}</strong>
+                      <span>
+                        {KIND_META[kindOf(meta(item))].label}
+                        <Show when={meta(item).size}> · {formatBytes(meta(item).size)}</Show>
+                      </span>
+                    </div>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
         </Show>
       </Show>
 

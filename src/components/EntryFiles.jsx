@@ -30,14 +30,35 @@ export default function EntryFiles(props) {
 
   return (
     <Show when={info().files.length > 0 || info().unknownCount}>
-      <div class="entry-files">
+      <div class="entry-files" classList={{ 'is-lost': info().lost }}>
+        {/* Receipts that exist nowhere any more: the small previews it
+            remembers are shown as that — not as files you can open. */}
+        <Show when={info().lost}>
+          <For each={shown()}>
+            {(file, i) => (
+              <span class="entry-file" aria-hidden="true">
+                <AttachmentTile file={file} thumbUrl={thumbUrls()[i()]} />
+              </span>
+            )}
+          </For>
+          <button
+            type="button"
+            class="entry-files-label entry-files-lost"
+            onClick={props.onExplain}
+          >
+            <Icon name="alert" />
+            Receipt not recovered — why?
+          </button>
+        </Show>
         <Show
-          when={info().files.length > 0}
+          when={!info().lost && info().files.length > 0}
           fallback={
-            <button type="button" class="entry-files-chip" onClick={() => props.onOpen(0)}>
-              <Icon name="paperclip" />
-              View attachments
-            </button>
+            <Show when={!info().lost}>
+              <button type="button" class="entry-files-chip" onClick={() => props.onOpen(0)}>
+                <Icon name="paperclip" />
+                View attachments
+              </button>
+            </Show>
           }
         >
           <For each={shown()}>

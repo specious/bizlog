@@ -1725,6 +1725,27 @@ a {
   color: var(--text-tertiary);
 }
 
+.create-progress {
+  margin: 8px 0 0;
+}
+
+.create-progress-icon {
+  display: inline-flex;
+  vertical-align: middle;
+  animation: spin 1s linear infinite;
+}
+
+.create-progress-note {
+  display: block;
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .create-progress-icon {
+    animation: none;
+  }
+}
+
 .field input[type='text'],
 .field input[type='date'] {
   min-width: 0;
@@ -2570,18 +2591,49 @@ button.att-preview:not(:disabled):active .att-tile {
   gap: 16px;
 }
 
+/* On a phone the columns dissolve and the cards stack in reading order.
+   Wide, they become two columns that each pack their own cards, so a short
+   card never leaves a gap beside a tall one. */
+
+.config-columns,
+.config-col {
+  display: contents;
+}
+
+.businesses-card {
+  order: 1;
+}
+
+.add-business-card {
+  order: 2;
+}
+
+.backups-card {
+  order: 3;
+}
+
+.backup-card {
+  order: 4;
+}
+
 @media (min-width: 720px) {
   .configuration {
     padding: 28px;
+    gap: 18px;
+  }
+
+  .config-columns {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
     align-items: start;
   }
 
-  .auth-card,
-  .backup-card {
-    grid-column: 1 / -1;
+  .config-col {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
   }
 }
 
@@ -2826,4 +2878,300 @@ button.att-preview:not(:disabled):active .att-tile {
     transform: translateX(-50%) translateY(0);
     opacity: 1;
   }
+}
+
+/* ── Drive files need attention (StorageNotice, StorageRepair) ───────── */
+
+.storage-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--tone);
+  border-radius: var(--radius-md);
+  background: var(--tone-soft);
+  color: var(--text);
+}
+
+.storage-notice > .icon {
+  flex: none;
+  color: var(--tone);
+}
+
+.storage-notice-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.storage-notice-text span {
+  color: var(--text-secondary);
+}
+
+.storage-notice .btn {
+  flex: none;
+}
+
+.business-problem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--tone);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.business-problem:hover {
+  text-decoration: underline;
+}
+
+.repair-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--tone);
+  border-radius: var(--radius-md);
+  background: var(--tone-soft);
+}
+
+.repair-note > .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--tone);
+}
+
+.repair-note strong {
+  display: block;
+  font-size: 15px;
+}
+
+.repair-note p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.repair-reassure {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.repair-reassure .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--success);
+}
+
+.repair-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+}
+
+.repair-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.repair-row:last-child {
+  border-bottom: none;
+}
+
+.repair-role {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.repair-chip {
+  justify-self: end;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--success);
+}
+
+.repair-row[data-state='trashed'] .repair-chip {
+  color: var(--warn);
+}
+
+.repair-row[data-state='missing'] .repair-chip {
+  color: var(--danger);
+}
+
+.repair-row[data-state='unknown'] .repair-chip {
+  color: var(--text-tertiary);
+}
+
+.repair-links {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 14px;
+  font-size: 12.5px;
+}
+
+.repair-links:empty {
+  display: none;
+}
+
+.repair-explain {
+  margin: 0 0 12px;
+}
+
+.repair-account {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.repair-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-size: 13.5px;
+}
+
+.repair-check input {
+  flex: none;
+  margin-top: 3px;
+}
+
+.repair-check em {
+  color: var(--text-tertiary);
+}
+
+.repair-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.repair-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.repair-later {
+  align-self: center;
+  padding: 8px;
+}
+
+.repair-actions.is-hidden {
+  display: none;
+}
+
+/* ── Receipts that couldn't be recovered ─────────────────────────────── */
+
+.lost-receipt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: var(--warn-soft);
+}
+
+.lost-receipt > .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.lost-receipt strong {
+  display: block;
+  font-size: 14.5px;
+}
+
+.lost-receipt p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.entry-files.is-lost .entry-file,
+.att-grid.is-lost .att-preview {
+  opacity: 0.55;
+  filter: grayscale(1);
+  cursor: default;
+}
+
+.entry-files.is-lost .entry-files-label {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.entry-files-lost {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.entry-files-lost:hover {
+  text-decoration: underline;
+}
+
+.repair-receipts {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--warn);
+}
+
+.repair-receipts[data-ok] {
+  color: var(--text-secondary);
+}
+
+.repair-receipts .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.repair-receipts[data-ok] .icon {
+  color: var(--success);
+}
+
+/* A button that can't be used must look it — a greyed-out Edit that looks
+   live reads as a broken one. */
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

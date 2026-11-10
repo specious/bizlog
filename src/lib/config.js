@@ -9,7 +9,7 @@ const BUSINESSES_KEY = 'bizlog.businesses'
 const ACTIVE_ID_KEY = 'bizlog.activeBusinessId'
 
 // Returns the saved businesses (each a { id, name, emoji, spreadsheetId,
-// driveFolderId, receiptsFolderId, tripsFolderId, createdAt }), or [] if none yet.
+// driveFolderId, expensesFolderId, tripsFolderId, createdAt }), or [] if none yet.
 export function loadBusinesses() {
   try {
     const raw = localStorage.getItem(BUSINESSES_KEY)

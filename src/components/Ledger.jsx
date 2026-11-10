@@ -1,5 +1,5 @@
 import { createSignal, createMemo, createEffect, For, Show } from 'solid-js'
-import { state, activeBusiness } from '../lib/store.js'
+import { state, session, activeBusiness, storageHealth } from '../lib/store.js'
 import { signIn } from '../lib/google-auth.js'
 import { fetchLedger } from '../lib/ledger.js'
 import { monthKey, groupByMonth } from '../lib/group.js'
@@ -7,6 +7,7 @@ import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
 import TypeFilter from './TypeFilter.jsx'
 import ExpenseForm from './ExpenseForm.jsx'
 import TripForm from './TripForm.jsx'
+import StorageNotice from './StorageNotice.jsx'
 import Icon from './Icon.jsx'
 
 export default function Ledger() {
@@ -41,6 +42,9 @@ export default function Ledger() {
   createEffect(() => {
     if (state.signedIn) load()
   })
+
+  // Google's raw error is no help when the cause is already named above.
+  const driveProblem = () => storageHealth()[activeBusiness()?.id]?.diagnosis.status === 'problem'
 
   function matchesSearch(e, q) {
     if (!q) return true
@@ -92,14 +96,28 @@ export default function Ledger() {
     <main class="ledger">
       <Show when={!state.signedIn}>
         <div class="card auth-card">
-          <p>Sign in with Google to view and edit everything you've logged.</p>
+          <Show when={session().state === 'expired'}>
+            <p class="account-status">
+              <span class="status-dot status-dot-off" aria-hidden="true" />
+              Google session expired
+            </p>
+          </Show>
+          <p>
+            {session().state === 'expired'
+              ? 'Your sign-in timed out. Sign in again to view and edit everything you’ve logged.'
+              : 'Sign in with Google to view and edit everything you’ve logged.'}
+          </p>
           <button
             class="btn btn-primary btn-block"
             type="button"
             disabled={!state.authReady}
             onClick={() => signIn()}
           >
-            {state.authReady ? 'Sign in with Google' : 'Loading…'}
+            {state.authReady
+              ? session().state === 'expired'
+                ? 'Sign in again'
+                : 'Sign in with Google'
+              : 'Loading…'}
           </button>
         </div>
       </Show>
@@ -117,11 +135,15 @@ export default function Ledger() {
           <TypeFilter value={typeFilter()} onChange={setTypeFilter} counts={typeCounts()} />
         </div>
 
+        <Show when={activeBusiness()}>
+          <StorageNotice businessId={activeBusiness().id} />
+        </Show>
+
         <Show when={loading()}>
           <p class="empty-hint">Loading your ledger…</p>
         </Show>
 
-        <Show when={error()}>
+        <Show when={error() && !driveProblem()}>
           <div class="card">
             <p class="empty-hint">Couldn't load the ledger: {error()}</p>
             <button class="btn btn-secondary btn-block" type="button" onClick={load}>

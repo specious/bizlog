@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { describeEntryFiles, localFilesOf } from '../src/lib/entry-files.js'
+import { describeEntryFiles, localFilesOf, receiptsLost } from '../src/lib/entry-files.js'
 
 const file = (name, size = 10) => ({ name, size, type: 'image/jpeg' })
 
 test('an entry with recorded attachments uses them — they outlive syncing', () => {
   const attachments = [{ name: 'a.jpg', size: 5, type: 'image/jpeg', thumb: null }]
   const out = describeEntryFiles({ attachments, files: [], evidenceUrl: 'https://x' })
-  assert.deepEqual(out, { files: attachments, unknownCount: false })
+  assert.deepEqual(out, { files: attachments, unknownCount: false, lost: false })
 })
 
 test('an entry queued before attachments were tracked is described from its local files', () => {
@@ -31,9 +31,33 @@ test('a synced entry from before attachments were tracked only knows that someth
   assert.deepEqual(describeEntryFiles({ files: [], evidenceUrl: 'https://drive/x' }), {
     files: [],
     unknownCount: true,
+    lost: false,
   })
 })
 
 test('an entry with no files and no link has nothing to show', () => {
-  assert.deepEqual(describeEntryFiles({ files: [] }), { files: [], unknownCount: false })
+  assert.deepEqual(describeEntryFiles({ files: [] }), {
+    files: [],
+    unknownCount: false,
+    lost: false,
+  })
+})
+
+const thumbs = [{ name: 'a.jpg', size: 5, type: 'image/jpeg', thumb: null }]
+
+test('a synced entry that remembers files but has none anywhere has lost its receipts', () => {
+  assert.equal(receiptsLost({ status: 'synced', attachments: thumbs, files: [] }), true)
+  assert.equal(receiptsLost({ status: 'synced', receiptsLost: true, attachments: [] }), true)
+  assert.equal(describeEntryFiles({ status: 'synced', attachments: thumbs }).lost, true)
+})
+
+test('having a link in Drive, or the files here, or never having had any, is not lost', () => {
+  const synced = { status: 'synced', attachments: thumbs }
+  assert.equal(receiptsLost({ ...synced, evidenceUrl: 'https://drive/x' }), false)
+  assert.equal(receiptsLost({ ...synced, files: [file('a.jpg')] }), false)
+  assert.equal(receiptsLost({ status: 'synced', attachments: [] }), false)
+})
+
+test('an entry still waiting to send is not lost — its files are on the way', () => {
+  assert.equal(receiptsLost({ status: 'pending', attachments: thumbs, files: [] }), false)
 })

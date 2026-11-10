@@ -26,16 +26,16 @@ import { driveRefFromUrl } from './attachments.js'
 //
 
 //
-// Where an entry's files go: expenses' in the business's Receipts folder,
+// Where an entry's files go: expenses' in the business's Expenses folder,
 // trips' in its Trips folder. A business set up by hand (or before Trips
 // existed) may have no Trips folder ID; saying so beats handing Drive an
 // undefined parent and surfacing its error.
 //
 export function evidenceFolderId(business, type) {
-  const id = type === 'expense' ? business.receiptsFolderId : business.tripsFolderId
+  const id = type === 'expense' ? business.expensesFolderId : business.tripsFolderId
   if (!id) {
     throw new Error(
-      `"${business.name}" has no ${type === 'expense' ? 'Receipts' : 'Trips'} folder set — add it in Configuration`,
+      `"${business.name}" has no ${type === 'expense' ? 'Expenses' : 'Trips'} folder set — add it in Configuration`,
     )
   }
   return id

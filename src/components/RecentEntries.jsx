@@ -2,7 +2,9 @@ import { createSignal, createMemo, createEffect, For, Show } from 'solid-js'
 import { createStore, reconcile, unwrap } from 'solid-js/store'
 import { activeBusiness } from '../lib/store.js'
 import { listEntries, patchEntry, deleteQueuedEntry } from '../lib/outbox.js'
+import { updateBackup } from '../lib/backups.js'
 import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
+import { storageBlocker } from '../lib/sync-status.js'
 import Icon from './Icon.jsx'
 import TypeFilter from './TypeFilter.jsx'
 import EntryFiles from './EntryFiles.jsx'
@@ -52,6 +54,9 @@ function loadFilter() {
 // be torn down with it.
 //
 export default function RecentEntries(props) {
+  // Set when the entry's business has no Drive files to send to — its Retry
+  // would only fail the same way, so it offers the fix instead.
+  const heldBy = (item) => storageBlocker(props.ctx(), item.businessId)
   // A store reconciled by entry id, not a signal replaced wholesale: each
   // refresh then touches only what actually changed, so rows (and their
   // thumbnails) aren't rebuilt every time a sync reports progress.
@@ -134,12 +139,16 @@ export default function RecentEntries(props) {
   // What the edit forms report after saving a Sheet row: keep the local
   // record in step with it. New files make its remembered list of files
   // stale, so that is dropped and rebuilt from Drive next time it's shown.
-  const afterSheetEdit = (saved) =>
-    afterEdit({
+  const afterSheetEdit = async (saved) => {
+    // The on-device copy, if there is one, follows the edit — details, and
+    // any files attached in it — so a rebuild restores what's true now.
+    await updateBackup(view().id, { fields: saved.fields, addFiles: saved.files })
+    return afterEdit({
       fields: saved.fields,
       evidenceUrl: saved.evidenceUrl,
       ...(saved.filesAdded ? { attachments: null } : {}),
     })
+  }
 
   // A queued entry edited in place is pending again: let it try to go out.
   async function afterQueued() {
@@ -215,7 +224,7 @@ export default function RecentEntries(props) {
                         <span class="entry-sub">
                           {detailLine(item)}
                           {item.status === 'error'
-                            ? ` · ${item.error}`
+                            ? ` · ${heldBy(item) ? `waiting — ${heldBy(item).reason}` : item.error}`
                             : STATUS_TEXT[item.status]
                               ? ` · ${STATUS_TEXT[item.status]}`
                               : ''}
@@ -231,18 +240,32 @@ export default function RecentEntries(props) {
                       </span>
                     </button>
                     <Show when={item.status === 'error'}>
-                      <button
-                        class="retry-btn"
-                        type="button"
-                        onClick={() => props.onAction('retry', item)}
+                      <Show
+                        when={heldBy(item)}
+                        fallback={
+                          <button
+                            class="retry-btn"
+                            type="button"
+                            onClick={() => props.onAction('retry', item)}
+                          >
+                            Retry
+                          </button>
+                        }
                       >
-                        Retry
-                      </button>
+                        <button
+                          class="retry-btn"
+                          type="button"
+                          onClick={() => props.onAction('repair', item)}
+                        >
+                          Fix this
+                        </button>
+                      </Show>
                     </Show>
                   </div>
                   <EntryFiles
                     item={item}
                     onOpen={(index) => setViewing({ entry: unwrap(item), index })}
+                    onExplain={() => open(item.id)}
                   />
                 </li>
               )}

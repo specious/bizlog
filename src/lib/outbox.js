@@ -7,6 +7,15 @@ import { describeAttachments } from './thumbnails.js'
 import { buildExpenseRow, buildMileageRow } from './entry-format.js'
 import { logActivity } from './activity.js'
 import { lowerFirst } from './sync-status.js'
+import {
+  backupsEnabled,
+  deleteBackup,
+  deleteBackups,
+  getBackup,
+  listBackups,
+  saveBackup,
+} from './backups.js'
+import { resendCandidates, summarizeResend } from './resend.js'
 
 //
 // Every logged entry lands here first as a small local record, then gets
@@ -95,6 +104,130 @@ export async function retryEntry(id) {
   logActivity('info', 'Retry requested', { entryId: id })
 }
 
+// Puts a business's failed entries back in line, once whatever broke them
+// (its Drive files, usually) has been put right.
+export async function retryFailedForBusiness(businessId) {
+  const failed = (await listEntries()).filter(
+    (item) => item.status === 'error' && item.businessId === businessId,
+  )
+  await Promise.all(failed.map((item) => retryEntry(item.id)))
+  return failed.length
+}
+
+//
+// After a business's Drive files were rebuilt from nothing, what this device
+// remembers about them points at things that no longer exist:
+//   - an entry that uploaded its files before it failed holds the link and
+//     the folder it uploaded to, so it would skip uploading and write a dead
+//     link into the Sheet — those are forgotten so it uploads again;
+//   - entries that had already synced can, if asked, be sent again into the
+//     new Sheet, oldest first, keeping their IDs and "Logged At". Where the
+//     device kept a backup (backups.js) the receipts go back up with them;
+//     where it didn't, the row goes back without — and is marked
+//     `receiptsLost`, so that it says so rather than quietly looking like an
+//     entry that never had one (see entry-files.js).
+// Returns what was queued: { total, restored, lost } (see resend.js).
+//
+export async function resetForNewStorage(businessId, { resendSynced = false } = {}) {
+  const mine = (await listEntries()).filter((item) => item.businessId === businessId)
+  for (const item of mine) {
+    if (item.status !== 'synced' && (item.evidenceUrl || item.uploadProgress)) {
+      await patchEntry(item.id, { evidenceUrl: null, uploadProgress: null })
+    }
+  }
+  if (!resendSynced) return { total: 0, restored: 0, lost: 0 }
+
+  const candidates = await earlierEntries(businessId, mine)
+  for (const c of candidates) await queueCandidate(c)
+  const summary = summarizeResend(candidates)
+  if (summary.total > 0) {
+    logActivity(
+      'info',
+      `Queued ${summary.total} earlier ${summary.total === 1 ? 'entry' : 'entries'} for the new Sheet — ${summary.restored} with receipts restored from this device, ${summary.lost} whose receipts couldn't be recovered`,
+    )
+  }
+  return summary
+}
+
+// Writes an entry back into the outbox as pending, to be sent as if new — same
+// ID, same "Logged At", its files (from a backup, if it has them) to upload.
+function queueCandidate(c) {
+  return set(
+    keyFor(c.id),
+    {
+      id: c.id,
+      businessId: c.businessId,
+      type: c.type,
+      fields: c.fields,
+      createdAt: c.createdAt,
+      status: 'pending',
+      error: null,
+      attempts: 0,
+      syncedAt: null,
+      evidenceUrl: null,
+      uploadProgress: null,
+      files: c.files,
+      attachments: c.attachments,
+      ...(c.receiptsLost ? { receiptsLost: true } : {}),
+    },
+    idbStore,
+  )
+}
+
+//
+// One entry that this device calls synced but whose row isn't in the Sheet
+// (someone deleted it there, or the Sheet was rebuilt and the row never made
+// it back): put it in line to be sent again, with its receipts from the
+// backup if there is one. The status "Synced" is a claim the Sheet can
+// contradict; this is how the entry gets to agree with it again.
+//
+export async function requeueEntry(id) {
+  const item = await get(keyFor(id), idbStore)
+  if (!item) throw new Error('This entry is no longer on this device')
+  const backup = await getBackup(id)
+  const [candidate] = resendCandidates(backup ? [backup] : [], [item])
+  await queueCandidate(candidate)
+  logActivity('info', `Queued to be added back to the Sheet — ${entryLabel(item)}`, {
+    entryId: id,
+  })
+}
+
+// The entries that could go back into a new Sheet for this business: what
+// the backups and the synced history between them remember.
+async function earlierEntries(businessId, mine) {
+  const history = mine.filter((item) => item.status === 'synced')
+  return resendCandidates(await listBackups(businessId), history)
+}
+
+// What a rebuild would bring back, without doing it — for the screen that
+// asks first. { total, restored, lost }.
+export async function previewResend(businessId) {
+  const mine = (await listEntries()).filter((item) => item.businessId === businessId)
+  return summarizeResend(await earlierEntries(businessId, mine))
+}
+
+//
+// Starting a business over from nothing: what this device remembers of the
+// old one is forgotten — the entries that had synced, which belong to a
+// Sheet that's no longer in use, and their backups — and the unsent ones either go with them
+// (`discardUnsent`) or stay, pointed at the new files, to be sent there.
+//
+export async function startOverLocally(businessId, { discardUnsent = false } = {}) {
+  const mine = (await listEntries()).filter((item) => item.businessId === businessId)
+  const doomed = mine.filter((item) => discardUnsent || item.status === 'synced')
+  await Promise.all(doomed.map((item) => del(keyFor(item.id), idbStore)))
+  if (!discardUnsent) await resetForNewStorage(businessId)
+  // Starting over means the old business's data is gone everywhere —
+  // including the receipt copies kept here, which would otherwise sit in the
+  // device's storage for a Sheet that's no longer used.
+  await deleteBackups(businessId)
+  logActivity(
+    'info',
+    `Started over — forgot ${doomed.length} ${doomed.length === 1 ? 'entry' : 'entries'} from the old Sheet`,
+  )
+  return doomed.length
+}
+
 // Puts every failed entry back in line — the "Retry all" button.
 export async function retryAllFailed() {
   const failed = (await listEntries()).filter((item) => item.status === 'error')
@@ -140,6 +273,8 @@ export async function updateQueuedEntry(id, { fields, files }) {
 export async function deleteQueuedEntry(id) {
   const current = await get(keyFor(id), idbStore)
   await del(keyFor(id), idbStore)
+  // The person deleted the entry; a backup of it would only bring it back.
+  await deleteBackup(id)
   if (current) logActivity('info', `Removed from this device — ${entryLabel(current)}`)
 }
 
@@ -151,6 +286,7 @@ export async function deleteEntriesForBusiness(businessId) {
       .filter((item) => item.businessId === businessId)
       .map((item) => del(keyFor(item.id), idbStore)),
   )
+  await deleteBackups(businessId)
 }
 
 async function pruneSyncedHistory() {
@@ -242,15 +378,33 @@ function isAbandoned(item) {
   return Date.now() - Date.parse(item.syncStartedAt || 0) > STALE_SYNC_MS
 }
 
-async function runSync(businesses, options) {
-  const { force = false, onProgress, trigger = 'manual' } = options
+async function runSync(getBusinesses, options) {
+  const { force = false, onProgress, trigger = 'manual', heldBusinessIds = new Set() } = options
   const all = await listEntries()
-  const due = all.filter((item) => {
-    if (item.status === 'synced') return false
-    if (item.status === 'syncing') return isAbandoned(item)
-    if (item.status === 'error' && !force && item.attempts >= MAX_AUTO_RETRY_ATTEMPTS) return false
-    return true
-  })
+  // A business whose Drive files are in the trash or gone isn't a failure
+  // of the entries — they wait, untouched and not counting their attempts,
+  // until the files are put right.
+  const held = all.filter(
+    (item) => item.status !== 'synced' && heldBusinessIds.has(item.businessId),
+  )
+  if (held.length > 0) {
+    await logActivity(
+      'warn',
+      `${held.length} ${held.length === 1 ? 'entry is' : 'entries are'} waiting — its business's Drive files need attention`,
+    )
+  }
+  const due = all
+    .filter((item) => {
+      if (item.status === 'synced') return false
+      if (heldBusinessIds.has(item.businessId)) return false
+      if (item.status === 'syncing') return isAbandoned(item)
+      if (item.status === 'error' && !force && item.attempts >= MAX_AUTO_RETRY_ATTEMPTS)
+        return false
+      return true
+    })
+    // Oldest first, so the Sheet reads in the order things were logged —
+    // matters most when a rebuilt Sheet is being refilled.
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
 
   let synced = 0
   let failed = 0
@@ -267,7 +421,10 @@ async function runSync(businesses, options) {
     if (!item || item.status === 'synced') continue
     if (item.status === 'syncing' && !isAbandoned(item)) continue
 
-    const business = businesses.find((b) => b.id === item.businessId)
+    // Looked up now, not at the start of the pass: a Sheet or folder that
+    // was rebuilt mid-pass must not be sent to by its old ID — or, worse,
+    // checked for an entry's row there and judged "already sent".
+    const business = getBusinesses().find((b) => b.id === item.businessId)
     const log = (level, message) => logActivity(level, message, { entryId: item.id })
     if (!business) {
       await patchEntry(item.id, {
@@ -297,6 +454,18 @@ async function runSync(businesses, options) {
 
     try {
       await syncOne(item, business, note)
+      // A copy of the entry and its files stays on the device in its own
+      // store (backups.js), for rebuilding Drive if it's ever lost; the
+      // outbox record below doesn't need them.
+      if (backupsEnabled()) {
+        const files = item.files ?? (item.photo ? [item.photo] : [])
+        if (!(await saveBackup(item, files))) {
+          await log(
+            'warn',
+            `${entryLabel(item)}: couldn't keep a copy on this device (is storage full?)`,
+          )
+        }
+      }
       // The files are dropped from the local record once they're safely
       // in Drive. Synced records are kept (up to MAX_SYNCED_HISTORY)
       // purely as a lightweight activity trail, and nothing reads their
@@ -369,7 +538,9 @@ function withSyncLock(fn) {
 let syncChain = Promise.resolve()
 
 export function syncOutbox(businesses, options = {}) {
-  const pass = () => withSyncLock(() => runSync(businesses, options))
+  // An array, or a function returning the current one.
+  const getBusinesses = typeof businesses === 'function' ? businesses : () => businesses
+  const pass = () => withSyncLock(() => runSync(getBusinesses, options))
   const run = syncChain.then(pass, pass)
   syncChain = run.catch(() => {})
   return run

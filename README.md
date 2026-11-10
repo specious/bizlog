@@ -45,10 +45,11 @@ Bizlog is a logging tool, not tax advice — it's the capture layer, and it won'
 Each business is exactly this, in your own Google Drive:
 
 ```
-Bizlog — Acme Consulting/
-├── Bizlog — Acme Consulting   ← a Google Sheet with an Expenses tab and a Mileage tab
-├── Receipts/                  ← one file per receipt (a folder if an entry has several)
-└── Trips/                     ← evidence for mileage entries
+Bizlog/
+└── Acme Consulting/
+    ├── Bizlog — Acme Consulting   ← a Google Sheet with an Expenses tab and a Mileage tab
+    ├── Expenses/                  ← one file per receipt (a folder if an entry has several)
+    └── Trips/                     ← evidence for mileage entries
 ```
 
 That's the whole system. Bizlog is a static web page that talks straight to Google from your browser; nobody runs a server, there's no account to create besides your Google one, and if you stop using the app tomorrow, your records are still sitting in a Sheet and a folder, fully readable. Switch between businesses from the top bar — each gets its own folder and Sheet. See [Sheet schema](#sheet-schema) for every column, and [Privacy and data](#privacy-and-data) for exactly what the app touches.
@@ -77,6 +78,7 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 - [The Ledger — viewing and editing what you've already logged](#the-ledger--viewing-and-editing-what-youve-already-logged)
 - [Installing to your home screen](#installing-to-your-home-screen)
 - [Backup and multiple devices](#backup-and-multiple-devices)
+- [If something happens to your Drive files](#if-something-happens-to-your-drive-files)
 - [Does this actually satisfy the IRS?](#does-this-actually-satisfy-the-irs)
 - [Sheet schema](#sheet-schema)
 - [Deploying your own copy](#deploying-your-own-copy)
@@ -158,8 +160,10 @@ No new OAuth scope is involved — the Picker grants access to exactly the files
 
 Open **Configuration** from the top bar, sign in, and either:
 
-- **Create business** — type a name and tap the button. Bizlog creates a Drive folder (`Bizlog — <name>`), `Receipts` and `Trips` subfolders inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. Takes a couple of seconds.
+- **Create business** — type a name and tap the button. Bizlog creates a Drive folder (`<name>`, inside a single `Bizlog` folder it makes the first time), `Expenses` and `Trips` subfolders inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. Takes a couple of seconds.
 - **Add it manually** — if you already have a Sheet and folder you want to reuse, expand "Already have a Sheet? Add it manually" and paste in the IDs (the long string in the Sheet's or folder's URL). Bizlog checks that both actually exist before saving, so a typo'd ID gets caught immediately instead of on the next sync.
+
+Prefer the files somewhere else? Drag a business's folder anywhere in Drive — into an existing folder, or one shared with your accountant. Bizlog tracks folders by ID, so it keeps working wherever they end up.
 
 You can add as many businesses as you like. The top bar's dropdown switches between them, and whichever one is selected is where new entries go.
 
@@ -185,7 +189,7 @@ Every file shows up as a preview you can recognise at a glance — a photo's own
 
 Photos are automatically resized (long edge capped around 1600px) and re-encoded as JPEG the moment you attach them — plenty for a legible receipt, a fraction of the size of a full-resolution phone photo, and friendlier to a mobile data connection. Everything else is attached exactly as it is.
 
-Tap **Save** and you're done — the entry is queued immediately, even if you're offline, and syncs to your Sheet and Drive in the background. The home screen lists what you've logged on this device, with the details that matter (category and payment method, or a trip's purpose), whether each entry is still waiting to sync, and — under any entry with attachments — a thumbnail for each file and a count ("2 files · 43 KB"). Tap a thumbnail to open the file in the same full-size viewer. Before an entry syncs the files open instantly from the device; after it syncs they're fetched from Drive the first time you open them (so that needs a connection), one file at a time. Where do they live? Expense files go in the business's `Receipts` folder and mileage-trip files in its `Trips` folder. Either way, a single file sits directly in the folder, and an entry with several files gets its own subfolder there, named like `2026-11-09 Home office to Henderson site [3b86725b]`.
+Tap **Save** and you're done — the entry is queued immediately, even if you're offline, and syncs to your Sheet and Drive in the background. The home screen lists what you've logged on this device, with the details that matter (category and payment method, or a trip's purpose), whether each entry is still waiting to sync, and — under any entry with attachments — a thumbnail for each file and a count ("2 files · 43 KB"). Tap a thumbnail to open the file in the same full-size viewer. Before an entry syncs the files open instantly from the device; after it syncs they're fetched from Drive the first time you open them (so that needs a connection), one file at a time. Where do they live? Expense files go in the business's `Expenses` folder and mileage-trip files in its `Trips` folder. Either way, a single file sits directly in the folder, and an entry with several files gets its own subfolder there, named like `2026-11-09 Home office to Henderson site [3b86725b]`.
 
 ### Seeing what's going on
 
@@ -230,6 +234,39 @@ It'll open full-screen, without browser chrome, and stay signed in between launc
 ## Backup and multiple devices
 
 Your list of businesses (their names and Drive/Sheet IDs) lives in your browser's local storage on each device — it's not synced anywhere by default, since it's just a handful of IDs and there's nothing sensitive in it (the real data is in your Drive either way). In **Configuration → Backup**, use **Export config** to download a small JSON file, and **Import config** on a second phone or laptop to pick up the same businesses instantly.
+
+---
+
+## If something happens to your Drive files
+
+Bizlog keeps an eye on each business's four pieces — its folder, the `Expenses` and `Trips` folders, and the Sheet — and says so as soon as one is in the trash or gone, instead of letting a raw Google error turn up later. The status strip at the top of the home screen turns into a warning with a **Fix this** button (the same warning appears on the Ledger, on the entry's page, and next to the business in Configuration). Entries you log meanwhile are kept on the device, **held rather than failed**, and go out as soon as the files are back.
+
+What the fix offers depends on what was found:
+
+| What happened                                    | What you can do                                                                                                                                                                              |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **In the Drive trash** (you deleted the folder)  | **Restore from the trash** — one tap, and everything comes back exactly as it was. Nothing is re-created, nothing is lost.                                                                   |
+| **Gone for good** (trash emptied)                | **Rebuild in Drive** — makes new folders and a new Sheet for just what's missing, and keeps what's still there, and re-adds earlier entries with their receipts (from the on-device backup). |
+| **A bit of each**                                | **Restore and rebuild**, in one go.                                                                                                                                                          |
+| **Every file "gone" at once**                    | Check the account first: Drive reports another account's files as not found. The fix shows who you're signed in as, with **Use a different account**.                                        |
+| **The Sheet lost its Expenses or Mileage tab**   | **Put the tabs back**, headers included.                                                                                                                                                     |
+| **You'd rather use a different Sheet or folder** | **Use another…** on any row opens Google's file picker (needs the Drive picker set up — see [Google Cloud setup](#google-cloud-setup)).                                                      |
+
+### Receipt backups on this device
+
+Once a receipt reaches Google Drive, Bizlog keeps a copy of it (and of the entry) on your device, in its own storage, until you delete it. That's what lets a rebuild put things back properly: after a **Rebuild**, the earlier entries are added to the new Sheet oldest-first with their original IDs and "Logged At", and their receipts are uploaded again into the new folders. Entries that were still waiting to send are never lost either — they upload into the new folders.
+
+Backups are **on by default**, and you control them in **Configuration → Receipt backups**:
+
+- **Storage used** is shown (files and size).
+- **Delete receipt copies to free up space** drops the on-device copies of the files. The receipts stay in Drive and in your Sheet; what you give up is the ability to restore them if Drive ever loses them. The entries themselves are still remembered.
+- **Turn backups off** stops keeping copies of new receipts, after a plain warning: Drive becomes the only place a sent receipt exists, and if that folder is deleted for good or the account is lost, nothing can bring it back.
+
+If a receipt _can't_ be recovered — backups were off, the copy had been deleted, or the entry was sent before backups existed — the entry is added back without it and **says so**: on the home list ("Receipt not recovered — why?") and on the entry's page, with the reason, whatever small preview it still remembers, and the way out (attach the receipt again with **Edit**).
+
+**Start over** deletes the on-device copies for that business too, after telling you how many receipt files that is.
+
+Rebuilding only the `Expenses` or `Trips` folder (the Sheet still being there) makes new empty folders but does not re-upload old receipts or fix the links in existing rows; use **Start over**, or attach the receipts again by editing the entries.
 
 ---
 
@@ -370,6 +407,10 @@ src/
 ├─ lib/
 │  ├─ google-auth.js       # GIS token client — sign-in, refresh, request de-duplication
 │  ├─ google-api.js        # Sheets/Drive REST calls: create, append, read, update, delete
+│  ├─ storage-health.js    # Drive checks → one diagnosis and the valid choices (pure, tested)
+│  ├─ backups.js           # on-device copies of entries and receipt files
+│  ├─ resend.js            # which earlier entries a rebuilt Sheet gets back (pure, tested)
+│  ├─ storage-repair.js    # checks, restore from trash, rebuild, relink
 │  ├─ outbox.js            # IndexedDB-backed offline queue, sync + backoff logic
 │  ├─ ledger.js            # Fetch/update/delete already-synced rows, with row-shift safety
 │  ├─ entry-format.js      # Row/filename formatting shared by outbox.js and ledger.js
@@ -441,7 +482,7 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 **Blank page after deploying to GitHub Pages.** Almost always a `base` mismatch in `vite.config.js` — see step 4 under [Deploying your own copy](#deploying-your-own-copy).
 
-**An entry won't sync.** Look at the status strip at the top of the home screen — it names the reason. **Google session expired / Not signed in**: tap **Sign in**. **Offline**: nothing to do; it sends when you're back online. **Failed**: tap the entry to see the full error and the step it failed on (also in the activity log, behind the strip), then **Retry now**. Usually the cause is an expired sign-in or a deleted Drive folder or Sheet. If you're asking someone for help, **Copy report** in the activity panel gives them everything they'd need.
+**An entry won't sync.** Look at the status strip at the top of the home screen — it names the reason. **Google session expired / Not signed in**: tap **Sign in**. **Offline**: nothing to do; it sends when you're back online. **Failed**: tap the entry to see the full error and the step it failed on (also in the activity log, behind the strip), then **Retry now**. Usually the cause is an expired sign-in; a deleted Drive folder or Sheet is caught and offered a fix (see [If something happens to your Drive files](#if-something-happens-to-your-drive-files)). If you're asking someone for help, **Copy report** in the activity panel gives them everything they'd need.
 
 **"This entry has moved in the Sheet" when saving an edit in the Ledger.** The row shifted position after the Ledger loaded it — someone (possibly you, in another tab) sorted, filtered, or inserted/deleted a row directly in the Sheet in the meantime. Nothing was overwritten; just reopen the Ledger (which re-fetches current row positions) and try the edit again.
 

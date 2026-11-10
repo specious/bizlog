@@ -2,9 +2,9 @@
 // Thin wrapper around Google Identity Services' token client. This app has
 // no backend, so auth is purely client-side: the user grants this app
 // permission (scoped to Sheets, and only to Drive files the app itself
-// creates) and we hold an access token in memory for the session. Nothing
-// is ever persisted to disk here — a fresh token is requested on each
-// app launch.
+// creates) and we hold an access token. The token is also kept in
+// localStorage until it expires (about an hour), so a reload or restart
+// within that time stays signed in; after that, a fresh one is requested.
 //
 // openid/email/profile exist only so the Configuration screen can say
 // which Google account is signed in — they grant no access to anything
@@ -21,6 +21,7 @@ export const SCOPES = [
 
 const TOKEN_TIMEOUT_MS = 15000
 const SESSION_KEY = 'bizlog.hadGoogleSession'
+const TOKEN_KEY = 'bizlog.googleToken'
 
 let tokenClient = null
 let accessToken = null
@@ -31,6 +32,10 @@ let pendingRequest = null
 // Set while a silent refresh is waiting on Google, so a failure that
 // arrives through error_callback can reject it straight away.
 let failPending = null
+let expiryTimer = null
+// Set once the app has been told the held token lapsed, so it hears about
+// it once rather than on every check.
+let expiryReported = false
 
 // Whether this browser has ever completed a sign-in. Browsers hold the
 // token only in memory, so a returning launch has to ask Google for a
@@ -54,6 +59,58 @@ export function hasPriorSession() {
   }
 }
 
+// The token and when it lapses, so a reload doesn't throw away a token that
+// is still good. Cleared on sign-out and on any OAuth error.
+function persistToken() {
+  try {
+    if (accessToken) {
+      localStorage.setItem(TOKEN_KEY, JSON.stringify({ accessToken, tokenExpiresAt }))
+    } else {
+      localStorage.removeItem(TOKEN_KEY)
+    }
+  } catch {
+    // Storage blocked — the token just won't survive a reload.
+  }
+}
+
+// Picks up a saved token if it hasn't expired. An expired one is dropped.
+function restoreToken() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null')
+    if (saved?.accessToken && Date.now() < saved.tokenExpiresAt) {
+      accessToken = saved.accessToken
+      tokenExpiresAt = saved.tokenExpiresAt
+      return
+    }
+    localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Unreadable or blocked — start signed out.
+  }
+}
+
+//
+// The token lapses on its own, with nothing from Google to say so, and the
+// app only learns of a change of sign-in state through `notify`. So report
+// the lapse ourselves, at the moment it happens. Timers don't run while a
+// device sleeps or a tab is frozen, so checkExpiry() is also called when the
+// app comes back to the foreground.
+//
+function scheduleExpiry() {
+  clearTimeout(expiryTimer)
+  expiryReported = false
+  if (!accessToken) return
+  // setTimeout stores its delay in 32 bits; a token never lasts this long
+  // anyway, but a bad expires_in shouldn't fire it immediately.
+  const delay = Math.min(Math.max(tokenExpiresAt - Date.now(), 0), 2 ** 31 - 1)
+  expiryTimer = setTimeout(checkExpiry, delay)
+}
+
+export function checkExpiry() {
+  if (!accessToken || expiryReported || Date.now() < tokenExpiresAt) return
+  expiryReported = true
+  notify({ signedIn: false, expired: true })
+}
+
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     if (document.querySelector(`script[src="${src}"]`)) return resolve()
@@ -71,6 +128,8 @@ function handleTokenResponse(resp) {
     accessToken = null
     tokenExpiresAt = 0
     lastError = resp.error
+    persistToken()
+    scheduleExpiry()
     notify({ signedIn: false, error: resp.error })
     return false
   }
@@ -78,6 +137,8 @@ function handleTokenResponse(resp) {
   tokenExpiresAt = Date.now() + (Number(resp.expires_in) - 60) * 1000
   lastError = null
   rememberSession(true)
+  persistToken()
+  scheduleExpiry()
   notify({ signedIn: true })
   return true
 }
@@ -96,12 +157,17 @@ function handleTokenError(err) {
 }
 
 //
-// Loads the GIS script and creates the token client. Also makes one
-// silent attempt to pick up an existing session, so a returning user
-// doesn't have to tap "Sign in" every single launch.
+// Loads the GIS script and creates the token client. A saved token that is
+// still good is used as-is — no popup, and it works offline. Otherwise, for
+// someone who has signed in before, makes one silent attempt to get a new
+// one, so they don't have to tap "Sign in" every launch.
 //
 export async function initAuth(clientId, onChange) {
   notify = onChange || notify
+  restoreToken()
+  scheduleExpiry()
+  // Reported before the script loads, so the app is signed in straight away.
+  if (isSignedIn()) notify({ signedIn: true })
   await loadScript('https://accounts.google.com/gsi/client')
   tokenClient = window.google.accounts.oauth2.initTokenClient({
     client_id: clientId,
@@ -109,7 +175,7 @@ export async function initAuth(clientId, onChange) {
     callback: handleTokenResponse,
     error_callback: handleTokenError,
   })
-  tokenClient.requestAccessToken({ prompt: '' })
+  if (!isSignedIn() && hasPriorSession()) tokenClient.requestAccessToken({ prompt: '' })
 }
 
 //
@@ -117,18 +183,23 @@ export async function initAuth(clientId, onChange) {
 // handler). Shows Google's consent UI the first time, and is near-instant
 // on later taps once the user has already granted access.
 //
-export function signIn() {
+// `chooseAccount` always asks which Google account to use — for someone whose
+// files are in a different one from the account that's signed in.
+export function signIn({ chooseAccount = false } = {}) {
   if (!tokenClient) throw new Error('Auth not initialized — try again in a moment')
   // The consent screen is for the first sign-in; after that it's just a
   // reminder of something already granted, and re-showing it on every
   // re-sign-in is friction for exactly the person trying to get unstuck.
-  tokenClient.requestAccessToken({ prompt: hasPriorSession() ? '' : 'consent' })
+  const prompt = chooseAccount ? 'select_account' : hasPriorSession() ? '' : 'consent'
+  tokenClient.requestAccessToken({ prompt })
 }
 
 export function signOut() {
-  if (accessToken) window.google.accounts.oauth2.revoke(accessToken, () => {})
+  if (accessToken) window.google?.accounts?.oauth2.revoke(accessToken, () => {})
   accessToken = null
   tokenExpiresAt = 0
+  persistToken()
+  scheduleExpiry()
   rememberSession(false)
   notify({ signedIn: false })
 }

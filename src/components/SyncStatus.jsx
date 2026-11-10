@@ -1,7 +1,12 @@
 import { Show } from 'solid-js'
 import Icon from './Icon.jsx'
 
-const ACTION_LABEL = { 'sign-in': 'Sign in', sync: 'Sync now', retry: 'Retry all' }
+const ACTION_LABEL = {
+  'sign-in': 'Sign in',
+  sync: 'Sync now',
+  retry: 'Retry all',
+  repair: 'Fix this',
+}
 
 //
 // The always-there answer to "is my stuff getting sent?" at the top of the

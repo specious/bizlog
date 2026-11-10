@@ -117,3 +117,45 @@ test('the report lists events oldest first and states the connection facts', () 
   assert.match(text, /Last sign-in problem: popup_failed_to_open/)
   assert.ok(text.indexOf('first') < text.indexOf('second'))
 })
+
+const broken = (over = {}) => ({
+  businessId: 'b1',
+  name: 'Acme',
+  title: 'Your business is in the Drive trash',
+  detail: 'Nothing is lost yet.',
+  reason: 'its Drive files are in the trash',
+  tone: 'warn',
+  ...over,
+})
+
+test('Drive files in the trash are named as the reason entries wait, with a fix', () => {
+  const s = describeSync(ctx({ counts: { pending: 2 }, storage: [broken()] }))
+  assert.equal(s.title, 'Your business is in the Drive trash · 2 waiting')
+  assert.equal(s.action, 'repair')
+  assert.equal(s.businessId, 'b1')
+})
+
+test('Drive trouble is reported even with nothing waiting', () => {
+  const s = describeSync(ctx({ storage: [broken({ tone: 'error' })] }))
+  assert.equal(s.tone, 'error')
+  assert.equal(s.action, 'repair')
+})
+
+test('several businesses in trouble are counted, not listed', () => {
+  const s = describeSync(ctx({ storage: [broken(), broken({ businessId: 'b2' })] }))
+  assert.match(s.title, /^2 businesses can’t reach their Drive files/)
+})
+
+test('being offline still outranks Drive trouble when entries wait', () => {
+  const s = describeSync(ctx({ online: false, counts: { pending: 1 }, storage: [broken()] }))
+  assert.match(s.title, /^Offline/)
+})
+
+test('an entry says its own business’s files are the problem, even after it failed', () => {
+  const failed = { status: 'error', businessId: 'b1', error: 'Google API error (404)' }
+  const s = describeEntry(failed, ctx({ storage: [broken()] }))
+  assert.equal(s.title, 'Waiting — its Drive files are in the trash')
+  assert.equal(s.action, 'repair')
+  const other = describeEntry({ ...failed, businessId: 'b2' }, ctx({ storage: [broken()] }))
+  assert.equal(other.title, 'Sync failed')
+})
