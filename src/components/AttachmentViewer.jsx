@@ -55,6 +55,8 @@ export default function AttachmentViewer(props) {
   // What describes the item: the file itself, or its metadata while the
   // file is still in Drive.
   const desc = () => item().file || item().meta
+  // What to call it: the item's own name where it has one (see entry-evidence.js).
+  const nameOf = () => item().name ?? desc().name
   const mode = () => {
     const current = item()
     if (!current) return 'none'
@@ -166,7 +168,7 @@ export default function AttachmentViewer(props) {
           ref={root}
           role="dialog"
           aria-modal="true"
-          aria-label={`Viewing ${desc().name}`}
+          aria-label={`Viewing ${nameOf()}`}
         >
           <header class="viewer-bar">
             <button
@@ -179,7 +181,7 @@ export default function AttachmentViewer(props) {
               <Icon name="close" />
             </button>
             <div class="viewer-title">
-              <strong title={desc().name}>{displayName(desc().name)}</strong>
+              <strong title={nameOf()}>{displayName(nameOf())}</strong>
               <span>
                 {KIND_META[kindOf(desc())].label}
                 <Show when={desc().size}> · {formatBytes(desc().size)}</Show>
@@ -232,7 +234,7 @@ export default function AttachmentViewer(props) {
                   <img
                     class="viewer-image"
                     src={item().previewUrl}
-                    alt={desc().name}
+                    alt={nameOf()}
                     onClick={() => setZoomed((z) => !z)}
                     onError={() => setImageFailed(true)}
                   />

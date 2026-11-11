@@ -1,6 +1,6 @@
 import { createSignal, onCleanup } from 'solid-js'
 import { createStore } from 'solid-js/store'
-import { canShowAsImage, kindOf } from './attachments.js'
+import { canShowAsImage, displayName, kindOf } from './attachments.js'
 import { localFilesOf } from './entry-files.js'
 import { downloadEvidenceFile, listEvidenceFiles } from './evidence.js'
 import { makeThumbnail } from './thumbnails.js'
@@ -15,8 +15,11 @@ import { releasePdf } from './pdf.js'
 // Everything that shows an entry's files goes through this, so there is one
 // place that knows how to fetch them, make pictures of them, and clean up.
 //
-// Items are { id, file?, meta?, info?, status?, previewUrl?, thumbUrl?,
-// error?, href?, driveUrl? }. `meta` ({ name, type, size }) stands in for `file`
+// Items are { id, name, file?, meta?, info?, status?, previewUrl?, thumbUrl?,
+// error?, href?, driveUrl? }. `name` is what to call the file, fixed for the
+// item's life: the name the file had when it was attached, where the entry
+// remembers it (Drive's copy is named by the app, not the person), so a
+// caption doesn't change as the listing and download come in. `meta` ({ name, type, size }) stands in for `file`
 // until it's been downloaded; `status` is 'loading' | 'failed' | 'ready'
 // (absent = not requested yet, which is what makes the viewer ask).
 //
@@ -73,6 +76,7 @@ export function createEntryEvidence(entry, options = {}) {
     setItems([
       {
         id: 'failed',
+        name: (known[0] ?? UNKNOWN_META).name,
         meta: known[0] ?? UNKNOWN_META,
         status: 'failed',
         error: message,
@@ -122,7 +126,7 @@ export function createEntryEvidence(entry, options = {}) {
     if (disposed || loadFailed || !onDescribed) return
     onDescribed(
       items.map((i, n) => ({
-        name: i.meta?.name ?? i.file.name,
+        name: i.name,
         size: i.meta?.size ?? i.file.size,
         type: i.meta?.type ?? i.file.type,
         thumb: thumbBlobs.get(i.id) ?? known[n]?.thumb ?? null,
@@ -138,9 +142,16 @@ export function createEntryEvidence(entry, options = {}) {
       // Where the entry already kept thumbnails, carry them over to the real
       // items — same order, since files are numbered as they were attached.
       const carry = items.length === infos.length ? items.map((i) => i.thumbUrl) : []
+      // Likewise the original names: Drive's are the app's, which say nothing
+      // about what the file was. A file from anywhere else keeps its own.
+      const nameOf = (info, i) =>
+        known.length === infos.length && displayName(info.name) !== info.name
+          ? known[i].name
+          : info.name
       setItems(
         infos.map((info, i) => ({
           id: info.id,
+          name: nameOf(info, i),
           info,
           meta: { name: info.name, type: info.mimeType, size: Number(info.size) || 0 },
           driveUrl: `https://drive.google.com/file/d/${info.id}/view`,
@@ -160,6 +171,7 @@ export function createEntryEvidence(entry, options = {}) {
     setItems(
       local.map((file, i) => ({
         id: `local-${i}`,
+        name: file.name,
         file,
         status: 'ready',
         previewUrl: previewFor(file),
@@ -175,11 +187,12 @@ export function createEntryEvidence(entry, options = {}) {
       known.length
         ? known.map((a, i) => ({
             id: `known-${i}`,
+            name: a.name,
             meta: { name: a.name, type: a.type, size: a.size },
             status: 'loading',
             thumbUrl: knownThumb(i),
           }))
-        : [{ id: 'listing', meta: UNKNOWN_META, status: 'loading' }],
+        : [{ id: 'listing', name: UNKNOWN_META.name, meta: UNKNOWN_META, status: 'loading' }],
     )
     // Its reads of `items` happen after an await, outside any tracking scope — on purpose.
     // eslint-disable-next-line solid/reactivity

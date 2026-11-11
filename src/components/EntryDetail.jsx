@@ -487,7 +487,7 @@ function DetailFiles(props) {
                         type="button"
                         class="att-preview"
                         onClick={() => setViewing(i())}
-                        aria-label={`View ${meta(item).name}`}
+                        aria-label={`View ${item.name}`}
                       >
                         <AttachmentTile
                           file={meta(item)}
@@ -498,7 +498,7 @@ function DetailFiles(props) {
                       </button>
                     </div>
                     <div class="att-caption">
-                      <strong title={meta(item).name}>{displayName(meta(item).name)}</strong>
+                      <strong title={item.name}>{displayName(item.name)}</strong>
                       <span>
                         {KIND_META[kindOf(meta(item))].label}
                         <Show when={meta(item).size}> · {formatBytes(meta(item).size)}</Show>
