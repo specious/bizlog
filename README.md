@@ -76,6 +76,9 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 - [Adding a business](#adding-a-business)
 - [Logging entries](#logging-entries)
 - [The Ledger — viewing and editing what you've already logged](#the-ledger--viewing-and-editing-what-youve-already-logged)
+- [Year summary, PDF and receipts](#year-summary-pdf-and-receipts)
+- [Sharing with your accountant](#sharing-with-your-accountant)
+- [Back, Forward and links](#back-forward-and-links)
 - [Installing to your home screen](#installing-to-your-home-screen)
 - [Backup and multiple devices](#backup-and-multiple-devices)
 - [If something happens to your Drive files](#if-something-happens-to-your-drive-files)
@@ -174,7 +177,12 @@ You can add as many businesses as you like. The top bar's dropdown switches betw
 From the home screen, tap **Add expense** or **Add mileage trip** at the bottom. Both forms are built to be filled out one-handed in a few seconds:
 
 - **Expense**: amount (numeric keypad opens automatically), vendor or payee, a category chip, how you paid, and optional attachments (see below). Works fine for a Home Depot receipt, an online order, or a cash purchase from someone on Facebook Marketplace — for the last one, a screenshot of the listing or chat is good enough evidence.
-- **Mileage trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js)) and is editable if you need to override it.
+- **Mileage trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js), kept current by a [weekly check against the IRS](#customizing)) and is editable if you need to override it. If the table doesn't have the IRS's rate for that year yet, the form says so instead of presenting a guess as the IRS's number.
+
+Two gentle checks run as you save, neither of which ever blocks you:
+
+- **Possible duplicates.** Before an entry is saved, it's compared with what this device knows — the outbox, the last Ledger read (so entries logged on other devices count), and the receipt copies it keeps. It looks for the same amount at the same place on the same day (vendors are compared loosely: "The Home Depot #4412" matches "Home Depot"), the same business purpose a few days apart, and the **same receipt file attached twice**; for trips, the same route and distance (the return leg of a round trip isn't a match). Someone who buys the same coffee every morning isn't asked about it. A match shows what it found and offers _Save as a separate entry_; cancelling leaves the form as it was.
+- **Receipts.** The IRS asks for a receipt for lodging at any amount and for other expenses of $75 or more. The expense form notes it when that applies and nothing is attached, and the Ledger flags those entries (_Needs receipt_, with a filter and a count) until one is added.
 
 ### Attachments
 
@@ -212,13 +220,40 @@ If an entry has been attempted before, the app checks the Sheet for its Entry ID
 
 Tap **Ledger** in the top bar to see everything logged for the current business — not just the recent local activity on the home screen, but the full history, read straight from the Sheet. It's grouped by month with a running total (expenses and miles) per month, searches across vendor/route/purpose/notes, and filters by type.
 
-Tap any entry to open it in the same form used to create it, fields already filled in. Whatever's already attached shows as a "Current attachment" tile that opens in Drive; files you add are added to it, not swapped in for it. Save writes straight back to that row in the Sheet; delete removes the row entirely. Attached files stay in Drive by default — deleting the row is not automatically a decision to delete the evidence — but the confirmation has a switch to move them to Drive's trash too (recoverable there for 30 days). The switch only appears for files Bizlog can confirm sit in this business's own Expenses or Trips folder, so a link someone pasted into the Sheet to a folder of their own is never touched. This makes editing require being online, unlike logging a new entry, which is deliberately offline-safe — correcting a two-year-old entry isn't the time-critical action that capturing a new one is, so it wasn't worth the complexity of an offline edit queue.
+The Ledger opens at once from the copy saved last time (it says how old it is) while the fresh one loads, and it's what you see with no connection. Only as many rows as you've scrolled to are drawn, so a business with years of history opens as fast as a new one; month totals are always worked out over everything.
 
-Because rows can move — you, or anyone else with access, can sort, filter, insert, or delete rows directly in the Sheet at any time — Bizlog re-checks that a row hasn't shifted immediately before writing to it, and refuses with a clear error rather than silently overwriting whatever now happens to be in that position if it has.
+Tap any entry to open it in the same form used to create it, fields already filled in. The entry is read from the Sheet fresh when you open it, receipt link included. Whatever's already attached shows as a "Current attachment" tile that opens in Drive; files you add are added to it, not swapped in for it. Save writes straight back to that row in the Sheet; delete removes the row entirely. Attached files stay in Drive by default — deleting the row is not automatically a decision to delete the evidence — but the confirmation has a switch to move them to Drive's trash too (recoverable there for 30 days). The switch only appears for files Bizlog can confirm sit in this business's own Expenses or Trips folder, so a link someone pasted into the Sheet to a folder of their own is never touched.
+
+**Editing offline.** With no connection (or not signed in), an edit or delete of an entry already in the Sheet is kept on the device and sent when Bizlog can reach the Sheet; the entry shows _Edit waiting_ / _Delete waiting_ meanwhile, and Undo is always there. Several edits to one entry fold into one. Before a waiting change is applied, the row is checked against what it looked like when you started: if someone changed it in the Sheet meanwhile (say your accountant fixed a category), nothing is overwritten — the entry shows _Needs your decision_ and you choose _Keep the Sheet's version_ or _Keep my version_. An entry logged before entries had IDs can't be changed offline (there's nothing to find its row by afterwards).
+
+Because rows can move — you, or anyone else with access, can sort, filter, insert, or delete rows directly in the Sheet at any time — Bizlog re-reads a row immediately before writing to it. If it's no longer where it was, it's found again by its Entry ID and the write lands on the right row; if it's been changed in the Sheet since you opened it, or deleted, it refuses with a clear message rather than overwriting someone's work.
 
 With this, the Sheet and Drive folder are the storage layer — genuinely just plumbing — and Bizlog is the only interface you need day to day. Opening the Sheet directly still works fine whenever you want to (a pivot table, a one-off filter, handing it to an accountant), it's just no longer the only way to fix a mistake.
 
 ---
+
+## Year summary, PDF and receipts
+
+**Summary** in the top bar adds up a year: expenses by category (with the Schedule C line each usually lands on — a pointer for your accountant, not a filing position), month by month, the mileage deduction, meals at their 50% limit, and what's worth a second look (expenses missing a receipt; gas logged on top of the standard mileage rate, which is meant to replace it). It's worked out from the Ledger's saved copy, so it works offline.
+
+- **Download PDF** — a report to hand over: the summary page, then every entry of the year, with receipt yes/no and Entry ID.
+- **Receipts for the year** — every file attached to that year's entries as ZIP files, named like they are in Drive, with an `index.csv` matching each file to its entry. It checks what's there and how big it is before downloading anything; a big year is split into several archives of whole entries (phones only allow a download from a tap, so each is saved with its own button). A file that can't be fetched, or arrives incomplete, is left out and listed in `MISSING.txt` rather than silently dropped.
+
+## Sharing with your accountant
+
+**Configuration → the share icon** on a business gives someone access to its Drive folder — the Sheet and every receipt, including ones added later — as _View only_ or _View and comment_. Google emails them an invitation; they don't need Bizlog. It shows who has access (including a warning if the link is open to anyone) and lets you end it. Editing access isn't offered on purpose: someone editing rows in the Sheet is what the Ledger's checks exist to catch, and they can always make their own copy.
+
+---
+
+## Back, Forward and links
+
+Each screen has its own address — `/#/ledger`, `/#/summary`, `/#/configuration`, and the bare address for home — so the browser's Back and Forward buttons (and the Back gesture on a phone) move between screens, a reload stays where you were, and a bookmark opens the screen it was taken on. The address is a hash rather than a path because the app is a static site: GitHub Pages has nothing to answer `/ledger` with, and a hash needs no server and works offline in the installed app.
+
+Wherever the app says you need to sign in and there's no button to do it there (the Summary, a Ledger showing its saved copy), the words are a link to Configuration, which is where signing in happens; Back then returns you to where you were.
+
+Dialogs are part of the history too. A form, a confirmation or a file preview adds one entry while it's open, however many are stacked, so Back (or the Back gesture on a phone) closes the top one first, then the next, and only then leaves the screen. Back does exactly what the ✕ and Escape do: a delete that's running can't be backed out of, and a form with something entered asks before throwing it away — **Discard what you've entered?**, with _Keep editing_ as the default — whichever way you leave it (Back, ✕ or Escape). A tap outside a form that holds something entered doesn't close it at all — the form just nudges — and neither does dragging to select text and letting go outside it; on an empty form a tap outside closes it. A dialog that closes because you saved or deleted gives its history entry back, so Back goes where it would have gone.
+
+Dialogs fade out as they fade in. (With "reduce motion" set on the device, neither animates.)
 
 ## Installing to your home screen
 
@@ -233,7 +268,9 @@ It'll open full-screen, without browser chrome, and stay signed in between launc
 
 ## Backup and multiple devices
 
-Your list of businesses (their names and Drive/Sheet IDs) lives in your browser's local storage on each device — it's not synced anywhere by default, since it's just a handful of IDs and there's nothing sensitive in it (the real data is in your Drive either way). In **Configuration → Backup**, use **Export config** to download a small JSON file, and **Import config** on a second phone or laptop to pick up the same businesses instantly.
+Your list of businesses (their names and Drive/Sheet IDs) is kept in two places: your browser's local storage on each device, and a small file, `bizlog-businesses.json`, in the **Bizlog** folder in your Drive. Sign in on a new phone or laptop and your businesses are there. Each sync merges the two (the more recently changed copy of a business wins, and a business you remove on one device stays removed everywhere), so devices that were offline never overwrite each other; **Configuration** shows when it last synced, and has a **Sync now** button. A business removed elsewhere is kept on a device that still has entries waiting to send for it. If the file can't be read (say it was edited by hand), syncing stops rather than overwriting it, and says why.
+
+**Export config** still downloads a JSON copy as a file backup, and **Add from file** adds the businesses in one — it only ever adds, since with the shared list a business dropped by an import would just come back at the next sync.
 
 ---
 
@@ -296,7 +333,7 @@ Each business's spreadsheet has two tabs:
 | Date | From | To  | Business Purpose | Miles | Rate ($/mi) | Amount | Evidence | Notes | Logged At | Entry ID | Edited At |
 | ---- | ---- | --- | ---------------- | ----- | ----------- | ------ | -------- | ----- | --------- | -------- | --------- |
 
-`Receipt` and `Evidence` are clickable links straight to the file in Drive — or, when an entry has more than one file, to a folder holding them. `Logged At` is when you actually tapped Save — captured the moment you logged it, even if the phone was offline and the sync itself didn't happen until later — which is exactly the timestamp that matters for showing an entry was made contemporaneously; it's never overwritten, including by a later edit. `Entry ID` is a short code that also appears in the matching evidence file's filename in Drive (see [File naming](#file-naming) below), so a receipt and its row are always obviously the same record — never left as an exercise in matching dates and vendor names by eye. `Edited At` is blank until the entry is edited through the Ledger, then shows when that last happened.
+`Receipt` and `Evidence` are clickable links straight to the file in Drive — or, when an entry has more than one file, to a folder holding them. `Logged At` is when you actually tapped Save — captured the moment you logged it, even if the phone was offline and the sync itself didn't happen until later — which is exactly the timestamp that matters for showing an entry was made contemporaneously; it's never overwritten, including by a later edit. `Entry ID` is a short code that also appears in the matching evidence file's filename in Drive (see [File naming](#file-naming) below), so a receipt and its row are always obviously the same record — never left as an exercise in matching dates and vendor names by eye. It's written as forced text, like the dates: about one in forty IDs is all digits, and Sheets would otherwise turn `00123456` into the number 123456 and the row could never be matched again (rows written before this fix are read back correctly, with their zeros). `Edited At` is blank until the entry is edited through the Ledger, then shows when that last happened.
 
 Dates and `Logged At`/`Edited At` are written as plain text (not Sheets' native date type) — deliberately, so the app can read its own data back byte-for-byte later regardless of your Sheets locale settings, rather than fighting Sheets' auto-formatting on every read.
 
@@ -380,10 +417,11 @@ No TypeScript, deliberately — this is a small, single-purpose tool where plain
 
 ```
 src/
-├─ App.jsx                 # Top-level view state (home / configuration / ledger) and routing
+├─ App.jsx                 # Top-level screen switch (home / ledger / summary / configuration) and sync wiring
 ├─ main.jsx                # Entry point
 ├─ components/
-│  ├─ TopBar.jsx           # Business switcher and configuration/ledger/back navigation
+│  ├─ TopBar.jsx           # Business switcher and configuration/ledger/summary/back navigation
+│  ├─ SignInLink.jsx       # "Sign in" wherever there's no button of its own: a link to Configuration
 │  ├─ QuickActions.jsx     # The Expense/Trip entry points
 │  ├─ SyncStatus.jsx       # Home-screen strip: sync state, the reason if stuck, the fixing button
 │  ├─ ActivityPanel.jsx    # Sync & activity: connection/session/queue state and the event log
@@ -405,6 +443,10 @@ src/
 │  ├─ Configuration.jsx    # Business CRUD, sign-in, backup/restore
 │  └─ Toast.jsx            # Toast notification host (persistent live region)
 ├─ lib/
+│  ├─ navigation.js        # Screens and open dialogs in step with browser history (pure, tested)
+│  ├─ router.js            # navigation.js wired to the real history and to Solid
+│  ├─ routes.js            # Screen ↔ address (pure, tested)
+│  ├─ fade-out.js          # The fade a dialog plays on its way out
 │  ├─ google-auth.js       # GIS token client — sign-in, refresh, request de-duplication
 │  ├─ google-api.js        # Sheets/Drive REST calls: create, append, read, update, delete
 │  ├─ storage-health.js    # Drive checks → one diagnosis and the valid choices (pure, tested)
@@ -444,7 +486,7 @@ The flows that need a browser and Google — offline sync, the Ledger's edit and
 Everything that's likely to differ between businesses or people lives in a few small files, not scattered through the UI code:
 
 - **Expense categories** — [`src/lib/categories.js`](src/lib/categories.js)
-- **Mileage rate table** — [`src/lib/mileage-rate.js`](src/lib/mileage-rate.js) (add a new `{ from, rate }` row whenever the IRS updates it)
+- **Mileage rate table** — [`src/lib/mileage-rate.js`](src/lib/mileage-rate.js). It's kept current by `pnpm update-mileage-rates`, which reads the IRS's published table (the IRS site can't be read from a browser, so it's done at build time), and by a scheduled workflow ([`mileage-rates.yml`](.github/workflows/mileage-rates.yml)) that runs it weekly and opens a pull request when the rates change — turn on _Allow GitHub Actions to create and approve pull requests_ in the repo's Actions settings for it. You can still add a `{ from, rate }` row by hand.
 - **Colors and layout tokens** — CSS custom properties at the top of [`src/styles/app.css`](src/styles/app.css)
 - **App name/icons** — `public/icons/`, `public/favicon.svg`, and the `manifest` block in [`vite.config.js`](vite.config.js)
 - **Photo size/quality** — `maxDimension`/`quality` in [`src/lib/image.js`](src/lib/image.js)
@@ -459,17 +501,18 @@ Everything that's likely to differ between businesses or people lives in a few s
 - Your access token lives in memory for the browser session only; Bizlog never writes it to storage. Sign-in is re-established on each launch (silently, when Google's session allows).
 - The OAuth scopes requested are `drive.file` (only files this app creates, plus any you explicitly pick in the Drive picker — never the rest of your Drive) and `spreadsheets`, plus the basic `openid`, `email` and `profile` identity scopes, used only to show which Google account is signed in. Your name, email and profile-picture URL are held in memory for the session and never stored. The picture itself is fetched from Google's avatar host (`googleusercontent.com`) when you open the Configuration screen; accounts without one show initials instead.
 - Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, attachments included (photos resized on-device first). Once an entry syncs, its files are dropped from the local record; only a lightweight activity entry — no files — is kept for the home screen, capped at the 50 most recent.
-- The Ledger reads your Sheet live every time it's opened. Nothing from it is cached on the device.
+- The Ledger reads your Sheet each time it's opened, and keeps the last copy on the device (IndexedDB) so it can be opened offline and checked for duplicates; it's replaced on every read and dropped with its business. Changes made offline are held on the device until they're sent.
+- Your list of businesses is also stored as `bizlog-businesses.json` in your Drive's Bizlog folder (names and Drive/Sheet IDs only), and sharing a business uses Drive's permissions on its folder. Both use the existing `drive.file` scope; no new access is requested.
 
 ---
 
 ## Known limitations
 
 - **US-specific.** The expense categories mirror IRS Schedule C, the mileage rates are the IRS standard rates, and the hints link to IRS guidance. Other tax systems would need `categories.js`, `mileage-rate.js`, and the hint text changed.
-- **Editing needs a connection.** Logging is offline-first; editing or deleting an existing entry from the Ledger is not (see [The Ledger](#the-ledger--viewing-and-editing-what-youve-already-logged) for why).
-- **The Ledger loads everything.** It fetches each tab in full whenever it's opened, with no pagination or caching. That's comfortable at a small business's volume; a very large history is where you'd feel it first.
+- **Editing offline has limits.** Edits and deletes of entries already in the Sheet are kept and sent later (see [The Ledger](#the-ledger--viewing-and-editing-what-youve-already-logged)), but entries logged before Entry IDs existed can only be changed online, and a waiting delete can't move the entry's files to the Drive trash until it's sent (it can't ask Drive what they are).
+- **Very large histories.** The Ledger reads each tab in one request and draws only what's scrolled to. That's comfortable into the tens of thousands of rows; beyond that the single read is what you'd feel.
+- **Receipt flags can't be dismissed.** An expense that the IRS asks a receipt for stays flagged until one is attached, including cases where the rules allow an exception (lost transportation receipts, say).
 - **Testing-status sign-in expires weekly.** Until the OAuth app is verified by Google, expect to sign in again about every 7 days (see [Google Cloud setup](#google-cloud-setup)).
-- **The business list is per device.** Use Export/Import config to carry it elsewhere (see [Backup and multiple devices](#backup-and-multiple-devices)).
 - **One Google account at a time.** Sign out in Configuration to switch accounts.
 
 ---

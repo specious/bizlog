@@ -18,7 +18,11 @@ export function monthLabel(key) {
 // since neither the field name nor the header it feeds says so on its
 // own; totalMiles is tracked separately alongside it purely for
 // display, not folded into any calculation.
-export function groupByMonth(list) {
+//
+// `uncounted(entry)`, when given, names entries that are listed but left out of
+// the totals — an entry marked for deletion is still on screen (so it can be
+// taken back) but is no longer part of what the month adds up to.
+export function groupByMonth(list, uncounted = () => false) {
   const groups = []
   let current = null
   for (const entry of list) {
@@ -28,6 +32,7 @@ export function groupByMonth(list) {
       groups.push(current)
     }
     current.entries.push(entry)
+    if (uncounted(entry)) continue
     if (entry.type === 'expense') current.totalAmount += Number(entry.fields.amount) || 0
     else {
       current.totalMiles += Number(entry.fields.miles) || 0

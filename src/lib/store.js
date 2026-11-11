@@ -5,6 +5,10 @@ import {
   saveBusinesses,
   loadActiveBusinessId,
   saveActiveBusinessId,
+  loadRemoved,
+  saveRemoved,
+  setListDirty,
+  mergeImported,
 } from './config.js'
 
 export const [state, setState] = createStore({
@@ -52,39 +56,72 @@ export const activeBusiness = createMemo(
   () => state.businesses.find((b) => b.id === state.activeBusinessId) || null,
 )
 
-// Stored first, shown second: a change that couldn't be saved throws here
-// and never appears, rather than showing up now and vanishing on reload.
-function persistBusinesses(list) {
-  saveBusinesses(list)
-  setState('businesses', list)
+// Told whenever the list changes in a way the shared copy in Drive should hear
+// about (see business-sync.js, which registers here).
+let onListChanged = () => {}
+export function setListChangedHandler(fn) {
+  onListChanged = fn
 }
 
+// Stored first, shown second: a change that couldn't be saved throws here
+// and never appears, rather than showing up now and vanishing on reload.
+function persistBusinesses(list, { shared = true } = {}) {
+  saveBusinesses(list)
+  setState('businesses', list)
+  if (shared) {
+    setListDirty(true)
+    onListChanged()
+  }
+}
+
+const touched = (business) => ({ ...business, updatedAt: new Date().toISOString() })
+
 export function addBusiness(business) {
-  persistBusinesses([...state.businesses, business])
+  persistBusinesses([...state.businesses, touched(business)])
   setActiveBusinessId(business.id)
 }
 
 //
-// Wholesale replace (used by config import). Unlike addBusiness, the
-// current activeBusinessId might not exist in the new list at all — a
-// stale reference here would silently resolve to no business selected,
-// so we fall back to the first imported one instead of leaving the user
-// looking at an "add a business" empty state despite having businesses.
+// Adds the businesses of an imported config file (see mergeImported); it never
+// removes one. The current business stays selected unless there wasn't one.
 //
-export function replaceBusinesses(list) {
-  persistBusinesses(list)
-  const stillValid = list.some((b) => b.id === state.activeBusinessId)
-  if (!stillValid) setActiveBusinessId(list[0]?.id || null)
+export function importBusinesses(incoming) {
+  persistBusinesses(mergeImported(state.businesses, incoming.map(touched)))
+  if (!state.businesses.some((b) => b.id === state.activeBusinessId)) {
+    setActiveBusinessId(state.businesses[0]?.id || null)
+  }
+}
+
+//
+// What a sync with Drive found (see business-sync.js): the list as it should
+// now be, and the removals to remember. Not reported back to Drive — it came
+// from there. The selected business falls back to the first if it was removed
+// elsewhere.
+//
+export function applySyncedBusinesses(list, removed) {
+  saveRemoved(removed)
+  persistBusinesses(list, { shared: false })
+  if (!list.some((b) => b.id === state.activeBusinessId)) {
+    setActiveBusinessId(list[0]?.id || null)
+  }
 }
 
 // Merges fields into one business — new Drive IDs after a repair, say.
 export function updateBusiness(id, patch) {
-  persistBusinesses(state.businesses.map((b) => (b.id === id ? { ...b, ...patch } : b)))
+  persistBusinesses(state.businesses.map((b) => (b.id === id ? touched({ ...b, ...patch }) : b)))
 }
 
 export function removeBusiness(id) {
   const next = state.businesses.filter((b) => b.id !== id)
+  const removed = [
+    ...loadRemoved().filter((r) => r.id !== id),
+    { id, removedAt: new Date().toISOString() },
+  ]
+  // The list first: if it can't be saved nothing was removed, so nothing is
+  // remembered as removed. (The sync this triggers waits a moment, by which
+  // time the removal below has been recorded.)
   persistBusinesses(next)
+  saveRemoved(removed)
   if (state.activeBusinessId === id) setActiveBusinessId(next[0]?.id || null)
 }
 

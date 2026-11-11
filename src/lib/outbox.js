@@ -17,6 +17,7 @@ import {
 } from './backups.js'
 import { resendCandidates, summarizeResend } from './resend.js'
 import { requestPersistentStorage } from './persist-storage.js'
+import { clearLedgerCache } from './ledger-cache.js'
 
 //
 // Every logged entry lands here first as a small local record, then gets
@@ -224,6 +225,7 @@ export async function startOverLocally(businessId, { discardUnsent = false } = {
   // including the receipt copies kept here, which would otherwise sit in the
   // device's storage for a Sheet that's no longer used.
   await deleteBackups(businessId)
+  await clearLedgerCache(businessId)
   logActivity(
     'info',
     `Started over — forgot ${doomed.length} ${doomed.length === 1 ? 'entry' : 'entries'} from the old Sheet`,
@@ -290,6 +292,7 @@ export async function deleteEntriesForBusiness(businessId) {
       .map((item) => del(keyFor(item.id), idbStore)),
   )
   await deleteBackups(businessId)
+  await clearLedgerCache(businessId)
 }
 
 async function pruneSyncedHistory() {
@@ -539,6 +542,19 @@ function withSyncLock(fn) {
 // that rejection forever.
 //
 let syncChain = Promise.resolve()
+
+//
+// Anything else that writes to the Sheet or Drive from this device's queue
+// (the changes to entries that were made offline — pending-edits.js) takes its
+// turn on the same line and the same lock, so it can't run alongside a pass
+// of the outbox, here or in another tab.
+//
+export function runExclusive(fn) {
+  const pass = () => withSyncLock(fn)
+  const run = syncChain.then(pass, pass)
+  syncChain = run.catch(() => {})
+  return run
+}
 
 export function syncOutbox(businesses, options = {}) {
   // An array, or a function returning the current one.

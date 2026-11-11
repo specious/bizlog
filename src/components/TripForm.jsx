@@ -5,13 +5,18 @@ import AttachmentTray from './AttachmentTray.jsx'
 import NumberField from './NumberField.jsx'
 import FieldLabel from './FieldLabel.jsx'
 import InfoHint from './InfoHint.jsx'
+import Icon from './Icon.jsx'
+import DuplicateDialog from './DuplicateDialog.jsx'
 import { todayISO, formatMoney } from '../lib/format.js'
-import { mileageRateFor } from '../lib/mileage-rate.js'
+import { mileageRateFor, mileageRateStatus } from '../lib/mileage-rate.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { localFilesOf } from '../lib/entry-files.js'
 import { entryEvidenceUrl, trashEvidence } from '../lib/evidence.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
-import { showToast } from '../lib/store.js'
+import { online, showToast, state } from '../lib/store.js'
+import { shortId } from '../lib/id.js'
+import { checkForDuplicates } from '../lib/known-entries.js'
+import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
 
 //
 // Doubles as both the quick-capture form (no `entry` prop, offline-safe,
@@ -46,13 +51,55 @@ export default function TripForm(props) {
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
   const [confirmingDelete, setConfirmingDelete] = createSignal(false)
+  // What an entry that looks like this one turned up, and whether the person
+  // has already said to go ahead regardless — see ExpenseForm.
+  const [duplicates, setDuplicates] = createSignal(null)
+  const [dupAcknowledged, setDupAcknowledged] = createSignal(false)
+
+  const changeLater = () => Boolean(props.entry?.offline) || !(online() && state.signedIn)
+  const ownId = () => props.entry?.id ?? (props.queued ? shortId(props.queued.id) : undefined)
 
   createEffect(() => {
     if (!rateTouched()) setRate(String(mileageRateFor(date())))
   })
 
+  const rateKnown = () => mileageRateStatus(date()).known
   const amount = () => Number(miles() || 0) * Number(rate() || 0)
   const valid = () => Number(miles()) > 0 && from().trim().length > 0 && to().trim().length > 0
+
+  // Whether closing would throw something away — see ExpenseForm.
+  const dirty = () => {
+    if (saving() || deleting()) return false
+    if (files().length > 0) return true
+    return (
+      from() !== (initial?.from || '') ||
+      to() !== (initial?.to || '') ||
+      purpose() !== (initial?.purpose || '') ||
+      miles() !== (initial ? String(initial.miles) : '') ||
+      notes() !== (initial?.notes || '') ||
+      (isEdit && (date() !== initial.date || rate() !== String(initial.rate)))
+    )
+  }
+
+  // Date, route or distance changed from how the entry was opened.
+  const keyFieldsChanged = (fields) =>
+    !initial ||
+    fields.date !== initial.date ||
+    fields.from !== (initial.from || '') ||
+    fields.to !== (initial.to || '') ||
+    Number(fields.miles) !== Number(initial.miles)
+
+  async function askAboutDuplicates(fields) {
+    if (dupAcknowledged() || !keyFieldsChanged(fields)) return false
+    const found = await checkForDuplicates(
+      props.business,
+      { type: 'mileage', fields },
+      { files: files(), excludeId: ownId() },
+    )
+    if (found.length === 0) return false
+    setDuplicates(found)
+    return true
+  }
 
   // Nothing was saved, and the form still holds everything entered. Say so,
   // and why, rather than leaving "Saving…" on screen — a new entry is the one
@@ -78,6 +125,11 @@ export default function TripForm(props) {
       notes: notes().trim(),
     }
 
+    if (await askAboutDuplicates(fields)) {
+      setSaving(false)
+      return
+    }
+
     if (isEdit) {
       try {
         if (props.queued) {
@@ -87,6 +139,24 @@ export default function TripForm(props) {
           })
           showToast('Trip updated')
           props.onSaved()
+        } else if (changeLater()) {
+          const queued = await queueUpdate({
+            businessId: props.business.id,
+            entry: props.entry,
+            fields,
+            files: files(),
+          })
+          showToast(
+            queued
+              ? 'Saved on this device — your Sheet is updated when you’re back online'
+              : 'Back as it was — nothing to send',
+          )
+          props.onSaved({
+            fields,
+            queued: true,
+            filesAdded: files().length > 0,
+            files: files(),
+          })
         } else {
           const saved = await updateLedgerEntry(props.business, props.entry, fields, files())
           showToast('Trip updated')
@@ -122,6 +192,7 @@ export default function TripForm(props) {
   // Runs inside the confirmation, which shows whatever it throws.
   async function performDelete({ trashFiles }) {
     setDeleting(true)
+    let queued = false
     try {
       if (props.queued) {
         // Files already in Drive (an upload that got further than the row)
@@ -129,6 +200,9 @@ export default function TripForm(props) {
         if (trashFiles)
           await trashEvidence(props.business, { type: 'mileage', evidenceUrl: driveLink() })
         await deleteQueuedEntry(props.queued.id)
+      } else if (changeLater()) {
+        await queueDelete({ businessId: props.business.id, entry: props.entry, trashFiles })
+        queued = true
       } else {
         await deleteLedgerEntry(props.business, props.entry, { trashFiles })
       }
@@ -136,8 +210,14 @@ export default function TripForm(props) {
       setDeleting(false)
       throw new Error(`Couldn't delete: ${err.message}`, { cause: err })
     }
-    showToast(trashFiles ? 'Trip deleted — its files are in the Drive trash' : 'Trip deleted')
-    props.onDeleted()
+    showToast(
+      queued
+        ? 'Marked for deletion — it’s removed from your Sheet when you’re back online'
+        : trashFiles
+          ? 'Trip deleted — its files are in the Drive trash'
+          : 'Trip deleted',
+    )
+    props.onDeleted({ queued })
   }
 
   return (
@@ -147,6 +227,7 @@ export default function TripForm(props) {
           ? `Edit mileage trip · ${props.business.name}`
           : `Log mileage trip · ${props.business.name}`
       }
+      dirty={dirty()}
       onClose={props.onClose}
     >
       <NumberField
@@ -239,6 +320,23 @@ export default function TripForm(props) {
 
       <p class="computed-amount">≈ {formatMoney(amount())} deduction</p>
 
+      {/* Only while the rate is the app's own fill-in: once it's been typed
+          over, the person has made their choice. */}
+      <Show when={!rateKnown() && !rateTouched()}>
+        <p class="att-hint" role="note">
+          <Icon name="alert" /> Bizlog doesn’t have the IRS’s {date().slice(0, 4)} rate yet, so this
+          is the latest one it knows. Check{' '}
+          <a
+            href="https://www.irs.gov/tax-professionals/standard-mileage-rates"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            irs.gov
+          </a>{' '}
+          and change the rate if it has changed.
+        </p>
+      </Show>
+
       <Show
         when={!filesLocked}
         fallback={
@@ -292,9 +390,21 @@ export default function TripForm(props) {
         </button>
       </Show>
 
+      <Show when={duplicates()}>
+        <DuplicateDialog
+          matches={duplicates()}
+          noun="trip"
+          onConfirm={() => {
+            setDupAcknowledged(true)
+            handleSave()
+          }}
+          onClose={() => setDuplicates(null)}
+        />
+      </Show>
+
       <Show when={confirmingDelete()}>
         <ConfirmDelete
-          situation={props.queued ? 'unsent' : 'in-sheet'}
+          situation={props.queued ? 'unsent' : changeLater() ? 'queued' : 'in-sheet'}
           noun="trip"
           business={props.business}
           type={'mileage'}

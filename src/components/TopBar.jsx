@@ -2,7 +2,7 @@ import { For, Show } from 'solid-js'
 import { state, setActiveBusinessId } from '../lib/store.js'
 import Icon from './Icon.jsx'
 
-const MODE_TITLE = { configuration: 'Configuration', ledger: 'Ledger' }
+const MODE_TITLE = { configuration: 'Configuration', ledger: 'Ledger', summary: 'Year summary' }
 
 // The gradient stops are styled from CSS (see .brand-stop-*) rather than
 // set as attributes, since an SVG presentation attribute can't read a
@@ -122,6 +122,18 @@ export default function TopBar(props) {
             >
               <Icon name="ledger" />
               <span class="nav-label">Ledger</span>
+            </button>
+          </Show>
+          <Show when={state.businesses.length > 0}>
+            <button
+              class="nav-btn"
+              type="button"
+              onClick={props.onOpenSummary}
+              aria-label="Summary"
+              title="Year summary"
+            >
+              <Icon name="summary" />
+              <span class="nav-label">Summary</span>
             </button>
           </Show>
           <button

@@ -1620,6 +1620,7 @@ a {
   backdrop-filter: blur(6px);
   display: flex;
   align-items: flex-end;
+  animation: backdrop-in 0.2s ease-out;
   justify-content: center;
   z-index: 30;
 }
@@ -1662,8 +1663,18 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet {
+  .sheet,
+  .sheet-backdrop {
     animation: none;
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -1686,6 +1697,72 @@ a {
   to {
     transform: translateY(0) scale(1);
     opacity: 1;
+  }
+}
+
+/* Leaving. A dialog that has closed is replaced by a copy of itself that plays
+   the entrance backwards and is then removed (see lib/fade-out.js). It can't be
+   touched, and what it replaced is already gone. */
+
+.is-leaving {
+  pointer-events: none;
+}
+
+.sheet-backdrop.is-leaving {
+  animation: backdrop-out 0.18s ease-in forwards;
+}
+
+.sheet-backdrop.is-leaving > .sheet {
+  animation: sheet-down-mobile 0.18s ease-in forwards;
+}
+
+@media (min-width: 720px) {
+  .sheet-backdrop.is-leaving > .sheet {
+    animation: sheet-down-desktop 0.14s ease-in forwards;
+  }
+}
+
+.viewer.is-leaving {
+  animation: viewer-out 0.15s ease-in forwards;
+}
+
+@keyframes backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-down-mobile {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-down-desktop {
+  from {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(8px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes viewer-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -2819,7 +2896,14 @@ button.att-preview:not(:disabled):active .att-tile {
   border-bottom: none;
 }
 
+.business-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
 .business-info {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2846,6 +2930,23 @@ button.att-preview:not(:disabled):active .att-tile {
 
 .manual-details .field {
   margin-top: 12px;
+}
+
+/* The submit button follows the last field inside a plain block, not the
+   card's flex column, so it gets no gap of its own. */
+.manual-details .field + .btn {
+  margin-top: 18px;
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-head .text-btn {
+  font-size: 13px;
 }
 
 .button-row {
@@ -3598,4 +3699,504 @@ button.att-preview:not(:disabled):active .att-tile {
   .confirm-skeleton span {
     animation: none;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Duplicate check, receipt prompts, waiting changes, summary, sharing  */
+/* Everything below uses the theme tokens, so it follows light and dark */
+/* ------------------------------------------------------------------ */
+
+/* The "looks like one you already logged" dialog. */
+
+.dup-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dup-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+}
+
+.dup-main {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.dup-main span {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.dup-sub {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+/* A note in a form or card that asks for something without blocking. */
+
+.receipt-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.receipt-note .icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+/* Ledger: filters, notices, flags, the end of the list. */
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.flag-toggle .icon {
+  font-size: 14px;
+}
+
+.flag-toggle:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.flag-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.flag-toggle.is-active {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ledger-stale,
+.ledger-updating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ledger-updating {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.ledger-end {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 4px;
+}
+
+.month-more {
+  margin: 0;
+  padding: 0 16px 12px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.month-header:disabled {
+  cursor: default;
+}
+
+.month-header:disabled:hover {
+  background: transparent;
+}
+
+.entry-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.entry-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.entry-flag .icon {
+  font-size: 12px;
+}
+
+.entry-flag[data-tone='warn'] {
+  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 35%, var(--border));
+  color: var(--warn);
+}
+
+.entry-flag[data-tone='error'] {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  color: var(--danger);
+}
+
+.entry-row.is-doomed .entry-title,
+.entry-row.is-doomed .entry-amount {
+  text-decoration: line-through;
+  color: var(--text-tertiary);
+}
+
+.change-from {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+.detail-actions-stack {
+  flex-direction: column;
+}
+
+.business-sync {
+  margin: 0;
+}
+
+.business-sync[data-state='error'] {
+  color: var(--danger);
+}
+
+/* Year summary */
+
+.summary {
+  flex: 1;
+  padding: 18px 16px calc(32px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (min-width: 720px) {
+  .summary {
+    padding: 28px;
+    max-width: 720px;
+    margin: 0 auto;
+    width: 100%;
+  }
+}
+
+.summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.summary-year select {
+  min-height: 44px;
+  padding: 0 36px 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.summary-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .summary-tiles {
+    grid-template-columns: 1fr;
+  }
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 1px 0 var(--edge);
+}
+
+.summary-tile strong {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.summary-tile span {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.summary-tile .summary-tile-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.summary-table th,
+.summary-table td {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 500;
+  vertical-align: top;
+}
+
+.summary-table thead th {
+  padding-top: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.summary-table .num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  white-space: nowrap;
+  padding-left: 12px;
+}
+
+.summary-table tfoot th,
+.summary-table tfoot td {
+  border-bottom: none;
+  font-weight: 700;
+}
+
+.summary-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.summary-empty {
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 460px) {
+  .hide-narrow {
+    display: none;
+  }
+}
+
+.summary-months {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.summary-month {
+  display: grid;
+  grid-template-columns: 36px 1fr 96px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.summary-month.is-empty {
+  color: var(--text-tertiary);
+}
+
+.summary-month-total {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.summary-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.summary-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-grad);
+  min-width: 0;
+}
+
+.summary-disclaimer {
+  text-align: center;
+}
+
+/* Receipt ZIP parts */
+
+.bundle-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bundle-part {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+}
+
+.bundle-part-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.bundle-part-text strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.bundle-progress {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Sharing */
+
+.access-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.access-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.access-row:last-child {
+  border-bottom: none;
+}
+
+.access-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.access-who strong,
+.access-who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.access-who span {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.access-role {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.share-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.summary-card .hint {
+  margin: 0;
+  font-size: 13px;
+}
+
+.summary-card .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }

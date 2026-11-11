@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "update-mileage-rates": "node scripts/update-mileage-rates.js",
     "test": "node --experimental-test-module-mocks --test",
     "check": "pnpm lint && pnpm format:check && pnpm test && pnpm build"
   },
@@ -31,6 +32,7 @@
   "type": "module",
   "dependencies": {
     "idb-keyval": "^6.3.0",
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "solid-js": "^1.9.15"
   },

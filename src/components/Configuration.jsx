@@ -3,7 +3,7 @@ import {
   state,
   session,
   addBusiness,
-  replaceBusinesses,
+  importBusinesses,
   showToast,
   storageHealth,
   setRepairBusinessId,
@@ -11,6 +11,8 @@ import {
 import { signIn, signOut, isSignedIn } from '../lib/google-auth.js'
 import { provisionBusiness, verifySpreadsheet, verifyFolder } from '../lib/google-api.js'
 import { exportConfigBlob, parseConfigImport } from '../lib/config.js'
+import { businessSyncStatus, syncBusinessList } from '../lib/business-sync.js'
+import { formatAgo } from '../lib/sync-status.js'
 import { listEntries } from '../lib/outbox.js'
 import {
   backupStats,
@@ -24,6 +26,7 @@ import { makeId } from '../lib/id.js'
 import { initials } from '../lib/format.js'
 import FieldLabel from './FieldLabel.jsx'
 import RemoveBusiness from './RemoveBusiness.jsx'
+import ShareBusiness from './ShareBusiness.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
 
@@ -42,6 +45,7 @@ export default function Configuration() {
   const [manual, setManual] = createSignal({ ...EMPTY_MANUAL })
   const [verifying, setVerifying] = createSignal(false)
   const [removingId, setRemovingId] = createSignal(null)
+  const [sharingId, setSharingId] = createSignal(null)
   // Which confirmation is open: 'backups-off', 'free-space', or null.
   const [confirming, setConfirming] = createSignal(null)
   // A config file that's been read and checked, waiting for a yes.
@@ -183,26 +187,30 @@ export default function Configuration() {
   }
 
   // Reading a file only checks it and works out what it would change; the
-  // list isn't touched until it's been confirmed (see confirmImport), because
-  // importing replaces every business on this device.
+  // list isn't touched until it's been confirmed (see confirmImport). Importing
+  // only ever adds (see mergeImported), so what the person is asked is what's
+  // new and what's replaced.
   async function handleImport(e) {
     const file = e.target.files?.[0]
     if (!file) return
     try {
       const incoming = parseConfigImport(await file.text())
-      const incomingIds = new Set(incoming.map((b) => b.id))
       const current = state.businesses
-      const removed = current.filter((b) => !incomingIds.has(b.id))
-      const removedIds = new Set(removed.map((b) => b.id))
-      const unsent = (await listEntries()).filter(
-        (i) => i.status !== 'synced' && removedIds.has(i.businessId),
-      ).length
       setPendingImport({
         fileName: file.name,
         incoming,
         added: incoming.filter((b) => !current.some((c) => c.id === b.id)),
-        removed,
-        unsent,
+        replaced: incoming.filter((b) =>
+          current.some(
+            (c) =>
+              c.id === b.id &&
+              (c.spreadsheetId !== b.spreadsheetId ||
+                c.driveFolderId !== b.driveFolderId ||
+                c.expensesFolderId !== b.expensesFolderId ||
+                c.tripsFolderId !== b.tripsFolderId ||
+                c.name !== b.name),
+          ),
+        ),
       })
     } catch (err) {
       showToast(`Import failed: ${err.message}`, 'error')
@@ -216,8 +224,17 @@ export default function Configuration() {
 
   function confirmImport() {
     const { incoming } = pendingImport()
-    replaceBusinesses(incoming)
+    importBusinesses(incoming)
     showToast(`Imported ${incoming.length} business${incoming.length === 1 ? '' : 'es'}`)
+  }
+
+  const listStatus = () => {
+    const s = businessSyncStatus()
+    if (!state.signedIn) return 'Sign in to keep your businesses in step across devices.'
+    if (s.state === 'syncing') return 'Syncing with your Google Drive…'
+    if (s.state === 'error') return `Couldn’t sync: ${s.error}`
+    if (s.at) return `In step with your Google Drive · ${formatAgo(s.at)}`
+    return 'Not synced yet this session.'
   }
 
   return (
@@ -288,10 +305,20 @@ export default function Configuration() {
       <div class="config-columns">
         <div class="config-col">
           <section class="card businesses-card">
-            <h2>Your businesses</h2>
+            <div class="card-head">
+              <h2>Your businesses</h2>
+              <Show when={state.signedIn && businessSyncStatus().state !== 'syncing'}>
+                <button type="button" class="text-btn" onClick={() => syncBusinessList()}>
+                  Sync now
+                </button>
+              </Show>
+            </div>
             <Show when={state.businesses.length === 0}>
               <p class="empty-hint">None yet — add one below.</p>
             </Show>
+            <p class="hint business-sync" data-state={businessSyncStatus().state}>
+              {listStatus()}
+            </p>
             <ul class="business-list">
               <For each={state.businesses}>
                 {(b) => (
@@ -325,14 +352,25 @@ export default function Configuration() {
                         </a>
                       </div>
                     </div>
-                    <button
-                      class="icon-btn"
-                      type="button"
-                      onClick={() => setRemovingId(b.id)}
-                      aria-label={`Remove ${b.name}`}
-                    >
-                      <Icon name="trash" />
-                    </button>
+                    <div class="business-actions">
+                      <button
+                        class="icon-btn"
+                        type="button"
+                        onClick={() => setSharingId(b.id)}
+                        aria-label={`Share ${b.name}`}
+                        title="Share with your accountant"
+                      >
+                        <Icon name="share" />
+                      </button>
+                      <button
+                        class="icon-btn"
+                        type="button"
+                        onClick={() => setRemovingId(b.id)}
+                        aria-label={`Remove ${b.name}`}
+                      >
+                        <Icon name="trash" />
+                      </button>
+                    </div>
                   </li>
                 )}
               </For>
@@ -492,13 +530,16 @@ export default function Configuration() {
 
           <section class="card backup-card">
             <h2>Backup</h2>
-            <p class="hint">Move your business list to another phone or laptop.</p>
+            <p class="hint">
+              Your list of businesses is kept in your Google Drive, so a new phone or laptop finds
+              it when you sign in. This saves a copy as a file too, and can add businesses from one.
+            </p>
             <div class="button-row">
               <button class="btn btn-secondary" type="button" onClick={handleExport}>
                 Export config
               </button>
               <label class="btn btn-secondary file-btn">
-                Import config
+                Add from file
                 <input type="file" accept="application/json" onChange={handleImport} />
               </label>
             </div>
@@ -560,15 +601,15 @@ export default function Configuration() {
 
       <Show when={pendingImport()}>
         <ConfirmDialog
-          title={`Replace your businesses with the ${pendingImport().incoming.length} in this file?`}
-          tone={pendingImport().removed.length > 0 ? 'danger' : undefined}
-          confirmLabel="Replace my list"
+          title={`Add the ${pendingImport().incoming.length} ${pendingImport().incoming.length === 1 ? 'business' : 'businesses'} in this file?`}
+          confirmLabel="Add them"
           onConfirm={confirmImport}
           onClose={() => setPendingImport(null)}
         >
           <p>
-            Importing <strong>{pendingImport().fileName}</strong> replaces the list of businesses on
-            this device. Nothing in Google Drive changes.
+            Adding from <strong>{pendingImport().fileName}</strong> puts these businesses on this
+            device, and in your Google Drive’s shared list. Nothing already here is removed, and
+            nothing in Google Drive changes.
           </p>
           <ul class="confirm-points">
             <li>
@@ -577,21 +618,16 @@ export default function Configuration() {
                 .incoming.map((b) => b.name)
                 .join(', ')}
             </li>
-            <Show when={pendingImport().removed.length > 0}>
-              <li>
-                <strong>Dropped from this device:</strong>{' '}
-                {pendingImport()
-                  .removed.map((b) => b.name)
-                  .join(', ')}{' '}
-                — Bizlog stops tracking them. Their Drive files are left as they are.
-              </li>
+            <Show when={pendingImport().added.length === 0}>
+              <li>They’re all here already.</li>
             </Show>
-            <Show when={pendingImport().unsent > 0}>
+            <Show when={pendingImport().replaced.length > 0}>
               <li>
-                {pendingImport().unsent} unsent{' '}
-                {pendingImport().unsent === 1 ? 'entry belongs' : 'entries belong'} to a dropped
-                business. {pendingImport().unsent === 1 ? 'It stays' : 'They stay'} on this device
-                but won’t send until that business is added back.
+                <strong>Updated from the file:</strong>{' '}
+                {pendingImport()
+                  .replaced.map((b) => b.name)
+                  .join(', ')}{' '}
+                — their Sheet and folder links are replaced by the file’s.
               </li>
             </Show>
           </ul>
@@ -600,6 +636,12 @@ export default function Configuration() {
 
       <Show when={removingId()}>
         <RemoveBusiness businessId={removingId()} onClose={() => setRemovingId(null)} />
+      </Show>
+      <Show when={sharingId() && state.businesses.find((b) => b.id === sharingId())}>
+        <ShareBusiness
+          business={state.businesses.find((b) => b.id === sharingId())}
+          onClose={() => setSharingId(null)}
+        />
       </Show>
     </main>
   )

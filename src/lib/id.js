@@ -16,6 +16,8 @@ export function makeId() {
 // short, consistent form in both the filename and the sheet row is what
 // makes the two obviously the same record at a glance.
 //
+export const ENTRY_ID_LENGTH = 8
+
 export function shortId(id) {
-  return id.slice(0, 8)
+  return id.slice(0, ENTRY_ID_LENGTH)
 }

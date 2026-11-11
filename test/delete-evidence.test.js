@@ -18,17 +18,52 @@ const business = { name: 'Acme', spreadsheetId: 'SHEET', expensesFolderId: 'R', 
 const fileUrl = (id) => `https://drive.google.com/file/d/${id}/view`
 const folderUrl = (id) => `https://drive.google.com/drive/folders/${id}`
 
+// The one row of the Sheet the entry below lives in, as Sheets reads it back.
+const link = '=HYPERLINK("https://drive.google.com/file/d/f1/view","Receipt")'
+const ROW = [
+  '2026-09-18',
+  'Office Depot',
+  12.5,
+  'Supplies',
+  'Card',
+  '',
+  'Receipt',
+  '',
+  't',
+  'abc',
+  '',
+]
+
 // A small stand-in for Drive (and the bits of Sheets a row delete touches).
 // `items` maps an id to what Drive would say about it; anything else is a 404.
-// `failOn` makes a matching request fail with a 500.
-function fakeGoogle(items, { failOn, rowId = 'abc' } = {}) {
+// `failOn` makes a matching request fail with a 500. `at` is the row the entry
+// is really in (null if it's been deleted from the Sheet).
+function fakeGoogle(items, { failOn, at = 5 } = {}) {
   const calls = []
   const reply = (body, status = 200) => new Response(JSON.stringify(body), { status })
   globalThis.fetch = async (url, opts = {}) => {
     const method = opts.method || 'GET'
-    calls.push({ method, url })
+    calls.push({ method, url, body: opts.body })
     if (failOn?.({ url, method })) return reply({ error: { message: 'boom' } }, 500)
-    if (url.includes('/values/')) return reply({ values: [[rowId]] })
+    if (url.includes('/values/')) {
+      const range = decodeURIComponent(url.split('/values/')[1].split('?')[0])
+      const one = /^Expenses!A(\d+):K\d+$/.exec(range)
+      if (one) {
+        // Asked for formulas, the Receipt cell is the HYPERLINK that holds its link.
+        const formulas = url.includes('valueRenderOption=FORMULA')
+        const cells = formulas ? ROW.map((c, i) => (i === 6 ? link : c)) : ROW
+        return reply({ values: Number(one[1]) === at ? [cells] : [] })
+      }
+      if (range === 'Expenses!J2:J') {
+        const ids = []
+        if (at) {
+          for (let n = 2; n < at; n++) ids.push([`other${n}`])
+          ids.push(['abc'])
+        }
+        return reply({ values: ids })
+      }
+      return reply({})
+    }
     if (url.includes('sheets.googleapis.com') && method === 'GET') {
       return reply({ sheets: [{ properties: { title: 'Expenses', sheetId: 7 } }] })
     }
@@ -153,6 +188,16 @@ const row = {
   tab: 'Expenses',
   rowNumber: 5,
   id: 'abc',
+  loggedAt: 't',
+  fields: {
+    date: '2026-09-18',
+    vendor: 'Office Depot',
+    amount: 12.5,
+    category: 'Supplies',
+    paymentMethod: 'Card',
+    description: '',
+    notes: '',
+  },
   evidenceUrl: fileUrl('f1'),
 }
 const rowDeleted = (calls) => calls.some((c) => c.url.includes(':batchUpdate'))
@@ -181,9 +226,20 @@ test('if the files can’t be trashed the row stays, so it can be tried again', 
   assert.equal(rowDeleted(calls), false)
 })
 
-test('a row that has moved is neither deleted nor has its files trashed', async () => {
-  const calls = fakeGoogle({ f1: receipt }, { rowId: 'someone-elses-row' })
-  await assert.rejects(deleteLedgerEntry(business, row, { trashFiles: true }), /moved in the Sheet/)
+test('a row that has moved is found again by its ID, and that is the row deleted', async () => {
+  const calls = fakeGoogle({ f1: receipt }, { at: 7 })
+  await deleteLedgerEntry(business, row, { trashFiles: true })
+  assert.deepEqual(trashed(calls), ['f1'])
+  const batch = calls.find((c) => c.url.includes(':batchUpdate'))
+  assert.equal(JSON.parse(batch.body).requests[0].deleteDimension.range.startIndex, 6)
+})
+
+test('a row that is gone is neither deleted nor has its files trashed', async () => {
+  const calls = fakeGoogle({ f1: receipt }, { at: null })
+  await assert.rejects(
+    deleteLedgerEntry(business, row, { trashFiles: true }),
+    /no longer in your Sheet/,
+  )
   assert.deepEqual(trashed(calls), [])
   assert.equal(rowDeleted(calls), false)
 })

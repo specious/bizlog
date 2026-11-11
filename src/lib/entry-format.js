@@ -17,6 +17,12 @@ import { shortId } from './id.js'
 // the round trip exact, which matters once the app itself needs to read
 // its own data back reliably for editing, not just append to it.
 //
+// An Entry ID is eight hex characters, so about one in forty is all digits —
+// and "00123456" typed into a Sheet becomes the number 123456, which no longer
+// matches the ID in the entry's filename or on this device, and the row can't
+// be found again. Forced to text like the dates are.
+const entryCell = (entryId) => (entryId ? `'${entryId}` : '')
+
 // (fields, receiptUrl, entryId, loggedAt, editedAt?) -> row for the Expenses tab.
 export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt = '') {
   return [
@@ -29,7 +35,7 @@ export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt 
     receiptUrl ? `=HYPERLINK("${receiptUrl}","Receipt")` : '',
     fields.notes || '',
     `'${loggedAt}`,
-    entryId || '',
+    entryCell(entryId),
     editedAt ? `'${editedAt}` : '',
   ]
 }
@@ -48,7 +54,7 @@ export function buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt
     evidenceUrl ? `=HYPERLINK("${evidenceUrl}","Evidence")` : '',
     fields.notes || '',
     `'${loggedAt}`,
-    entryId || '',
+    entryCell(entryId),
     editedAt ? `'${editedAt}` : '',
   ]
 }

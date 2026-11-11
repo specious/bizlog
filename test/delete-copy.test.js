@@ -71,3 +71,16 @@ test('an entry already gone from the Sheet only clears the device record', () =>
 test('every situation has a label for the working state too', () => {
   for (const s of ['unsent', 'in-sheet', 'gone']) assert.ok(deleteCopy(s).busyLabel)
 })
+
+test('an entry whose Sheet can’t be reached says the delete waits, and that it can be taken back', () => {
+  const c = deleteCopy('queued', 'expense')
+  assert.equal(c.title, 'Delete this expense when you’re back online?')
+  assert.equal(c.confirmLabel, 'Delete when online')
+  assert.ok(c.points.some((p) => /stays in the Sheet/.test(p)))
+  assert.ok(c.points.some((p) => /Undo/.test(p)))
+  assert.ok(
+    deleteCopy('queued', 'expense', { phase: 'unavailable' }).points.some((p) =>
+      /left where they are/.test(p),
+    ),
+  )
+})

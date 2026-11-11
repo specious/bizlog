@@ -15,6 +15,8 @@ import { createEntryEvidence } from '../lib/entry-evidence.js'
 import { activityTick, listActivity } from '../lib/activity.js'
 import { describeEntry, formatClock } from '../lib/sync-status.js'
 import { findLedgerEntry } from '../lib/ledger.js'
+import { queueDelete } from '../lib/pending-edits.js'
+import { offlineEntryOf, pendingLabel } from '../lib/pending-overlay.js'
 import { deleteEntry } from '../lib/delete-entry.js'
 import { entryEvidenceUrl } from '../lib/evidence.js'
 import { cachedTabGid, sheetUrl, tabGid } from '../lib/sheet-links.js'
@@ -24,6 +26,7 @@ const ACTION_LABEL = {
   sync: 'Sync now',
   retry: 'Retry now',
   repair: 'Fix this',
+  review: 'Review',
 }
 
 // The facts of an entry as label/value pairs, in the order a bookkeeper
@@ -52,6 +55,32 @@ function fieldRows(item) {
   return rows.filter(([, value]) => value)
 }
 
+// Where a change waiting to be sent stands, in the shape the status panel wants.
+function pendingStatus(record) {
+  const label = pendingLabel(record)
+  if (record.status === 'conflict') {
+    return {
+      tone: 'warn',
+      icon: 'alert',
+      title: label,
+      detail: record.conflict?.gone
+        ? 'This entry was deleted from your Sheet, so your change wasn’t applied.'
+        : 'The Sheet’s row was changed after you edited it. Nothing was overwritten — choose which version stands.',
+      action: 'review',
+    }
+  }
+  if (record.status === 'error') {
+    return { tone: 'error', icon: 'alert', title: label, detail: record.error, action: 'review' }
+  }
+  return {
+    tone: 'warn',
+    icon: 'clock',
+    title: label,
+    detail: 'Saved on this device. It reaches your Sheet as soon as it can be reached.',
+    action: 'review',
+  }
+}
+
 //
 // One logged entry, opened up: what it is, where it stands (and, if it's
 // stuck, exactly why), its files with real previews, direct links to its
@@ -68,16 +97,18 @@ export default function EntryDetail(props) {
   // A synced entry whose row can't be found in the Sheet isn't "synced" in
   // any sense the person cares about, whatever the local record says.
   const status = () =>
-    synced() && lookup().phase === 'missing'
-      ? {
-          tone: 'warn',
-          icon: 'alert',
-          title: 'Missing from your Sheet',
-          detail:
-            'This entry synced earlier, but no row with its ID is in the Sheet now. It can be added back from this device.',
-          action: 'resend',
-        }
-      : describeEntry(item(), props.ctx())
+    item().pending
+      ? pendingStatus(item().pending)
+      : synced() && lookup().phase === 'missing'
+        ? {
+            tone: 'warn',
+            icon: 'alert',
+            title: 'Missing from your Sheet',
+            detail:
+              'This entry synced earlier, but no row with its ID is in the Sheet now. It can be added back from this device.',
+            action: 'resend',
+          }
+        : describeEntry(item(), props.ctx())
   const synced = () => item().status === 'synced'
   // When the cause is already named by the notice, Google's raw error is noise.
   const driveProblem = () => storageHealth()[item().businessId]?.diagnosis.status === 'problem'
@@ -127,9 +158,16 @@ export default function EntryDetail(props) {
 
   const [busy, setBusy] = createSignal(false)
 
+  // A synced entry is changed in the Sheet when it can be asked, and otherwise —
+  // or when a change is already waiting for it — kept to be sent (see
+  // pending-edits.js). An entry with no ID can't be, having nothing to find its
+  // row by later.
+  const keepsForLater = () =>
+    synced() && (Boolean(item().pending) || lookup().phase === 'unavailable')
   const canEdit = () => {
     if (item().status === 'syncing') return false
-    return !synced() || found() !== null
+    if (item().pending?.op === 'delete') return false
+    return !synced() || found() !== null || keepsForLater()
   }
   // Why Edit is greyed out, in words — a button that silently does nothing
   // is the worst answer. Null when it's available.
@@ -142,19 +180,22 @@ export default function EntryDetail(props) {
     }
     if (phase === 'failed')
       return 'Edit needs to find this entry in your Sheet, and checking failed.'
-    if (phase === 'unavailable')
-      return `Edit needs to find this entry in your Sheet. ${lookup().reason}.`
     return 'Checking your Sheet — Edit is available once the entry is found.'
   }
 
   function editEntry() {
     if (!canEdit() || busy()) return
-    props.onEdit(synced() ? { kind: 'sheet', entry: found().entry } : { kind: 'queued' })
+    if (!synced()) return props.onEdit({ kind: 'queued' })
+    props.onEdit({
+      kind: 'sheet',
+      entry: keepsForLater() || !found() ? offlineEntryOf(unwrap(item())) : found().entry,
+    })
   }
 
   const canDelete = () => {
     if (item().status === 'syncing') return false
-    return !synced() || found() !== null || lookup().phase === 'missing'
+    if (item().pending?.op === 'delete') return false
+    return !synced() || found() !== null || lookup().phase === 'missing' || keepsForLater()
   }
 
   // What the person was told about when they asked — the situation (see
@@ -164,7 +205,13 @@ export default function EntryDetail(props) {
   const [confirmingDelete, setConfirmingDelete] = createSignal(null)
   const askDelete = () =>
     setConfirmingDelete({
-      situation: !synced() ? 'unsent' : found() !== null ? 'in-sheet' : 'gone',
+      situation: !synced()
+        ? 'unsent'
+        : keepsForLater()
+          ? 'queued'
+          : found() !== null
+            ? 'in-sheet'
+            : 'gone',
       evidenceUrl: evidenceUrl() || entryEvidenceUrl(item()),
     })
 
@@ -176,18 +223,31 @@ export default function EntryDetail(props) {
     }
     setBusy(true)
     try {
-      await deleteEntry(props.business, item(), {
-        situation,
-        sheetEntry: found()?.entry,
-        evidenceUrl,
-        trashFiles,
-      })
+      if (situation === 'queued') {
+        await queueDelete({
+          businessId: item().businessId,
+          entry: offlineEntryOf(unwrap(item())),
+          trashFiles,
+        })
+      } else {
+        await deleteEntry(props.business, item(), {
+          situation,
+          sheetEntry: found()?.entry,
+          evidenceUrl,
+          trashFiles,
+        })
+      }
     } catch (err) {
       setBusy(false)
       throw err
     }
+    if (situation === 'queued') {
+      showToast('Marked for deletion — it’s removed from your Sheet when you’re back online')
+      setBusy(false)
+      return props.onDeleted({ queued: true })
+    }
     showToast(trashFiles ? 'Entry deleted — its files are in the Drive trash' : 'Entry deleted')
-    props.onDeleted()
+    props.onDeleted({ queued: false })
   }
 
   const title = () =>

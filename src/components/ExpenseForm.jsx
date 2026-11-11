@@ -6,13 +6,19 @@ import AttachmentTray from './AttachmentTray.jsx'
 import NumberField from './NumberField.jsx'
 import FieldLabel from './FieldLabel.jsx'
 import InfoHint from './InfoHint.jsx'
+import DuplicateDialog from './DuplicateDialog.jsx'
+import Icon from './Icon.jsx'
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from '../lib/categories.js'
 import { todayISO } from '../lib/format.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { localFilesOf } from '../lib/entry-files.js'
 import { entryEvidenceUrl, trashEvidence } from '../lib/evidence.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
-import { showToast } from '../lib/store.js'
+import { online, showToast, state } from '../lib/store.js'
+import { shortId } from '../lib/id.js'
+import { checkForDuplicates } from '../lib/known-entries.js'
+import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
+import { receiptRule, receiptRuleText } from '../lib/receipts.js'
 
 const LAST_PAYMENT_KEY = 'bizlog.lastPaymentMethod'
 
@@ -67,8 +73,75 @@ export default function ExpenseForm(props) {
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
   const [confirmingDelete, setConfirmingDelete] = createSignal(false)
+  // What an entry that looks like this one turned up (see askAboutDuplicates),
+  // and whether the person has already said to go ahead regardless.
+  const [duplicates, setDuplicates] = createSignal(null)
+  const [dupAcknowledged, setDupAcknowledged] = createSignal(false)
+
+  // An entry in the Sheet is changed from here only when the Sheet can be
+  // reached; otherwise — or when the form was opened from this device's own
+  // record rather than the Sheet's row (`entry.offline`) — the change is kept
+  // and sent later (see pending-edits.js).
+  const changeLater = () => Boolean(props.entry?.offline) || !(online() && state.signedIn)
+  const ownId = () => props.entry?.id ?? (props.queued ? shortId(props.queued.id) : undefined)
 
   const valid = () => Number(amount()) > 0 && vendor().trim().length > 0
+
+  // Whether there's anything here that closing would throw away: something
+  // typed or attached, or, when editing, anything changed. Not while saving or
+  // deleting — by then it's being kept, or is going.
+  const dirty = () => {
+    if (saving() || deleting()) return false
+    if (files().length > 0) return true
+    const typed =
+      amount() !== (initial ? String(initial.amount) : '') ||
+      vendor() !== (initial?.vendor || '') ||
+      description() !== (initial?.description || '') ||
+      notes() !== (initial?.notes || '')
+    return (
+      typed ||
+      (isEdit &&
+        (category() !== (initial.category || EXPENSE_CATEGORIES[0]) ||
+          paymentMethod() !== initialPaymentId ||
+          date() !== initial.date))
+    )
+  }
+
+  // Whether the IRS's receipt rule applies to what's typed so far, and nothing
+  // is attached to meet it. A prompt, never a blocker: the receipt can come later.
+  const hasAttachment = () =>
+    files().length > 0 ||
+    Boolean(props.entry?.hasEvidence || props.entry?.evidenceUrl || props.queued?.evidenceUrl)
+  const receiptNeeded = () =>
+    hasAttachment()
+      ? null
+      : receiptRule({
+          vendor: vendor(),
+          description: description(),
+          notes: notes(),
+          amount: amount(),
+        })
+
+  // Date, vendor or amount changed from how the entry was opened — the only
+  // edits that could make it a double of something else.
+  const keyFieldsChanged = (fields) =>
+    !initial ||
+    fields.vendor !== (initial.vendor || '') ||
+    fields.date !== initial.date ||
+    Number(fields.amount) !== Number(initial.amount)
+
+  // True if something looks like this entry and the person should be asked.
+  async function askAboutDuplicates(fields) {
+    if (dupAcknowledged() || !keyFieldsChanged(fields)) return false
+    const found = await checkForDuplicates(
+      props.business,
+      { type: 'expense', fields },
+      { files: files(), excludeId: ownId() },
+    )
+    if (found.length === 0) return false
+    setDuplicates(found)
+    return true
+  }
 
   // Nothing was saved, and the form still holds everything entered. Say so,
   // and why, rather than leaving "Saving…" on screen — a new entry is the one
@@ -95,6 +168,11 @@ export default function ExpenseForm(props) {
       notes: notes().trim(),
     }
 
+    if (await askAboutDuplicates(fields)) {
+      setSaving(false)
+      return
+    }
+
     if (isEdit) {
       try {
         if (props.queued) {
@@ -104,6 +182,24 @@ export default function ExpenseForm(props) {
           })
           showToast('Expense updated')
           props.onSaved()
+        } else if (changeLater()) {
+          const queued = await queueUpdate({
+            businessId: props.business.id,
+            entry: props.entry,
+            fields,
+            files: files(),
+          })
+          showToast(
+            queued
+              ? 'Saved on this device — your Sheet is updated when you’re back online'
+              : 'Back as it was — nothing to send',
+          )
+          props.onSaved({
+            fields,
+            queued: true,
+            filesAdded: files().length > 0,
+            files: files(),
+          })
         } else {
           const saved = await updateLedgerEntry(props.business, props.entry, fields, files())
           showToast('Expense updated')
@@ -140,6 +236,7 @@ export default function ExpenseForm(props) {
   // Runs inside the confirmation, which shows whatever it throws.
   async function performDelete({ trashFiles }) {
     setDeleting(true)
+    let queued = false
     try {
       if (props.queued) {
         // Files already in Drive (an upload that got further than the row)
@@ -147,6 +244,9 @@ export default function ExpenseForm(props) {
         if (trashFiles)
           await trashEvidence(props.business, { type: 'expense', evidenceUrl: driveLink() })
         await deleteQueuedEntry(props.queued.id)
+      } else if (changeLater()) {
+        await queueDelete({ businessId: props.business.id, entry: props.entry, trashFiles })
+        queued = true
       } else {
         await deleteLedgerEntry(props.business, props.entry, { trashFiles })
       }
@@ -154,8 +254,14 @@ export default function ExpenseForm(props) {
       setDeleting(false)
       throw new Error(`Couldn't delete: ${err.message}`, { cause: err })
     }
-    showToast(trashFiles ? 'Expense deleted — its files are in the Drive trash' : 'Expense deleted')
-    props.onDeleted()
+    showToast(
+      queued
+        ? 'Marked for deletion — it’s removed from your Sheet when you’re back online'
+        : trashFiles
+          ? 'Expense deleted — its files are in the Drive trash'
+          : 'Expense deleted',
+    )
+    props.onDeleted({ queued })
   }
 
   return (
@@ -163,6 +269,7 @@ export default function ExpenseForm(props) {
       title={
         isEdit ? `Edit expense · ${props.business.name}` : `Log expense · ${props.business.name}`
       }
+      dirty={dirty()}
       onClose={props.onClose}
     >
       <NumberField
@@ -263,6 +370,23 @@ export default function ExpenseForm(props) {
         />
       </Show>
 
+      <Show when={receiptNeeded()}>
+        <p class="receipt-note" role="note">
+          <Icon name="alert" />
+          <span>
+            {receiptRuleText(receiptNeeded())} Attach it now, or add it later from the Ledger — it
+            will be flagged there until you do.
+          </span>
+        </p>
+      </Show>
+
+      <Show when={props.entry?.offline && props.entry.hasEvidence && !props.entry.evidenceUrl}>
+        <p class="att-hint">
+          This entry has files in Drive, which can’t be shown offline. Files you add here are put
+          with them.
+        </p>
+      </Show>
+
       <div class="field">
         <FieldLabel for="expense-notes">Notes (optional)</FieldLabel>
         <input
@@ -299,9 +423,21 @@ export default function ExpenseForm(props) {
         </button>
       </Show>
 
+      <Show when={duplicates()}>
+        <DuplicateDialog
+          matches={duplicates()}
+          noun="expense"
+          onConfirm={() => {
+            setDupAcknowledged(true)
+            handleSave()
+          }}
+          onClose={() => setDuplicates(null)}
+        />
+      </Show>
+
       <Show when={confirmingDelete()}>
         <ConfirmDelete
-          situation={props.queued ? 'unsent' : 'in-sheet'}
+          situation={props.queued ? 'unsent' : changeLater() ? 'queued' : 'in-sheet'}
           noun="expense"
           business={props.business}
           type={'expense'}

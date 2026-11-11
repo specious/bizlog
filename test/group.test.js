@@ -45,3 +45,14 @@ test('undated entries get their own group', () => {
 test('an empty list produces no groups', () => {
   assert.deepEqual(groupByMonth([]), [])
 })
+
+test('entries named as uncounted are listed but left out of the totals', () => {
+  const doomed = { ...expense('2026-11-04', 100), doomed: true }
+  const [group] = groupByMonth(
+    [doomed, expense('2026-11-03', 5), trip('2026-11-02', 10, 0.5)],
+    (e) => e.doomed,
+  )
+  assert.equal(group.entries.length, 3)
+  assert.equal(group.totalAmount, 10)
+  assert.equal(group.totalMiles, 10)
+})

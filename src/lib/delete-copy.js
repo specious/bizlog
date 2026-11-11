@@ -6,6 +6,9 @@
 //   'in-sheet' — its row is in the Sheet; deleting removes the row.
 //   'gone'    — this device remembers an entry whose row is no longer in the
 //               Sheet; only the local record is left to clear.
+//   'queued'  — its row is in the Sheet but the Sheet can't be reached right now
+//               (offline, signed out): the delete waits, marked on this device,
+//               and is made when it can be.
 // `noun` is what the entry is called ('expense', 'trip', 'entry').
 //
 // `files` is about the entry's files in Drive — null when it has none — and
@@ -42,6 +45,20 @@ export function deleteCopy(situation, noun = 'entry', files = null) {
       ],
       confirmLabel: 'Delete',
       busyLabel: 'Deleting…',
+    }
+  }
+  if (situation === 'queued') {
+    return {
+      title: `Delete this ${noun} when you’re back online?`,
+      lead: 'Your Sheet can’t be reached right now, so its row can’t be removed yet.',
+      points: [
+        'It’s marked for deletion on this device, and its row is removed from your Sheet the next time Bizlog can reach it. Until then it stays in the Sheet.',
+        'You can take it back before then (Undo on the entry).',
+        ...fileLines,
+        'Once it’s gone, Google Sheets’ version history (File → Version history) still has the Sheet as it was.',
+      ],
+      confirmLabel: 'Delete when online',
+      busyLabel: 'Saving…',
     }
   }
   return {

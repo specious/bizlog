@@ -14,6 +14,8 @@ import Icon from './Icon.jsx'
 import AttachmentTile from './AttachmentTile.jsx'
 import { previewModeOf, formatBytes, KIND_META, kindOf, displayName } from '../lib/attachments.js'
 import { loadPdf, renderPdfPage } from '../lib/pdf.js'
+import { trackOverlay } from '../lib/router.js'
+import { fadeOut } from '../lib/fade-out.js'
 
 const MAX_TEXT_CHARS = 200_000
 const SWIPE_PX = 60
@@ -50,6 +52,9 @@ export default function AttachmentViewer(props) {
 
   const [zoomed, setZoomed] = createSignal(false)
   const [imageFailed, setImageFailed] = createSignal(false)
+
+  // Back closes the viewer and leaves the form behind it as it was.
+  const releaseOverlay = trackOverlay(() => props.onClose())
 
   const item = () => props.items[props.index]
   // What describes the item: the file itself, or its metadata while the
@@ -156,6 +161,8 @@ export default function AttachmentViewer(props) {
   )
 
   onCleanup(() => {
+    releaseOverlay()
+    fadeOut(root)
     window.removeEventListener('keydown', handleKey, true)
     previouslyFocused?.focus?.()
   })

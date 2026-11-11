@@ -51,7 +51,7 @@ test('expense row: every value lands under the header it belongs to', () => {
   assert.equal(get('Receipt'), '=HYPERLINK("https://drive.example/r","Receipt")')
   assert.equal(get('Notes'), 'rush order')
   assert.equal(get('Logged At'), "'2026-09-18T14:15:00.000Z")
-  assert.equal(get('Entry ID'), 'a1b2c3d4')
+  assert.equal(get('Entry ID'), "'a1b2c3d4", 'forced to text, like the dates')
   assert.equal(get('Edited At'), "'2026-10-01T09:00:00.000Z")
 })
 
@@ -74,8 +74,17 @@ test('mileage row: every value lands under the header it belongs to', () => {
   assert.equal(get('Evidence'), '=HYPERLINK("https://drive.example/e","Evidence")')
   assert.equal(get('Notes'), 'traffic')
   assert.equal(get('Logged At'), "'2026-09-18T08:00:00.000Z")
-  assert.equal(get('Entry ID'), 'c3d4e5f6')
+  assert.equal(get('Entry ID'), "'c3d4e5f6")
   assert.equal(get('Edited At'), '', 'a never-edited entry has no Edited At')
+})
+
+test('an all-digit Entry ID survives the Sheet, leading zeros and all', () => {
+  // Written as a plain cell, Sheets would store "00123456" as the number 123456.
+  const row = buildExpenseRow(expenseFields, null, '00123456', 't')
+  assert.equal(at(EXPENSE_HEADERS, row, 'Entry ID'), "'00123456")
+  // A row from before that fix, already turned into a number, is still found.
+  const legacy = parseExpenseRow(['2026-01-05', 'V', 1, '', '', '', '', '', 't', 123456], [], 2)
+  assert.equal(legacy.id, '00123456')
 })
 
 test('optional cells stay empty rather than holding placeholders', () => {

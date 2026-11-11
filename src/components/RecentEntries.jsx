@@ -2,6 +2,8 @@ import { createSignal, createMemo, createEffect, For, Show } from 'solid-js'
 import { createStore, reconcile, unwrap } from 'solid-js/store'
 import { activeBusiness, online, showToast, state } from '../lib/store.js'
 import { listEntries, patchEntry, deleteQueuedEntry } from '../lib/outbox.js'
+import { listPendingEdits, queueDelete } from '../lib/pending-edits.js'
+import { offlineEntryOf, overlayPendingOnOutbox, pendingLabel } from '../lib/pending-overlay.js'
 import { deleteEntry, deleteSituation, locateSheetEntry } from '../lib/delete-entry.js'
 import { entryEvidenceUrl } from '../lib/evidence.js'
 import { updateBackup } from '../lib/backups.js'
@@ -13,6 +15,7 @@ import EntryFiles from './EntryFiles.jsx'
 import EntryFilesViewer from './EntryFilesViewer.jsx'
 import EntryDetail from './EntryDetail.jsx'
 import ConfirmDelete from './ConfirmDelete.jsx'
+import PendingChange from './PendingChange.jsx'
 import ExpenseForm from './ExpenseForm.jsx'
 import TripForm from './TripForm.jsx'
 
@@ -88,6 +91,8 @@ export default function RecentEntries(props) {
   // What a row's Delete asked about, fixed at that moment (see EntryDetail):
   // { item, situation, sheetEntry, evidenceUrl }, or null.
   const [confirming, setConfirming] = createSignal(null)
+  // The waiting change whose sheet is open (see PendingChange), or null.
+  const [pendingView, setPendingView] = createSignal(null)
 
   function setFilter(next) {
     setFilterSignal(next)
@@ -100,8 +105,17 @@ export default function RecentEntries(props) {
 
   async function refresh(business) {
     const all = await listEntries()
+    // What the person last made each entry is shown, not what the Sheet still
+    // has: changes waiting to be sent are laid over (see pending-overlay.js).
+    const waiting = business ? await listPendingEdits(business.id) : []
     setItems(
-      reconcile(business ? all.filter((i) => i.businessId === business.id) : [], { key: 'id' }),
+      reconcile(
+        overlayPendingOnOutbox(
+          business ? all.filter((i) => i.businessId === business.id) : [],
+          waiting,
+        ),
+        { key: 'id' },
+      ),
     )
   }
 
@@ -143,9 +157,12 @@ export default function RecentEntries(props) {
     props.onChanged?.()
   }
 
-  async function handleDeleted() {
+  async function handleDeleted(result) {
     const id = view().id
-    await deleteQueuedEntry(id)
+    // A delete that is waiting for the Sheet leaves the entry where it is,
+    // marked: the record goes when the row has.
+    if (!result?.queued) await deleteQueuedEntry(id)
+    else props.onQueued?.()
     setEdit(null)
     setView(null)
     await refresh(activeBusiness())
@@ -156,6 +173,12 @@ export default function RecentEntries(props) {
   // record in step with it. New files make its remembered list of files
   // stale, so that is dropped and rebuilt from Drive next time it's shown.
   const afterSheetEdit = async (saved) => {
+    // Kept for later (the Sheet couldn't be reached): the list already shows
+    // it, laid over, and the local record changes once the Sheet has it.
+    if (saved.queued) {
+      await afterEdit()
+      return props.onQueued?.()
+    }
     // The on-device copy, if there is one, follows the edit — details, and
     // any files attached in it — so a rebuild restores what's true now.
     await updateBackup(view().id, { fields: saved.fields, addFiles: saved.files })
@@ -214,9 +237,17 @@ export default function RecentEntries(props) {
       setView({ id: entry.id, version: 0, fromRow: true })
       return setEdit({ kind: 'queued', entry })
     }
-    if (located.phase === 'found') {
+    // A change already waiting for this entry means the next one is folded into
+    // it, not written over the Sheet's row, which that change is about to
+    // update. Likewise when the Sheet can't be asked.
+    if (located.phase === 'found' && !entry.pending) {
       setView({ id: entry.id, version: 0, fromRow: true })
       return setEdit({ kind: 'sheet', entry: located.entry })
+    }
+    if (located.phase === 'unavailable' || (located.phase === 'found' && entry.pending)) {
+      if (entry.pending && entry.pending.status !== 'pending') return setPendingView(entry.pending)
+      setView({ id: entry.id, version: 0, fromRow: true })
+      return setEdit({ kind: 'sheet', entry: offlineEntryOf(entry) })
     }
     if (located.phase === 'missing') {
       showToast(
@@ -237,11 +268,21 @@ export default function RecentEntries(props) {
     const located = await locate(item)
     const entry = stillThere(item.id, status)
     if (!entry) return
-    if (located.phase === 'unavailable' || located.phase === 'failed') {
+    if (entry.pending?.op === 'delete') return setPendingView(entry.pending)
+    if (located.phase === 'failed') {
       return showToast(
         `Couldn’t delete it: ${located.reason}. Deleting a synced entry removes its row from your Sheet, so it has to be able to reach it.`,
         'error',
       )
+    }
+    // The Sheet can't be reached: the delete is kept and made when it can be.
+    if (located.phase === 'unavailable' || (located.phase === 'found' && entry.pending)) {
+      return setConfirming({
+        item: entry,
+        situation: 'queued',
+        sheetEntry: offlineEntryOf(entry),
+        evidenceUrl: entry.evidenceUrl || entryEvidenceUrl(entry),
+      })
     }
     setConfirming({
       item: entry,
@@ -254,6 +295,13 @@ export default function RecentEntries(props) {
   // Runs inside the confirmation, which shows whatever it throws.
   async function performRowDelete({ trashFiles }) {
     const { item, ...asked } = confirming()
+    if (asked.situation === 'queued') {
+      await queueDelete({ businessId: item.businessId, entry: asked.sheetEntry, trashFiles })
+      showToast('Marked for deletion — it’s removed from your Sheet when you’re back online')
+      await refresh(activeBusiness())
+      props.onChanged?.()
+      return props.onQueued?.()
+    }
     await deleteEntry(activeBusiness(), item, { ...asked, trashFiles })
     showToast(trashFiles ? 'Entry deleted — its files are in the Drive trash' : 'Entry deleted')
     await refresh(activeBusiness())
@@ -332,6 +380,7 @@ export default function RecentEntries(props) {
                             : STATUS_TEXT[item.status]
                               ? ` · ${STATUS_TEXT[item.status]}`
                               : ''}
+                          {item.pending ? ` · ${pendingLabel(item.pending)}` : ''}
                         </span>
                       </div>
                       <span class="entry-amount">
@@ -421,14 +470,31 @@ export default function RecentEntries(props) {
         />
       </Show>
 
-      <Show when={view() && !view().fromRow && current() && !edit()}>
+      <Show when={pendingView()}>
+        <PendingChange
+          record={pendingView()}
+          business={activeBusiness()}
+          onClose={() => setPendingView(null)}
+          onChanged={async () => {
+            await refresh(activeBusiness())
+            props.onChanged?.()
+          }}
+          onSync={() => props.onQueued?.()}
+        />
+      </Show>
+
+      <Show when={view() && !view().fromRow && current() && !edit() && !pendingView()}>
         <EntryDetail
           item={current}
           business={activeBusiness()}
           ctx={props.ctx}
           version={view().version}
           onClose={() => setView(null)}
-          onAction={(action) => props.onAction(action, current())}
+          onAction={(action) =>
+            action === 'review'
+              ? setPendingView(current().pending)
+              : props.onAction(action, current())
+          }
           onEdit={(target) =>
             setEdit(target.kind === 'queued' ? { ...target, entry: unwrap(current()) } : target)
           }

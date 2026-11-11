@@ -227,26 +227,60 @@ export async function appendRow(spreadsheetId, tabName, row) {
 // formula's URL, which any other render option would otherwise collapse
 // down to just its calculated display text.
 //
-export async function getValues(spreadsheetId, range, valueRenderOption = 'UNFORMATTED_VALUE') {
+export async function getValues(
+  spreadsheetId,
+  range,
+  valueRenderOption = 'UNFORMATTED_VALUE',
+  { timeoutMs } = {},
+) {
   const params = new URLSearchParams({ valueRenderOption })
   const data = await apiFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?${params}`,
+    timeoutMs ? { timeoutMs } : {},
   )
   return data.values || []
 }
 
+// A whole tab's data rows are one response, and a big history makes that a
+// big one — allow it longer than a single-cell read.
+const TAB_READ_TIMEOUT_MS = 90000
+
 //
-// Fetches every data row (skipping the header) of one tab, in both
-// render modes at once — ledger.js uses `main` for everything except the
-// hyperlink column, which it recovers from `formulas`.
+// Every data row (skipping the header) of one tab, as plain values — one
+// request. The Ledger lists from this; what only the formula pass can give
+// (a receipt's link) is read for one row at a time, when it's wanted (see
+// fetchRow).
 //
-export async function fetchTabRows(spreadsheetId, tabName, columnCount) {
+export async function fetchTabValues(spreadsheetId, tabName, columnCount) {
   const range = `${tabName}!A2:${colLetter(columnCount)}`
+  return getValues(spreadsheetId, range, 'UNFORMATTED_VALUE', { timeoutMs: TAB_READ_TIMEOUT_MS })
+}
+
+// One row, in both render modes at once — `main` for the values, `formulas`
+// for the hyperlink column's URL. Both are [] for a row that has nothing in it.
+export async function fetchRow(spreadsheetId, tabName, rowNumber, columnCount) {
+  const range = `${tabName}!A${rowNumber}:${colLetter(columnCount)}${rowNumber}`
   const [main, formulas] = await Promise.all([
     getValues(spreadsheetId, range, 'UNFORMATTED_VALUE'),
     getValues(spreadsheetId, range, 'FORMULA'),
   ])
-  return { main, formulas }
+  return { main: main[0] ?? [], formulas: formulas[0] ?? [] }
+}
+
+// One column's cells from the first data row down, blanks kept as '' so the
+// array's index is the row's position (index 0 is row 2). Reading just the
+// Entry ID column is how a row is found again after it moved.
+export async function fetchColumn(spreadsheetId, tabName, columnIndex) {
+  const letter = colLetter(columnIndex + 1)
+  const rows = await getValues(
+    spreadsheetId,
+    `${tabName}!${letter}2:${letter}`,
+    'UNFORMATTED_VALUE',
+    {
+      timeoutMs: TAB_READ_TIMEOUT_MS,
+    },
+  )
+  return rows.map((r) => (r[0] === undefined ? '' : r[0]))
 }
 
 export async function updateTabRow(spreadsheetId, tabName, rowNumber, values) {
@@ -362,6 +396,25 @@ export async function listFolderFiles(folderId) {
   return data.files || []
 }
 
+// Everything directly inside a folder, however many — Drive hands back a
+// thousand at a time. Used where a folder can be big (a year of receipts).
+export async function listFolderFilesAll(folderId) {
+  const files = []
+  let pageToken
+  do {
+    const params = new URLSearchParams({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields: 'nextPageToken,files(id,name,mimeType,size)',
+      pageSize: '1000',
+    })
+    if (pageToken) params.set('pageToken', pageToken)
+    const data = await apiFetch(`https://www.googleapis.com/drive/v3/files?${params}`)
+    files.push(...(data.files || []))
+    pageToken = data.nextPageToken
+  } while (pageToken)
+  return files
+}
+
 export async function countFolderFiles(folderId) {
   return (await listFolderFiles(folderId)).length
 }
@@ -402,6 +455,96 @@ export async function ensureHomeFolder() {
   })
   const data = await apiFetch(`https://www.googleapis.com/drive/v3/files?${params}`)
   return data.files?.[0] || createDriveFolder(HOME_FOLDER_NAME)
+}
+
+//
+// The Bizlog home folder if there is one — unlike ensureHomeFolder, never
+// makes it. For looking, not for writing.
+//
+export async function findHomeFolder() {
+  const params = new URLSearchParams({
+    q: `name = '${HOME_FOLDER_NAME}' and mimeType = '${FOLDER_MIME_TYPE}' and trashed = false`,
+    orderBy: 'createdTime',
+    fields: 'files(id)',
+    pageSize: '1',
+  })
+  const data = await apiFetch(`https://www.googleapis.com/drive/v3/files?${params}`)
+  return data.files?.[0] || null
+}
+
+//
+// Small JSON files this app keeps in Drive (the shared list of businesses).
+// Found by name inside a folder, oldest first — if two devices made one at
+// once there are two, and the oldest is the one everybody settles on.
+//
+export async function findFilesByName(folderId, name) {
+  const params = new URLSearchParams({
+    q: `name = '${name.replace(/'/g, "\\'")}' and '${folderId}' in parents and trashed = false`,
+    orderBy: 'createdTime',
+    fields: 'files(id,createdTime,modifiedTime)',
+    pageSize: '20',
+  })
+  const data = await apiFetch(`https://www.googleapis.com/drive/v3/files?${params}`)
+  return data.files || []
+}
+
+export async function readJsonFile(fileId) {
+  const res = await apiRequest(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`)
+  return res.json()
+}
+
+export function createJsonFile(folderId, name, value) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })
+  return uploadEvidence(folderId, blob, name)
+}
+
+export function updateJsonFile(fileId, value) {
+  return apiFetch(
+    `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(value, null, 2),
+    },
+  )
+}
+
+//
+// Who a Drive file or folder is shared with. `emailMessage` goes in the
+// invitation Google sends. Only people are added here (never "anyone with the
+// link"); the roles used are reader and commenter.
+//
+export async function listPermissions(fileId) {
+  const params = new URLSearchParams({
+    fields: 'permissions(id,type,role,emailAddress,displayName)',
+    pageSize: '100',
+    supportsAllDrives: 'true',
+  })
+  const data = await apiFetch(
+    `https://www.googleapis.com/drive/v3/files/${fileId}/permissions?${params}`,
+  )
+  return data.permissions || []
+}
+
+export function createPermission(fileId, { email, role, message }) {
+  const params = new URLSearchParams({
+    sendNotificationEmail: 'true',
+    supportsAllDrives: 'true',
+    fields: 'id,type,role,emailAddress',
+  })
+  if (message) params.set('emailMessage', message)
+  return apiFetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions?${params}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'user', role, emailAddress: email }),
+  })
+}
+
+export function deletePermission(fileId, permissionId) {
+  return apiFetch(
+    `https://www.googleapis.com/drive/v3/files/${fileId}/permissions/${permissionId}?supportsAllDrives=true`,
+    { method: 'DELETE' },
+  )
 }
 
 //

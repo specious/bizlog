@@ -47,6 +47,10 @@ import {
   retryFailedForBusiness,
   syncOutbox,
 } from './lib/outbox.js'
+import { listPendingEdits, retryPendingEdits, syncPendingEdits } from './lib/pending-edits.js'
+import { syncBusinessListIfDue } from './lib/business-sync.js'
+import { goHome, navigate, route } from './lib/router.js'
+import { titleOf, visibleRoute } from './lib/routes.js'
 import { refreshHealth, setRecoveryHandler } from './lib/storage-repair.js'
 import { logActivity } from './lib/activity.js'
 import { describeSync } from './lib/sync-status.js'
@@ -60,6 +64,7 @@ import TripForm from './components/TripForm.jsx'
 import Configuration from './components/Configuration.jsx'
 import StorageRepair from './components/StorageRepair.jsx'
 import Ledger from './components/Ledger.jsx'
+import Summary from './components/Summary.jsx'
 import Toast from './components/Toast.jsx'
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
@@ -76,9 +81,21 @@ function AppCrashed() {
 }
 
 export default function App() {
-  // 'home' | 'configuration' | 'ledger' — see TopBar for the navigation that
-  // moves between them.
-  const [mode, setMode] = createSignal(state.businesses.length === 0 ? 'configuration' : 'home')
+  // 'home' | 'configuration' | 'ledger' | 'summary' — the screen in the address
+  // bar (see router.js), so Back and Forward move between them. See TopBar for
+  // the navigation buttons.
+  // A first visit with no business goes straight to Configuration; it replaces
+  // the entry rather than adding one, so Back doesn't land on a screen that
+  // only says "add a business".
+  if (state.businesses.length === 0 && route() === 'home') {
+    navigate('configuration', { replace: true })
+  }
+  const mode = createMemo(() => visibleRoute(route(), state.businesses.length))
+  const setMode = navigate
+  // What the tab and the browser's history list call this screen.
+  createEffect(() => {
+    document.title = titleOf(mode())
+  })
   const [openSheet, setOpenSheet] = createSignal(null)
   const [refreshTick, setRefreshTick] = createSignal(0)
   const [activityOpen, setActivityOpen] = createSignal(false)
@@ -95,7 +112,15 @@ export default function App() {
 
   async function refreshQueue() {
     const all = await listEntries()
-    const count = (status) => all.filter((i) => i.status === status).length
+    // Changes to entries already in the Sheet that are waiting to be sent count
+    // alongside the entries: to the person, both are "waiting to sync". A change
+    // held back because the Sheet was changed too isn't waiting for a retry — it
+    // waits for the person, and says so on the entry (and in a message when it
+    // happens) — so it isn't counted.
+    const edits = await listPendingEdits()
+    const count = (status) =>
+      all.filter((i) => i.status === status).length +
+      edits.filter((r) => r.status === status).length
     const lastSyncedAt =
       all
         .map((i) => i.syncedAt)
@@ -181,7 +206,13 @@ export default function App() {
     if (state.businesses.length === 0) return
     // Nothing waiting means nothing to explain, and no point in waking
     // Google for it.
-    if (!force && !(await listEntries()).some((i) => i.status !== 'synced')) return
+    if (
+      !force &&
+      !(await listEntries()).some((i) => i.status !== 'synced') &&
+      !(await listPendingEdits()).some((r) => r.status !== 'conflict')
+    ) {
+      return
+    }
 
     const skipped = (why, toastText) => {
       syncSession()
@@ -224,13 +255,29 @@ export default function App() {
         heldBusinessIds,
         onProgress: noteProgress,
       })
+      // Then the changes made to entries that were already in the Sheet: they
+      // go second, so an entry logged and edited offline is in the Sheet by the
+      // time its edit is applied.
+      const edits = await syncPendingEdits(() => state.businesses, {
+        force,
+        heldBusinessIds,
+        onProgress: noteProgress,
+      })
       setLastAttempt({
         at: new Date().toISOString(),
         trigger,
-        result: `${synced} sent, ${failed} failed`,
+        result: `${synced + edits.synced} sent, ${failed + edits.failed} failed${
+          edits.conflicts > 0 ? `, ${edits.conflicts} need a decision` : ''
+        }`,
       })
+      if (edits.conflicts > 0) {
+        showToast(
+          `${edits.conflicts} ${edits.conflicts === 1 ? 'change was' : 'changes were'} held back: the Sheet was changed too. Open the entry to decide.`,
+          'error',
+        )
+      }
       // A failure might be Drive files that vanished mid-pass.
-      if (failed > 0) checkAllHealth(true)
+      if (failed + edits.failed > 0) checkAllHealth(true)
     } catch (err) {
       setLastAttempt({ at: new Date().toISOString(), trigger, result: `Error — ${err.message}` })
       logActivity('error', `Sync (${trigger}) crashed — ${err.message}`)
@@ -270,7 +317,10 @@ export default function App() {
     }
     if (action === 'retry') {
       if (item) await retryEntry(item.id)
-      else await retryAllFailed()
+      else {
+        await retryAllFailed()
+        await retryPendingEdits()
+      }
       setRefreshTick((t) => t + 1)
       return trySync('retry', true)
     }
@@ -284,6 +334,7 @@ export default function App() {
     const onOnline = () => {
       setOnline(true)
       trySync('online')
+      syncBusinessListIfDue()
     }
     const onOffline = () => {
       setOnline(false)
@@ -298,6 +349,7 @@ export default function App() {
       setNow(Date.now())
       trySync('foreground')
       checkAllHealth()
+      syncBusinessListIfDue()
     }
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
@@ -332,6 +384,9 @@ export default function App() {
           logActivity('info', 'Signed in to Google')
           trySync(firstResponse ? 'startup' : 'sign-in')
           checkAllHealth()
+          // Another device may know businesses this one doesn't (and the
+          // other way round).
+          syncBusinessListIfDue()
         }
       } else {
         setProfile(null)
@@ -398,7 +453,8 @@ export default function App() {
           mode={mode()}
           onOpenConfiguration={() => setMode('configuration')}
           onOpenLedger={() => setMode('ledger')}
-          onBack={() => setMode('home')}
+          onOpenSummary={() => setMode('summary')}
+          onBack={goHome}
         />
 
         <Show when={mode() === 'configuration'}>
@@ -406,7 +462,18 @@ export default function App() {
         </Show>
 
         <Show when={mode() === 'ledger'}>
-          <Ledger />
+          <Ledger
+            refreshTick={refreshTick()}
+            onQueued={() => {
+              refreshQueue()
+              trySync('edit')
+            }}
+            onOpenSummary={() => setMode('summary')}
+          />
+        </Show>
+
+        <Show when={mode() === 'summary'}>
+          <Summary onOpenLedger={() => setMode('ledger')} />
         </Show>
 
         <Show when={mode() === 'home'}>
@@ -449,6 +516,10 @@ export default function App() {
                 ctx={syncCtx}
                 onAction={handleAction}
                 onChanged={refreshQueue}
+                onQueued={() => {
+                  refreshQueue()
+                  trySync('edit')
+                }}
               />
             </Show>
           </main>

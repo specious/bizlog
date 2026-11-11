@@ -1,6 +1,8 @@
 import { createSignal, createUniqueId, onMount, onCleanup, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import Icon from './Icon.jsx'
+import { trackOverlay } from '../lib/router.js'
+import { fadeOut } from '../lib/fade-out.js'
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -20,14 +22,20 @@ const FOCUSABLE_SELECTOR =
 // dialog stays, so the person can try again or back out; if it resolves, the
 // dialog closes. Neither button works while it's running.
 //
-// props: title, tone ('danger' | undefined), confirmLabel, busyLabel,
-// onConfirm, onClose, children (what's about to happen).
+// Back, like Escape and Cancel, backs out of it — and does nothing while it's
+// running (see navigation.js).
+//
+// props: title, tone ('danger' | undefined), confirmLabel, cancelLabel
+// (default "Cancel"), busyLabel, onConfirm, onClose, children (what's about
+// to happen).
 //
 export default function ConfirmDialog(props) {
   const titleId = createUniqueId()
   const bodyId = createUniqueId()
   const [working, setWorking] = createSignal(false)
   const [error, setError] = createSignal(null)
+  let backdropEl
+  let pressedOutside = false
   let dialogEl
   let cancelBtn
   let previouslyFocused
@@ -35,6 +43,8 @@ export default function ConfirmDialog(props) {
   function close() {
     if (!working()) props.onClose()
   }
+
+  const releaseOverlay = trackOverlay(close)
 
   async function confirm() {
     if (working()) return
@@ -86,13 +96,27 @@ export default function ConfirmDialog(props) {
   })
 
   onCleanup(() => {
+    releaseOverlay()
+    fadeOut(backdropEl)
     window.removeEventListener('keydown', handleKey, true)
     previouslyFocused?.focus?.()
   })
 
   return (
     <Portal>
-      <div class="sheet-backdrop confirm-backdrop" onClick={close}>
+      <div
+        class="sheet-backdrop confirm-backdrop"
+        ref={backdropEl}
+        // Only a press that began outside counts (see Sheet's tappedOutside).
+        onPointerDown={(e) => {
+          pressedOutside = e.target === e.currentTarget
+        }}
+        onClick={(e) => {
+          const outside = pressedOutside && e.target === e.currentTarget
+          pressedOutside = false
+          if (outside) close()
+        }}
+      >
         <div
           class="sheet confirm"
           ref={dialogEl}
@@ -138,7 +162,7 @@ export default function ConfirmDialog(props) {
               disabled={working()}
               onClick={close}
             >
-              Cancel
+              {props.cancelLabel || 'Cancel'}
             </button>
           </div>
         </div>

@@ -1,14 +1,14 @@
-import { makeId, shortId } from './id.js'
+import { ENTRY_ID_LENGTH, makeId, shortId } from './id.js'
 import { buildExpenseRow, buildMileageRow } from './entry-format.js'
 import { addEvidence, evidenceFolderId, trashEvidence } from './evidence.js'
 import {
   EXPENSE_HEADERS,
   MILEAGE_HEADERS,
-  colLetter,
-  fetchTabRows,
+  fetchColumn,
+  fetchRow,
+  fetchTabValues,
   updateTabRow,
   deleteTabRow,
-  getValues,
 } from './google-api.js'
 
 //
@@ -43,6 +43,7 @@ const EXPENSE_COL = columns(EXPENSE_HEADERS, {
   notes: 'Notes',
   loggedAt: 'Logged At',
   entryId: 'Entry ID',
+  editedAt: 'Edited At',
 })
 
 const MILEAGE_COL = columns(MILEAGE_HEADERS, {
@@ -56,6 +57,7 @@ const MILEAGE_COL = columns(MILEAGE_HEADERS, {
   notes: 'Notes',
   loggedAt: 'Logged At',
   entryId: 'Entry ID',
+  editedAt: 'Edited At',
 })
 
 const EXPENSE_COLUMNS = EXPENSE_HEADERS.length
@@ -76,10 +78,26 @@ function pad(row, length) {
   return out
 }
 
+//
+// An Entry ID as the Sheet hands it back. IDs are written as forced text (see
+// entry-format.js), but a row written before that was a plain cell, and
+// Sheets turns an all-digit ID like "00123456" into the number 123456. IDs are
+// always eight characters, so padding a whole number back out recovers what it
+// was; without this such a row could never be found again.
+//
+function idOf(cell) {
+  if (cell === '' || cell === undefined || cell === null) return null
+  if (typeof cell === 'number' && Number.isInteger(cell) && cell >= 0) {
+    return String(cell).padStart(ENTRY_ID_LENGTH, '0')
+  }
+  return String(cell)
+}
+
 // Both parsers take the same row twice — `mainRow` as read with
 // UNFORMATTED_VALUE (plain values) and `formulaRow` as read with FORMULA
-// (the only way to recover a HYPERLINK's URL) — plus the row's 1-based
-// position in the sheet, which edits and deletes address it by.
+// (the only way to recover a HYPERLINK's URL; pass [] when only the values
+// were read, and `evidenceUrl` is null) — plus the row's 1-based position in
+// the sheet, which edits and deletes address it by.
 export function parseExpenseRow(mainRow, formulaRow, rowNumber) {
   const m = pad(mainRow, EXPENSE_COLUMNS)
   const c = EXPENSE_COL
@@ -87,8 +105,12 @@ export function parseExpenseRow(mainRow, formulaRow, rowNumber) {
     type: 'expense',
     tab: 'Expenses',
     rowNumber,
-    id: m[c.entryId] || null,
+    id: idOf(m[c.entryId]),
     loggedAt: String(m[c.loggedAt] || ''),
+    editedAt: String(m[c.editedAt] || ''),
+    // The Receipt cell holds a HYPERLINK, whose plain value is its label: any
+    // text there means a link exists, even when the link itself wasn't read.
+    hasEvidence: Boolean(m[c.receipt]),
     evidenceUrl: extractHyperlinkUrl(pad(formulaRow, EXPENSE_COLUMNS)[c.receipt]),
     fields: {
       date: String(m[c.date] || ''),
@@ -109,8 +131,10 @@ export function parseMileageRow(mainRow, formulaRow, rowNumber) {
     type: 'mileage',
     tab: 'Mileage',
     rowNumber,
-    id: m[c.entryId] || null,
+    id: idOf(m[c.entryId]),
     loggedAt: String(m[c.loggedAt] || ''),
+    editedAt: String(m[c.editedAt] || ''),
+    hasEvidence: Boolean(m[c.evidence]),
     evidenceUrl: extractHyperlinkUrl(pad(formulaRow, MILEAGE_COLUMNS)[c.evidence]),
     fields: {
       date: String(m[c.date] || ''),
@@ -126,23 +150,32 @@ export function parseMileageRow(mainRow, formulaRow, rowNumber) {
 
 //
 // Every entry that's actually landed in the Sheet — this is the full
-// history, not the local device's recent-activity queue (outbox.js),
-// which only ever holds what hasn't synced yet plus a capped recent
-// tail. Fetched fresh every time the Ledger view opens or refreshes;
-// nothing here is cached client-side between visits.
+// history, not the local device's recent-activity queue (outbox.js), which
+// only ever holds what hasn't synced yet plus a capped recent tail. Read in
+// one request per tab, as plain values: the list needs nothing the formula
+// pass would add, and skipping it halves what is read (a receipt's link is
+// fetched for the one row that's opened — see loadLedgerEntry). Entries come
+// back newest first, with `hasEvidence` saying whether a file is linked but
+// `evidenceUrl` null.
 //
 export async function fetchLedger(business) {
   const [expenses, mileage] = await Promise.all([
-    fetchTabRows(business.spreadsheetId, 'Expenses', EXPENSE_COLUMNS),
-    fetchTabRows(business.spreadsheetId, 'Mileage', MILEAGE_COLUMNS),
+    fetchTabValues(business.spreadsheetId, 'Expenses', EXPENSE_COLUMNS),
+    fetchTabValues(business.spreadsheetId, 'Mileage', MILEAGE_COLUMNS),
   ])
-  const expenseEntries = expenses.main.map((row, i) =>
-    parseExpenseRow(row, expenses.formulas[i] || [], i + 2),
-  )
-  const mileageEntries = mileage.main.map((row, i) =>
-    parseMileageRow(row, mileage.formulas[i] || [], i + 2),
-  )
-  return [...expenseEntries, ...mileageEntries].sort((a, b) =>
+  const entries = [
+    ...expenses.map((row, i) => parseExpenseRow(row, [], i + 2)),
+    ...mileage.map((row, i) => parseMileageRow(row, [], i + 2)),
+  ]
+    // A blank row in the middle of a tab (someone cleared one in the Sheet)
+    // isn't an entry.
+    .filter((e) => e.fields.date || e.id || e.loggedAt)
+  return sortNewestFirst(entries)
+}
+
+// Date, newest first; entries on the same date by when they were logged.
+export function sortNewestFirst(entries) {
+  return [...entries].sort((a, b) =>
     a.fields.date === b.fields.date
       ? b.loggedAt.localeCompare(a.loggedAt)
       : a.fields.date < b.fields.date
@@ -152,67 +185,159 @@ export async function fetchLedger(business) {
 }
 
 //
+// The link to each entry's files, for every row at once — two columns read
+// (the Entry ID and the Receipt/Evidence one, the latter in FORMULA mode, the
+// only way to see a HYPERLINK's address), not a request per entry. Keyed
+// `<type>:<entry id>`, or `<type>:row:<n>` for a row with no ID.
+//
+export async function fetchEvidenceLinks(business) {
+  const links = new Map()
+  for (const [type, linkColumn] of [
+    ['expense', EXPENSE_COL.receipt],
+    ['mileage', MILEAGE_COL.evidence],
+  ]) {
+    const [ids, formulas] = await Promise.all([
+      fetchColumn(business.spreadsheetId, TAB_OF[type], idColumnOf(type)),
+      fetchColumn(business.spreadsheetId, TAB_OF[type], linkColumn, 'FORMULA'),
+    ])
+    formulas.forEach((cell, i) => {
+      const url = extractHyperlinkUrl(cell)
+      if (url) links.set(evidenceKey(type, idOf(ids[i]), i + 2), url)
+    })
+  }
+  return links
+}
+
+export const evidenceKey = (type, id, rowNumber) => `${type}:${id ?? `row:${rowNumber}`}`
+
+const TAB_OF = { expense: 'Expenses', mileage: 'Mileage' }
+const columnCountOf = (type) => (type === 'expense' ? EXPENSE_COLUMNS : MILEAGE_COLUMNS)
+const idColumnOf = (type) => (type === 'expense' ? EXPENSE_COL.entryId : MILEAGE_COL.entryId)
+const parserOf = (type) => (type === 'expense' ? parseExpenseRow : parseMileageRow)
+
+// The row at a position, in full — values and the hyperlink's URL. Null when
+// the row has nothing in it.
+async function readRow(business, type, rowNumber) {
+  const { main, formulas } = await fetchRow(
+    business.spreadsheetId,
+    TAB_OF[type],
+    rowNumber,
+    columnCountOf(type),
+  )
+  return main.length === 0 ? null : parserOf(type)(main, formulas, rowNumber)
+}
+
+//
+// One entry, in full, from the row an index entry (see fetchLedger) points at.
+// This is what an edit form is opened with: fresh from the Sheet, with the
+// receipt's link, rather than from a list that may be minutes old. The row is
+// checked to be the entry that was asked for — if it has moved (or is gone) it
+// is looked for by ID, and null means it isn't in the Sheet.
+//
+export async function loadLedgerEntry(business, ref) {
+  if (ref.rowNumber) {
+    const row = await readRow(business, ref.type, ref.rowNumber)
+    if (row && (!ref.id || row.id === ref.id)) return row
+  }
+  return ref.id ? findLedgerEntry(business, ref.type, ref.id) : null
+}
+
+//
 // One entry, found by the Entry ID its row was written with (the short id
 // the outbox entry has — see syncOne). This is how the home screen asks
 // "is this really in the Sheet, and where?" and gets the row's own values
 // for editing. Null when no row carries that id: it was deleted, or the
 // entry predates Entry IDs, or it never actually made it.
 //
+// Only the Entry ID column is read to look, then the one row — not the whole
+// tab twice over.
+//
 export async function findLedgerEntry(business, type, entryId) {
-  const isExpense = type === 'expense'
-  const tab = isExpense ? 'Expenses' : 'Mileage'
-  const { main, formulas } = await fetchTabRows(
-    business.spreadsheetId,
-    tab,
-    isExpense ? EXPENSE_COLUMNS : MILEAGE_COLUMNS,
-  )
-  const idColumn = isExpense ? EXPENSE_COL.entryId : MILEAGE_COL.entryId
-  const index = main.findIndex((row) => String(row[idColumn] ?? '') === entryId)
+  const ids = await fetchColumn(business.spreadsheetId, TAB_OF[type], idColumnOf(type))
+  const index = ids.findIndex((cell) => idOf(cell) === entryId)
   if (index === -1) return null
-  return (isExpense ? parseExpenseRow : parseMileageRow)(
-    main[index],
-    formulas[index] || [],
-    index + 2,
-  )
+  return readRow(business, type, index + 2)
+}
+
+const isNumber = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-6
+const isText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
+
+// Whether two sets of an entry's fields say the same thing. The Sheet hands
+// numbers back as numbers and a form holds them as typed ("12.50"), so those
+// are compared as numbers; text is compared as written, minus stray spaces.
+export function sameFields(type, a, b) {
+  const numeric = type === 'expense' ? ['amount'] : ['miles', 'rate']
+  const text =
+    type === 'expense'
+      ? ['date', 'vendor', 'category', 'paymentMethod', 'description', 'notes']
+      : ['date', 'from', 'to', 'purpose', 'notes']
+  return numeric.every((k) => isNumber(a?.[k], b?.[k])) && text.every((k) => isText(a?.[k], b?.[k]))
+}
+
+export class RowGoneError extends Error {
+  constructor() {
+    super('This entry is no longer in your Sheet — it was deleted there')
+    this.name = 'RowGoneError'
+  }
+}
+
+export class RowChangedError extends Error {
+  constructor() {
+    super(
+      'This entry was changed in the Sheet after it was opened here, so nothing was saved. Close it and open it again to see the current version.',
+    )
+    this.name = 'RowChangedError'
+  }
 }
 
 //
 // Rows can move: the user (or anyone else with access) can sort, filter,
 // insert, or delete rows directly in the Sheet at any time, including
-// while this app has the Ledger open. Before writing to a row this app
-// last saw at a given position, it re-reads just that row's Entry ID
-// cell to confirm the row is still what it thinks it is — cheap (one
-// cell), and it turns "silently overwrote a stranger's row" into a clear
-// error asking the user to refresh instead.
+// while this app has the Ledger open. And they can be edited there. So before
+// writing to or deleting a row, it's read afresh and checked to be the entry
+// that was opened:
+//   - looked at where it was last seen; if the Entry ID there is something
+//     else (or nothing), it's found again by its ID, wherever it has gone;
+//   - then compared with what was opened. If it's different, someone changed
+//     it since, and writing the person's version over theirs would silently
+//     lose their change — so nothing is written and the person is told.
+// Returns the row as it is now (its position, and the receipt link as it now
+// stands), which is what the write must use.
 //
-// Entries from before this app tracked an Entry ID have nothing to check
-// against; those proceed on the older, position-only assumption.
+// Entries from before this app tracked an Entry ID have no ID to find them by;
+// those are only checked where they were seen — still compared, so a sort that
+// slid other data into that position is caught by the content not matching.
 //
 // This narrows the window rather than closing it — there's still a gap
 // between this check returning and the write that follows it, same as
 // any check-then-act sequence not wrapped in a database transaction.
 // Sheets has no row-level locking primitive this app could use to close
-// that gap entirely. In practice the window is one HTTP round trip, and
-// the alternative (no check at all) is a silent wrong-row overwrite on
+// that gap entirely. In practice the window is a round trip, and the
+// alternative (no check at all) is a silent wrong-row overwrite on
 // every conflict instead of just the rare unlucky-timing one.
 //
-async function verifyRowUnmoved(business, entry) {
-  if (!entry.id) return true
-  const idIndex = entry.type === 'expense' ? EXPENSE_COL.entryId : MILEAGE_COL.entryId
-  const idColumn = colLetter(idIndex + 1)
-  const values = await getValues(
-    business.spreadsheetId,
-    `${entry.tab}!${idColumn}${entry.rowNumber}`,
-    'UNFORMATTED_VALUE',
-  )
-  return (values?.[0]?.[0] || null) === entry.id
+// `entry.editedAt` is compared only when the entry has one (an entry read from
+// the Sheet does; one rebuilt from this device's own record doesn't).
+//
+export async function resolveRow(business, entry) {
+  let current = null
+  if (entry.rowNumber) {
+    const row = await readRow(business, entry.type, entry.rowNumber)
+    if (row && (entry.id ? row.id === entry.id : true)) current = row
+  }
+  if (!current && entry.id) current = await findLedgerEntry(business, entry.type, entry.id)
+  if (!current) throw new RowGoneError()
+
+  const unchanged =
+    sameFields(entry.type, entry.fields, current.fields) &&
+    (!entry.loggedAt || entry.loggedAt === current.loggedAt) &&
+    (entry.editedAt === undefined || entry.editedAt === current.editedAt)
+  if (!unchanged) throw new RowChangedError()
+  return current
 }
 
-const ROW_MOVED_MESSAGE =
-  'This entry has moved in the Sheet since it was loaded — refresh and try again'
-
 export async function updateLedgerEntry(business, entry, newFields, newFiles = []) {
-  if (!(await verifyRowUnmoved(business, entry))) throw new Error(ROW_MOVED_MESSAGE)
+  const current = await resolveRow(business, entry)
 
   // A legacy row (predating the Entry ID column) has no id yet. Since
   // saving an edit rewrites the whole row regardless, this is a natural
@@ -230,22 +355,22 @@ export async function updateLedgerEntry(business, entry, newFields, newFiles = [
   // supposed to be one obviously-shared identifier (every existing
   // Entry ID cell holds the short form — see id.js — and
   // buildEvidenceFilename shortens whatever id it's given regardless).
-  const entryId = entry.id || shortId(makeId())
+  const entryId = current.id || shortId(makeId())
 
   const evidenceUrl = await addEvidence(
-    evidenceFolderId(business, entry.type),
-    { id: entryId, type: entry.type, fields: newFields },
-    entry.evidenceUrl,
+    evidenceFolderId(business, current.type),
+    { id: entryId, type: current.type, fields: newFields },
+    current.evidenceUrl,
     newFiles,
   )
 
   const editedAt = new Date().toISOString()
   const row =
-    entry.type === 'expense'
-      ? buildExpenseRow(newFields, evidenceUrl, entryId, entry.loggedAt, editedAt)
-      : buildMileageRow(newFields, evidenceUrl, entryId, entry.loggedAt, editedAt)
-  await updateTabRow(business.spreadsheetId, entry.tab, entry.rowNumber, row)
-  return { evidenceUrl }
+    current.type === 'expense'
+      ? buildExpenseRow(newFields, evidenceUrl, entryId, current.loggedAt, editedAt)
+      : buildMileageRow(newFields, evidenceUrl, entryId, current.loggedAt, editedAt)
+  await updateTabRow(business.spreadsheetId, current.tab, current.rowNumber, row)
+  return { evidenceUrl, rowNumber: current.rowNumber, editedAt }
 }
 
 //
@@ -256,14 +381,14 @@ export async function updateLedgerEntry(business, entry, newFields, newFiles = [
 // deleting the row first would leave files nothing points to.
 //
 export async function deleteLedgerEntry(business, entry, { trashFiles = false } = {}) {
-  if (!(await verifyRowUnmoved(business, entry))) throw new Error(ROW_MOVED_MESSAGE)
+  const current = await resolveRow(business, entry)
   let trashed = false
-  if (trashFiles && entry.evidenceUrl) {
-    await trashEvidence(business, entry)
+  if (trashFiles && current.evidenceUrl) {
+    await trashEvidence(business, current)
     trashed = true
   }
   try {
-    await deleteTabRow(business.spreadsheetId, entry.tab, entry.rowNumber)
+    await deleteTabRow(business.spreadsheetId, current.tab, current.rowNumber)
   } catch (err) {
     if (!trashed) throw err
     throw new Error(

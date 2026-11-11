@@ -1,50 +1,133 @@
-import { createSignal, createMemo, createEffect, For, Show } from 'solid-js'
-import { state, session, activeBusiness, storageHealth } from '../lib/store.js'
+import { createSignal, createMemo, createEffect, onCleanup, For, Show, untrack } from 'solid-js'
+import { state, session, activeBusiness, storageHealth, online, showToast } from '../lib/store.js'
 import { signIn } from '../lib/google-auth.js'
-import { fetchLedger } from '../lib/ledger.js'
+import { fetchLedger, loadLedgerEntry } from '../lib/ledger.js'
+import { loadLedgerCache, saveLedgerCache } from '../lib/ledger-cache.js'
+import { listPendingEdits } from '../lib/pending-edits.js'
+import { overlayPending, pendingLabel } from '../lib/pending-overlay.js'
+import { missingReceipt } from '../lib/receipts.js'
 import { monthKey, groupByMonth } from '../lib/group.js'
 import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
+import { formatAgo } from '../lib/sync-status.js'
 import TypeFilter from './TypeFilter.jsx'
 import ExpenseForm from './ExpenseForm.jsx'
 import TripForm from './TripForm.jsx'
+import PendingChange from './PendingChange.jsx'
 import StorageNotice from './StorageNotice.jsx'
 import Icon from './Icon.jsx'
+import SignInLink from './SignInLink.jsx'
 
-export default function Ledger() {
+// How many rows are drawn at first, and how many more each time the end of
+// the list scrolls into view. The list is only ever as long as the person has
+// scrolled, so a business with years of history opens as fast as one with a
+// month of it.
+const PAGE_SIZE = 50
+
+//
+// Everything logged for the active business, as the Sheet has it — newest
+// first, by month, with each month's total.
+//
+// It's read in one request per tab (see fetchLedger) and kept on this device
+// (ledger-cache.js): the copy saved last time is shown straight away while the
+// fresh one loads, and it's what's shown when there's no connection, with a
+// line saying how old it is. An entry is read again from the Sheet, in full,
+// when it's opened — the list never has to be trusted for what's about to be
+// edited. Changes made while the Sheet couldn't be reached are laid over the
+// list (see pending-overlay.js) so it shows what the person last made it.
+//
+export default function Ledger(props) {
   const [entries, setEntries] = createSignal([])
+  const [pending, setPending] = createSignal([])
+  // { fetchedAt, live } — whether what's shown was just read, or is the saved copy.
+  const [source, setSource] = createSignal(null)
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal(null)
   const [search, setSearch] = createSignal('')
   const [typeFilter, setTypeFilter] = createSignal('all')
+  const [needsReceiptOnly, setNeedsReceiptOnly] = createSignal(false)
   const [expanded, setExpanded] = createSignal(new Set())
+  const [limit, setLimit] = createSignal(PAGE_SIZE)
+  // The entry whose form is open, as the form wants it (see openEntry); the one
+  // being read from the Sheet to open (so a second tap can't start a second
+  // read); and the waiting change whose sheet is open.
   const [editingEntry, setEditingEntry] = createSignal(null)
+  const [opening, setOpening] = createSignal(null)
+  const [pendingView, setPendingView] = createSignal(null)
+  let loadRun = 0
+
+  const reachable = () => online() && state.signedIn
+
+  async function refreshPending() {
+    const business = activeBusiness()
+    setPending(business ? await listPendingEdits(business.id) : [])
+  }
 
   async function load() {
     const business = activeBusiness()
     if (!business) return
-    setLoading(true)
+    const run = ++loadRun
     setError(null)
+    refreshPending()
+
+    // The saved copy first, so there's something to look at while the fresh one
+    // loads — and when there's nothing to load it from.
+    const cached = await loadLedgerCache(business.id)
+    if (run !== loadRun) return
+    if (cached && entries().length === 0) {
+      setEntries(cached.entries)
+      setSource({ fetchedAt: cached.fetchedAt, live: false })
+      openNewest(cached.entries)
+    }
+    if (!reachable()) return
+
+    setLoading(true)
     try {
       const data = await fetchLedger(business)
+      if (run !== loadRun) return
       setEntries(data)
-      const firstKey = data[0] && monthKey(data[0].fields.date)
-      if (firstKey) setExpanded(new Set([firstKey]))
+      setSource({ fetchedAt: new Date().toISOString(), live: true })
+      openNewest(data)
+      saveLedgerCache(business.id, data)
     } catch (err) {
-      setError(err.message)
+      if (run === loadRun) setError(err.message)
     }
-    setLoading(false)
+    if (run === loadRun) setLoading(false)
   }
 
-  // Reacts to sign-in rather than guessing with a timer: this fires
-  // once on mount if already signed in, and again the moment signIn()
-  // elsewhere actually completes — the auth callback flips
-  // state.signedIn, which is this effect's only tracked dependency.
+  const openNewest = (list) => {
+    const firstKey = list[0] && monthKey(list[0].fields.date)
+    if (firstKey && expanded().size === 0) setExpanded(new Set([firstKey]))
+  }
+
+  // Reacts to sign-in and to going back online rather than guessing with a
+  // timer: this fires once on mount, and again the moment either changes.
   createEffect(() => {
-    if (state.signedIn) load()
+    activeBusiness()
+    state.signedIn
+    online()
+    untrack(load)
+  })
+  onCleanup(() => loadRun++)
+
+  // A sync pass reports progress often, and each report would otherwise cost a
+  // full re-read of the Ledger. Only the waiting changes are looked at again —
+  // and the Ledger is re-read when one of them has been sent, since the Sheet
+  // is now different.
+  createEffect(() => {
+    props.refreshTick
+    untrack(async () => {
+      const before = pending().length
+      await refreshPending()
+      if (pending().length < before && reachable()) load()
+    })
   })
 
   // Google's raw error is no help when the cause is already named above.
   const driveProblem = () => storageHealth()[activeBusiness()?.id]?.diagnosis.status === 'problem'
+
+  // The entries as the person last left them: waiting changes laid over what
+  // the Sheet has.
+  const shown = createMemo(() => overlayPending(entries(), pending()))
 
   function matchesSearch(e, q) {
     if (!q) return true
@@ -55,10 +138,17 @@ export default function Ledger() {
     return haystack.toLowerCase().includes(q)
   }
 
+  const doomed = (e) => e.pending?.op === 'delete'
+  const needsReceipt = (e) => !doomed(e) && missingReceipt(e) !== null
+  const filtering = () => search().trim() !== '' || needsReceiptOnly()
+
   const filtered = createMemo(() => {
     const q = search().trim().toLowerCase()
-    return entries().filter(
-      (e) => (typeFilter() === 'all' || e.type === typeFilter()) && matchesSearch(e, q),
+    return shown().filter(
+      (e) =>
+        (typeFilter() === 'all' || e.type === typeFilter()) &&
+        matchesSearch(e, q) &&
+        (!needsReceiptOnly() || needsReceipt(e)),
     )
   })
 
@@ -66,7 +156,9 @@ export default function Ledger() {
   // search — the numbers answer "what would I get if I tapped this".
   const typeCounts = createMemo(() => {
     const q = search().trim().toLowerCase()
-    const matching = entries().filter((e) => matchesSearch(e, q))
+    const matching = shown().filter(
+      (e) => matchesSearch(e, q) && (!needsReceiptOnly() || needsReceipt(e)),
+    )
     return {
       all: matching.length,
       expense: matching.filter((e) => e.type === 'expense').length,
@@ -74,7 +166,63 @@ export default function Ledger() {
     }
   })
 
-  const groups = createMemo(() => groupByMonth(filtered()))
+  const receiptCount = createMemo(() => shown().filter(needsReceipt).length)
+
+  // Months, with totals over everything in them; then only as many rows as
+  // have been scrolled to. A collapsed month costs a row (its header); an open
+  // one its entries. A change of search or filter starts from the top again.
+  const groups = createMemo(() => groupByMonth(filtered(), doomed))
+  createEffect(() => {
+    search()
+    typeFilter()
+    needsReceiptOnly()
+    setLimit(PAGE_SIZE)
+  })
+
+  const isOpen = (key) => filtering() || expanded().has(key)
+
+  const page = createMemo(() => {
+    let budget = limit()
+    const out = []
+    for (const group of groups()) {
+      if (budget <= 0) return { groups: out, more: true }
+      budget--
+      const open = isOpen(group.key)
+      const rows = open ? group.entries.slice(0, budget) : []
+      budget -= rows.length
+      out.push({ group, rows, truncated: open && rows.length < group.entries.length })
+      if (open && rows.length < group.entries.length) return { groups: out, more: true }
+    }
+    return { groups: out, more: false }
+  })
+
+  // The end of the list coming into view loads the next page. Where the browser
+  // can't say (no IntersectionObserver) a button does the same.
+  const canObserve = typeof IntersectionObserver !== 'undefined'
+  let observer
+  let endEl
+  const watchEnd = (el) => {
+    if (!canObserve) return
+    endEl = el
+    observer?.disconnect()
+    observer = new IntersectionObserver(
+      (hits) => {
+        if (hits.some((h) => h.isIntersecting)) setLimit((n) => n + PAGE_SIZE)
+      },
+      { rootMargin: '600px 0px' },
+    )
+    observer.observe(el)
+  }
+  onCleanup(() => observer?.disconnect())
+  // A page that doesn't push the end out of view (a tall screen, short rows)
+  // would never be reported as newly visible, so look again after each one.
+  createEffect(() => {
+    page()
+    if (endEl && observer) {
+      observer.unobserve(endEl)
+      observer.observe(endEl)
+    }
+  })
 
   function toggleMonth(key) {
     const next = new Set(expanded())
@@ -83,14 +231,66 @@ export default function Ledger() {
     setExpanded(next)
   }
 
+  //
+  // Opening a row. When the Sheet can be reached the entry is read from it
+  // fresh — values and the receipt's link — which is also what notices a row
+  // that has gone or moved. Otherwise the form opens from what the list has
+  // (`offline`), and its changes wait to be sent. A change already waiting for
+  // the entry also goes that way, so a second edit folds into the first.
+  //
+  async function openEntry(entry) {
+    if (opening()) return
+    if (entry.pending && entry.pending.status !== 'pending') {
+      return setPendingView(entry.pending)
+    }
+    if (doomed(entry)) return setPendingView(entry.pending)
+
+    if (reachable() && !entry.pending) {
+      setOpening(entry)
+      try {
+        const fresh = await loadLedgerEntry(activeBusiness(), entry)
+        if (!fresh) {
+          showToast('That entry is no longer in your Sheet — the list has been refreshed.', 'error')
+          return load()
+        }
+        return setEditingEntry(fresh)
+      } catch (err) {
+        return showToast(`Couldn’t open it: ${err.message}`, 'error')
+      } finally {
+        setOpening(null)
+      }
+    }
+    if (!entry.id) {
+      return showToast(
+        'This entry was logged before entries had IDs, so it can only be changed while you’re online.',
+        'error',
+      )
+    }
+    // Plain fields, not the row as shown: a waiting change is what the form
+    // is meant to start from, and the form folds the next one into it.
+    setEditingEntry({ ...entry, offline: true })
+  }
+
   function handleClosedEdit() {
     setEditingEntry(null)
   }
 
-  async function handleSavedEdit() {
+  async function handleSavedEdit(result) {
     setEditingEntry(null)
-    await load()
+    await refreshPending()
+    if (result?.queued) props.onQueued?.()
+    else await load()
   }
+
+  async function handleDeleted(result) {
+    setEditingEntry(null)
+    await refreshPending()
+    if (result?.queued) props.onQueued?.()
+    else await load()
+  }
+
+  const title = (e) =>
+    e.type === 'expense' ? e.fields.vendor : `${e.fields.from} → ${e.fields.to}`
 
   return (
     <main class="ledger">
@@ -104,7 +304,7 @@ export default function Ledger() {
           </Show>
           <p>
             {session().state === 'expired'
-              ? 'Your sign-in timed out. Sign in again to view and edit everything you’ve logged.'
+              ? 'Your sign-in timed out. Sign in again to refresh and edit everything you’ve logged.'
               : 'Sign in with Google to view and edit everything you’ve logged.'}
           </p>
           <button
@@ -122,7 +322,7 @@ export default function Ledger() {
         </div>
       </Show>
 
-      <Show when={state.signedIn}>
+      <Show when={entries().length > 0 || state.signedIn}>
         <div class="ledger-toolbar">
           <input
             type="text"
@@ -133,14 +333,52 @@ export default function Ledger() {
             aria-label="Search entries"
           />
           <TypeFilter value={typeFilter()} onChange={setTypeFilter} counts={typeCounts()} />
+          <div class="filter-row">
+            <button
+              type="button"
+              class="flag-toggle"
+              classList={{ 'is-active': needsReceiptOnly() }}
+              aria-pressed={needsReceiptOnly()}
+              disabled={receiptCount() === 0 && !needsReceiptOnly()}
+              onClick={() => setNeedsReceiptOnly(!needsReceiptOnly())}
+              title="Expenses the IRS expects a receipt for, that don't have one"
+            >
+              <Icon name="alert" /> Needs receipt <span class="seg-count">{receiptCount()}</span>
+            </button>
+            <button type="button" class="flag-toggle" onClick={() => props.onOpenSummary?.()}>
+              <Icon name="summary" /> Year summary
+            </button>
+          </div>
         </div>
 
         <Show when={activeBusiness()}>
           <StorageNotice businessId={activeBusiness().id} />
         </Show>
 
-        <Show when={loading()}>
+        <Show when={source() && !source().live}>
+          <p class="ledger-stale" role="status">
+            <Icon name={online() ? 'key' : 'wifi-off'} />
+            <span>
+              Showing the copy saved {formatAgo(source().fetchedAt)}.{' '}
+              {online() ? (
+                <SignInLink>Sign in to refresh it.</SignInLink>
+              ) : (
+                'You’re offline — changes you make are sent when you’re back.'
+              )}
+            </span>
+          </p>
+        </Show>
+
+        <Show when={loading() && entries().length === 0}>
           <p class="empty-hint">Loading your ledger…</p>
+        </Show>
+        <Show when={loading() && entries().length > 0}>
+          <p class="ledger-updating" role="status">
+            <span class="create-progress-icon">
+              <Icon name="sync" />
+            </span>{' '}
+            Updating…
+          </p>
         </Show>
 
         <Show when={error() && !driveProblem()}>
@@ -152,23 +390,28 @@ export default function Ledger() {
           </div>
         </Show>
 
-        <Show when={!loading() && !error() && entries().length === 0}>
+        <Show when={!loading() && !error() && entries().length === 0 && source()?.live}>
           <p class="empty-hint">Nothing logged yet for this business.</p>
         </Show>
 
-        <Show when={!loading() && !error() && entries().length > 0 && filtered().length === 0}>
-          <p class="empty-hint">No entries match that search.</p>
+        <Show when={entries().length > 0 && filtered().length === 0}>
+          <p class="empty-hint">
+            {needsReceiptOnly() && search().trim() === ''
+              ? 'Every expense that needs a receipt has one.'
+              : 'No entries match that search.'}
+          </p>
         </Show>
 
-        <For each={groups()}>
-          {(group) => (
+        <For each={page().groups}>
+          {({ group, rows, truncated }) => (
             <section class="month-group">
               <button
                 type="button"
                 class="month-header"
                 onClick={() => toggleMonth(group.key)}
-                aria-expanded={expanded().has(group.key)}
+                aria-expanded={isOpen(group.key)}
                 aria-controls={`month-panel-${group.key}`}
+                disabled={filtering()}
               >
                 <span class="month-header-title">
                   <span class="month-chevron">
@@ -182,15 +425,18 @@ export default function Ledger() {
                 </span>
               </button>
 
-              <Show when={expanded().has(group.key)}>
+              <Show when={isOpen(group.key)}>
                 <ul class="entry-list" id={`month-panel-${group.key}`}>
-                  <For each={group.entries}>
+                  <For each={rows}>
                     {(entry) => (
                       <li>
                         <button
                           type="button"
                           class="entry-row entry-row-button"
-                          onClick={() => setEditingEntry(entry)}
+                          classList={{ 'is-doomed': doomed(entry) }}
+                          aria-busy={opening() === entry || undefined}
+                          disabled={opening() !== null && opening() !== entry}
+                          onClick={() => openEntry(entry)}
                         >
                           <span
                             class={`entry-icon ${entry.type === 'expense' ? '' : 'entry-icon-trip'}`}
@@ -198,17 +444,43 @@ export default function Ledger() {
                             <Icon name={entry.type === 'expense' ? 'expense' : 'trip'} />
                           </span>
                           <div class="entry-main">
-                            <span class="entry-title">
-                              {entry.type === 'expense'
-                                ? entry.fields.vendor
-                                : `${entry.fields.from} → ${entry.fields.to}`}
-                            </span>
+                            <span class="entry-title">{title(entry)}</span>
                             <span class="entry-sub">
                               {formatDateShort(entry.fields.date)}
                               {entry.type === 'expense' && entry.fields.category
                                 ? ` · ${entry.fields.category}`
                                 : ''}
                             </span>
+                            <Show when={entry.pending || needsReceipt(entry)}>
+                              <span class="entry-flags">
+                                <Show when={entry.pending}>
+                                  <span
+                                    class="entry-flag"
+                                    data-tone={
+                                      entry.pending.status === 'conflict' ||
+                                      entry.pending.status === 'error'
+                                        ? 'error'
+                                        : 'wait'
+                                    }
+                                  >
+                                    <Icon
+                                      name={
+                                        entry.pending.status === 'conflict' ||
+                                        entry.pending.status === 'error'
+                                          ? 'alert'
+                                          : 'clock'
+                                      }
+                                    />
+                                    {pendingLabel(entry.pending)}
+                                  </span>
+                                </Show>
+                                <Show when={needsReceipt(entry)}>
+                                  <span class="entry-flag" data-tone="warn">
+                                    <Icon name="alert" /> Needs receipt
+                                  </span>
+                                </Show>
+                              </span>
+                            </Show>
                           </div>
                           <span class="entry-amount">
                             {entry.type === 'expense'
@@ -216,17 +488,37 @@ export default function Ledger() {
                               : formatMiles(entry.fields.miles)}
                           </span>
                           <span class="entry-edit-chevron">
-                            <Icon name="chevron-right" />
+                            <Icon name={opening() === entry ? 'sync' : 'chevron-right'} />
                           </span>
                         </button>
                       </li>
                     )}
                   </For>
                 </ul>
+                <Show when={truncated}>
+                  <p class="month-more">More of {group.label} below…</p>
+                </Show>
               </Show>
             </section>
           )}
         </For>
+
+        <Show when={page().more}>
+          <div class="ledger-end" ref={watchEnd}>
+            <Show when={!canObserve}>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                onClick={() => setLimit((n) => n + PAGE_SIZE)}
+              >
+                Show more
+              </button>
+            </Show>
+            <Show when={canObserve}>
+              <span class="empty-hint">Loading more…</span>
+            </Show>
+          </div>
+        </Show>
       </Show>
 
       <Show when={editingEntry()?.type === 'expense'}>
@@ -235,7 +527,7 @@ export default function Ledger() {
           entry={editingEntry()}
           onClose={handleClosedEdit}
           onSaved={handleSavedEdit}
-          onDeleted={handleSavedEdit}
+          onDeleted={handleDeleted}
         />
       </Show>
       <Show when={editingEntry()?.type === 'mileage'}>
@@ -244,7 +536,16 @@ export default function Ledger() {
           entry={editingEntry()}
           onClose={handleClosedEdit}
           onSaved={handleSavedEdit}
-          onDeleted={handleSavedEdit}
+          onDeleted={handleDeleted}
+        />
+      </Show>
+      <Show when={pendingView()}>
+        <PendingChange
+          record={pendingView()}
+          business={activeBusiness()}
+          onClose={() => setPendingView(null)}
+          onChanged={refreshPending}
+          onSync={() => props.onQueued?.()}
         />
       </Show>
     </main>

@@ -89,8 +89,9 @@ export default function RemoveBusiness(props) {
     <Sheet title={`Remove ${business()?.name ?? 'business'}?`} onClose={close}>
       <Show when={business()}>
         <p class="remove-lead">
-          Bizlog will stop tracking this business. Choose what happens to its folder and Sheet in
-          Google Drive:
+          Bizlog will stop tracking this business — on every device you use it on, since your list
+          of businesses is kept in your Google Drive. Choose what happens to its folder and Sheet
+          there:
         </p>
 
         <fieldset class="remove-choices">
