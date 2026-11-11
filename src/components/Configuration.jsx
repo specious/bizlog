@@ -11,6 +11,7 @@ import {
 import { signIn, signOut, isSignedIn } from '../lib/google-auth.js'
 import { provisionBusiness, verifySpreadsheet, verifyFolder } from '../lib/google-api.js'
 import { exportConfigBlob, parseConfigImport } from '../lib/config.js'
+import { listEntries } from '../lib/outbox.js'
 import {
   backupStats,
   backupsEnabled,
@@ -23,6 +24,7 @@ import { makeId } from '../lib/id.js'
 import { initials } from '../lib/format.js'
 import FieldLabel from './FieldLabel.jsx'
 import RemoveBusiness from './RemoveBusiness.jsx'
+import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
 
 const EMPTY_MANUAL = {
@@ -40,10 +42,17 @@ export default function Configuration() {
   const [manual, setManual] = createSignal({ ...EMPTY_MANUAL })
   const [verifying, setVerifying] = createSignal(false)
   const [removingId, setRemovingId] = createSignal(null)
+  // Which confirmation is open: 'backups-off', 'free-space', or null.
+  const [confirming, setConfirming] = createSignal(null)
+  // A config file that's been read and checked, waiting for a yes.
+  const [pendingImport, setPendingImport] = createSignal(null)
 
   // What's being kept on this device, re-read whenever it changes.
   const [stats] = createResource(backupsTick, () => backupStats())
   const [freeing, setFreeing] = createSignal(false)
+  // What the free-space question was asked about. The live stats change as
+  // the copies are deleted, and the dialog must not rewrite itself mid-way.
+  const [freeSnapshot, setFreeSnapshot] = createSignal(null)
 
   function handleToggleBackups(e) {
     const on = e.currentTarget.checked
@@ -54,34 +63,24 @@ export default function Configuration() {
     }
     // The box stays as it was until the person has been told what it means.
     e.currentTarget.checked = true
-    const ok = window.confirm(
-      'Turn off receipt backups?\n\n' +
-        'From now on, once a receipt has been sent to Google Drive, Bizlog will not keep a copy on this device — Drive will be the only place it exists.\n\n' +
-        'If that Drive folder is ever deleted for good (or emptied from the trash), or your Google account is lost, those receipts cannot be recovered by Bizlog or by anyone. Receipts are part of your tax records.\n\n' +
-        'Receipts that are still waiting to send are not affected. Copies already on this device are kept unless you delete them.',
-    )
-    if (!ok) return
-    e.currentTarget.checked = false
+    setConfirming('backups-off')
+  }
+
+  function turnBackupsOff() {
     setBackupsEnabled(false)
     showToast('Receipt backups are off', 'error')
   }
 
-  async function handleFreeSpace() {
-    const s = stats()
-    const ok = window.confirm(
-      `Delete the on-device copies of ${s.files} receipt ${s.files === 1 ? 'file' : 'files'} (${formatBytes(s.bytes)})?\n\n` +
-        'The receipts stay in Google Drive and in your Sheet — nothing there changes. What you give up is the ability to put them back if the Drive files are ever lost.\n\n' +
-        'The entries themselves are still remembered, so a rebuilt Sheet could get their rows back, but without receipts. This can’t be undone.',
-    )
-    if (!ok) return
+  async function freeSpace() {
     setFreeing(true)
     try {
       const freed = await deleteReceiptCopies()
       showToast(`Freed ${formatBytes(freed)}`)
     } catch (err) {
-      showToast(`Couldn't delete the copies: ${err.message}`, 'error')
+      throw new Error(`Couldn't delete the copies: ${err.message}`, { cause: err })
+    } finally {
+      setFreeing(false)
     }
-    setFreeing(false)
   }
 
   const signInFirst = () =>
@@ -146,16 +145,23 @@ export default function Configuration() {
       setVerifying(false)
       return
     }
-    addBusiness({
-      id: makeId(),
-      name: m.name.trim(),
-      emoji: '',
-      spreadsheetId: m.spreadsheetId.trim(),
-      driveFolderId: m.driveFolderId.trim(),
-      expensesFolderId: m.expensesFolderId.trim(),
-      tripsFolderId: m.tripsFolderId.trim(),
-      createdAt: new Date().toISOString(),
-    })
+    try {
+      addBusiness({
+        id: makeId(),
+        name: m.name.trim(),
+        emoji: '',
+        spreadsheetId: m.spreadsheetId.trim(),
+        driveFolderId: m.driveFolderId.trim(),
+        expensesFolderId: m.expensesFolderId.trim(),
+        tripsFolderId: m.tripsFolderId.trim(),
+        createdAt: new Date().toISOString(),
+      })
+    } catch (err) {
+      // Nothing was added — what was typed is still in the form.
+      showToast(`Couldn't add the business: ${err.message}`, 'error')
+      setVerifying(false)
+      return
+    }
     setManual({ ...EMPTY_MANUAL })
     showToast(`Added "${m.name.trim()}"`)
     setVerifying(false)
@@ -176,14 +182,28 @@ export default function Configuration() {
     setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
+  // Reading a file only checks it and works out what it would change; the
+  // list isn't touched until it's been confirmed (see confirmImport), because
+  // importing replaces every business on this device.
   async function handleImport(e) {
     const file = e.target.files?.[0]
     if (!file) return
     try {
-      const text = await file.text()
-      const businesses = parseConfigImport(text)
-      replaceBusinesses(businesses)
-      showToast(`Imported ${businesses.length} business${businesses.length === 1 ? '' : 'es'}`)
+      const incoming = parseConfigImport(await file.text())
+      const incomingIds = new Set(incoming.map((b) => b.id))
+      const current = state.businesses
+      const removed = current.filter((b) => !incomingIds.has(b.id))
+      const removedIds = new Set(removed.map((b) => b.id))
+      const unsent = (await listEntries()).filter(
+        (i) => i.status !== 'synced' && removedIds.has(i.businessId),
+      ).length
+      setPendingImport({
+        fileName: file.name,
+        incoming,
+        added: incoming.filter((b) => !current.some((c) => c.id === b.id)),
+        removed,
+        unsent,
+      })
     } catch (err) {
       showToast(`Import failed: ${err.message}`, 'error')
     } finally {
@@ -192,6 +212,12 @@ export default function Configuration() {
       // browser, silently stranding a failed import with no visible retry.
       e.target.value = ''
     }
+  }
+
+  function confirmImport() {
+    const { incoming } = pendingImport()
+    replaceBusinesses(incoming)
+    showToast(`Imported ${incoming.length} business${incoming.length === 1 ? '' : 'es'}`)
   }
 
   return (
@@ -454,7 +480,10 @@ export default function Configuration() {
                 class="btn btn-secondary btn-block"
                 type="button"
                 disabled={freeing() || !(stats().files > 0)}
-                onClick={handleFreeSpace}
+                onClick={() => {
+                  setFreeSnapshot(stats())
+                  setConfirming('free-space')
+                }}
               >
                 {freeing() ? 'Deleting…' : 'Delete receipt copies to free up space…'}
               </button>
@@ -476,6 +505,98 @@ export default function Configuration() {
           </section>
         </div>
       </div>
+
+      <Show when={confirming() === 'backups-off'}>
+        <ConfirmDialog
+          title="Turn off receipt backups?"
+          tone="danger"
+          confirmLabel="Turn off backups"
+          onConfirm={turnBackupsOff}
+          onClose={() => setConfirming(null)}
+        >
+          <p>
+            From now on, once a receipt has been sent to Google Drive, Bizlog will not keep a copy
+            on this device — Drive will be the only place it exists.
+          </p>
+          <ul class="confirm-points">
+            <li>
+              If that Drive folder is ever deleted for good (or emptied from the trash), or your
+              Google account is lost, those receipts cannot be recovered by Bizlog or by anyone.
+              Receipts are part of your tax records.
+            </li>
+            <li>Receipts that are still waiting to send are not affected.</li>
+            <li>Copies already on this device are kept unless you delete them.</li>
+          </ul>
+        </ConfirmDialog>
+      </Show>
+
+      <Show when={confirming() === 'free-space' && freeSnapshot()}>
+        <ConfirmDialog
+          title={`Delete ${freeSnapshot().files} receipt ${freeSnapshot().files === 1 ? 'copy' : 'copies'}?`}
+          tone="danger"
+          confirmLabel={`Delete ${formatBytes(freeSnapshot().bytes)} of copies`}
+          busyLabel="Deleting…"
+          onConfirm={freeSpace}
+          onClose={() => setConfirming(null)}
+        >
+          <p>
+            The on-device copies of {freeSnapshot().files} receipt{' '}
+            {freeSnapshot().files === 1 ? 'file' : 'files'} ({formatBytes(freeSnapshot().bytes)})
+            are deleted.
+          </p>
+          <ul class="confirm-points">
+            <li>The receipts stay in Google Drive and in your Sheet — nothing there changes.</li>
+            <li>
+              What you give up is the ability to put them back if the Drive files are ever lost.
+            </li>
+            <li>
+              The entries themselves are still remembered, so a rebuilt Sheet could get their rows
+              back, but without receipts.
+            </li>
+            <li>This can’t be undone.</li>
+          </ul>
+        </ConfirmDialog>
+      </Show>
+
+      <Show when={pendingImport()}>
+        <ConfirmDialog
+          title={`Replace your businesses with the ${pendingImport().incoming.length} in this file?`}
+          tone={pendingImport().removed.length > 0 ? 'danger' : undefined}
+          confirmLabel="Replace my list"
+          onConfirm={confirmImport}
+          onClose={() => setPendingImport(null)}
+        >
+          <p>
+            Importing <strong>{pendingImport().fileName}</strong> replaces the list of businesses on
+            this device. Nothing in Google Drive changes.
+          </p>
+          <ul class="confirm-points">
+            <li>
+              <strong>In the file:</strong>{' '}
+              {pendingImport()
+                .incoming.map((b) => b.name)
+                .join(', ')}
+            </li>
+            <Show when={pendingImport().removed.length > 0}>
+              <li>
+                <strong>Dropped from this device:</strong>{' '}
+                {pendingImport()
+                  .removed.map((b) => b.name)
+                  .join(', ')}{' '}
+                — Bizlog stops tracking them. Their Drive files are left as they are.
+              </li>
+            </Show>
+            <Show when={pendingImport().unsent > 0}>
+              <li>
+                {pendingImport().unsent} unsent{' '}
+                {pendingImport().unsent === 1 ? 'entry belongs' : 'entries belong'} to a dropped
+                business. {pendingImport().unsent === 1 ? 'It stays' : 'They stay'} on this device
+                but won’t send until that business is added back.
+              </li>
+            </Show>
+          </ul>
+        </ConfirmDialog>
+      </Show>
 
       <Show when={removingId()}>
         <RemoveBusiness businessId={removingId()} onClose={() => setRemovingId(null)} />

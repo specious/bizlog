@@ -1,7 +1,9 @@
 import { createSignal, createMemo, createEffect, For, Show } from 'solid-js'
 import { createStore, reconcile, unwrap } from 'solid-js/store'
-import { activeBusiness } from '../lib/store.js'
+import { activeBusiness, online, showToast, state } from '../lib/store.js'
 import { listEntries, patchEntry, deleteQueuedEntry } from '../lib/outbox.js'
+import { deleteEntry, deleteSituation, locateSheetEntry } from '../lib/delete-entry.js'
+import { entryEvidenceUrl } from '../lib/evidence.js'
 import { updateBackup } from '../lib/backups.js'
 import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
 import { storageBlocker } from '../lib/sync-status.js'
@@ -10,6 +12,7 @@ import TypeFilter from './TypeFilter.jsx'
 import EntryFiles from './EntryFiles.jsx'
 import EntryFilesViewer from './EntryFilesViewer.jsx'
 import EntryDetail from './EntryDetail.jsx'
+import ConfirmDelete from './ConfirmDelete.jsx'
 import ExpenseForm from './ExpenseForm.jsx'
 import TripForm from './TripForm.jsx'
 
@@ -34,6 +37,10 @@ function detailLine(item) {
   return parts.join(' · ')
 }
 
+// What an entry is called to someone who can't see its row: for a button's
+// accessible name.
+const rowName = (item) => (item.type === 'expense' ? item.fields.vendor : 'trip')
+
 function loadFilter() {
   try {
     const saved = localStorage.getItem(FILTER_KEY)
@@ -47,7 +54,8 @@ function loadFilter() {
 // The home screen's log: what this device has recorded, newest first, as
 // rows that open. Tapping a row opens its detail page (EntryDetail), from
 // which it can be inspected, jumped to in the Sheet or Drive, edited or
-// removed; tapping a thumbnail goes straight to that file full size.
+// removed; tapping a thumbnail goes straight to that file full size. Edit and
+// Delete are also on the row itself, for when that's all that's wanted.
 //
 // `view` is what's open, kept here rather than in a row: the list is
 // refreshed whenever a sync progresses, and anything owned by a row would
@@ -62,8 +70,10 @@ export default function RecentEntries(props) {
   // thumbnails) aren't rebuilt every time a sync reports progress.
   const [items, setItems] = createStore([])
   const [filter, setFilterSignal] = createSignal(loadFilter())
-  // { id, version } while an entry's page is open; `version` is bumped
-  // after an edit so the page rebuilds anything the edit may have changed.
+  // { id, version, fromRow } while an entry's page is open (or, with
+  // `fromRow`, while an edit form opened straight from its row is — there's
+  // no page behind it to return to); `version` is bumped after an edit so the
+  // page rebuilds anything the edit may have changed.
   const [view, setView] = createSignal(null)
   // { kind: 'sheet' | 'queued', entry } while that entry's edit form is
   // open. Separate from `view` so the form is handed a fixed snapshot
@@ -72,6 +82,12 @@ export default function RecentEntries(props) {
   const [edit, setEdit] = createSignal(null)
   // { entry, index } while a thumbnail's viewer is open.
   const [viewing, setViewing] = createSignal(null)
+  // The id of the entry whose Sheet row is being looked up for a row button —
+  // one at a time, so a second tap can't start a second flow.
+  const [locating, setLocating] = createSignal(null)
+  // What a row's Delete asked about, fixed at that moment (see EntryDetail):
+  // { item, situation, sheetEntry, evidenceUrl }, or null.
+  const [confirming, setConfirming] = createSignal(null)
 
   function setFilter(next) {
     setFilterSignal(next)
@@ -123,7 +139,7 @@ export default function RecentEntries(props) {
     if (patch) await patchEntry(id, patch)
     await refresh(activeBusiness())
     setEdit(null)
-    setView({ id, version: (view()?.version ?? 0) + 1 })
+    setView(view()?.fromRow ? null : { id, version: (view()?.version ?? 0) + 1 })
     props.onChanged?.()
   }
 
@@ -154,6 +170,94 @@ export default function RecentEntries(props) {
   async function afterQueued() {
     await afterEdit()
     props.onAction('sync')
+  }
+
+  // Looks the entry up as it is now, after the slow part of a row button:
+  // it may have started syncing, vanished, or moved on in the meantime.
+  // Null (with the reason shown) when it's no longer fit for the action.
+  function stillThere(id, status) {
+    const fresh = items.find((i) => i.id === id)
+    if (!fresh) return null
+    if (fresh.status === 'syncing') {
+      showToast('It’s syncing right now — try again in a moment.', 'error')
+      return null
+    }
+    if (fresh.status !== status) {
+      showToast('That entry just changed — have another look and try again.', 'error')
+      return null
+    }
+    return unwrap(fresh)
+  }
+
+  async function locate(item) {
+    setLocating(item.id)
+    try {
+      return await locateSheetEntry(activeBusiness(), unwrap(item), {
+        online: online(),
+        signedIn: state.signedIn,
+      })
+    } finally {
+      setLocating(null)
+    }
+  }
+
+  // Edit, from the row. An entry still on this device opens its form at once;
+  // a synced one needs its row in the Sheet first. When that can't be found
+  // the page explains why (and offers the way back), so that's where it goes.
+  async function editFromRow(item) {
+    if (locating() || item.status === 'syncing') return
+    const status = item.status
+    const located = await locate(item)
+    const entry = stillThere(item.id, status)
+    if (!entry) return
+    if (located.phase === 'unsent') {
+      setView({ id: entry.id, version: 0, fromRow: true })
+      return setEdit({ kind: 'queued', entry })
+    }
+    if (located.phase === 'found') {
+      setView({ id: entry.id, version: 0, fromRow: true })
+      return setEdit({ kind: 'sheet', entry: located.entry })
+    }
+    if (located.phase === 'missing') {
+      showToast(
+        'This entry’s row isn’t in your Sheet, so it can’t be edited — here’s why.',
+        'error',
+      )
+    } else {
+      showToast(`Couldn’t open it for editing: ${located.reason}.`, 'error')
+    }
+    open(entry.id)
+  }
+
+  // Delete, from the row: the same question, in the same words, as from the
+  // entry's page — asked about where the entry actually is.
+  async function deleteFromRow(item) {
+    if (locating() || item.status === 'syncing') return
+    const status = item.status
+    const located = await locate(item)
+    const entry = stillThere(item.id, status)
+    if (!entry) return
+    if (located.phase === 'unavailable' || located.phase === 'failed') {
+      return showToast(
+        `Couldn’t delete it: ${located.reason}. Deleting a synced entry removes its row from your Sheet, so it has to be able to reach it.`,
+        'error',
+      )
+    }
+    setConfirming({
+      item: entry,
+      situation: deleteSituation(located),
+      sheetEntry: located.entry,
+      evidenceUrl: located.entry?.evidenceUrl || entry.evidenceUrl || entryEvidenceUrl(entry),
+    })
+  }
+
+  // Runs inside the confirmation, which shows whatever it throws.
+  async function performRowDelete({ trashFiles }) {
+    const { item, ...asked } = confirming()
+    await deleteEntry(activeBusiness(), item, { ...asked, trashFiles })
+    showToast(trashFiles ? 'Entry deleted — its files are in the Drive trash' : 'Entry deleted')
+    await refresh(activeBusiness())
+    props.onChanged?.()
   }
 
   async function handleDescribed(attachments) {
@@ -261,6 +365,29 @@ export default function RecentEntries(props) {
                         </button>
                       </Show>
                     </Show>
+                    <div class="entry-actions">
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        disabled={item.status === 'syncing' || locating() !== null}
+                        title={item.status === 'syncing' ? 'Syncing right now' : 'Edit'}
+                        aria-label={`Edit ${rowName(item)}`}
+                        onClick={() => editFromRow(item)}
+                      >
+                        <Icon name="edit" />
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn icon-btn-danger"
+                        disabled={item.status === 'syncing' || locating() !== null}
+                        title={item.status === 'syncing' ? 'Syncing right now' : 'Delete'}
+                        aria-label={`Delete ${rowName(item)}`}
+                        aria-busy={locating() === item.id || undefined}
+                        onClick={() => deleteFromRow(item)}
+                      >
+                        <Icon name={locating() === item.id ? 'sync' : 'trash'} />
+                      </button>
+                    </div>
                   </div>
                   <EntryFiles
                     item={item}
@@ -282,7 +409,19 @@ export default function RecentEntries(props) {
         />
       </Show>
 
-      <Show when={view() && current() && !edit()}>
+      <Show when={confirming()}>
+        <ConfirmDelete
+          situation={confirming().situation}
+          noun="entry"
+          business={activeBusiness()}
+          type={confirming().item.type}
+          evidenceUrl={confirming().evidenceUrl}
+          onConfirm={performRowDelete}
+          onClose={() => setConfirming(null)}
+        />
+      </Show>
+
+      <Show when={view() && !view().fromRow && current() && !edit()}>
         <EntryDetail
           item={current}
           business={activeBusiness()}

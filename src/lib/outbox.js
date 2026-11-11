@@ -16,6 +16,7 @@ import {
   saveBackup,
 } from './backups.js'
 import { resendCandidates, summarizeResend } from './resend.js'
+import { requestPersistentStorage } from './persist-storage.js'
 
 //
 // Every logged entry lands here first as a small local record, then gets
@@ -62,6 +63,8 @@ export async function enqueueEntry(entry) {
     ...entry,
   }
   await set(keyFor(item.id), item, idbStore)
+  // Now there's something here worth protecting from the browser's clean-up.
+  requestPersistentStorage()
   logActivity('info', `Saved on this device — ${entryLabel(item)}${fileNote(item)}`, {
     entryId: item.id,
   })

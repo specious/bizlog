@@ -55,11 +55,23 @@ export default function RemoveBusiness(props) {
     try {
       if (trashing()) await trashBusinessFiles(b)
     } catch (err) {
-      setError(err.message)
+      setError(`${err.message} Nothing was removed from Bizlog — you can try again.`)
       setWorking(false)
       return
     }
-    removeBusiness(b.id)
+    try {
+      removeBusiness(b.id)
+    } catch (err) {
+      // The device's storage refused the change, so the business is still
+      // listed. Trashing is safe to repeat, so trying again is fine.
+      setError(
+        trashing()
+          ? `The Drive files are in the trash, but this device couldn’t update its list of businesses (${err.message}). You can try again.`
+          : `This device couldn’t update its list of businesses (${err.message}). You can try again.`,
+      )
+      setWorking(false)
+      return
+    }
     deleteEntriesForBusiness(b.id).catch((err) => {
       // Best-effort cleanup — if it fails, a few orphaned local records
       // remain, harmless and invisible, but worth a trace for debugging.
@@ -197,7 +209,7 @@ export default function RemoveBusiness(props) {
 
         <Show when={error()}>
           <p class="repair-error" role="alert">
-            <Icon name="alert" /> {error()} Nothing was removed from Bizlog — you can try again.
+            <Icon name="alert" /> {error()}
           </p>
         </Show>
 

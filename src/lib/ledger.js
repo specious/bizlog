@@ -1,6 +1,6 @@
 import { makeId, shortId } from './id.js'
 import { buildExpenseRow, buildMileageRow } from './entry-format.js'
-import { addEvidence, evidenceFolderId } from './evidence.js'
+import { addEvidence, evidenceFolderId, trashEvidence } from './evidence.js'
 import {
   EXPENSE_HEADERS,
   MILEAGE_HEADERS,
@@ -248,7 +248,27 @@ export async function updateLedgerEntry(business, entry, newFields, newFiles = [
   return { evidenceUrl }
 }
 
-export async function deleteLedgerEntry(business, entry) {
+//
+// Removes an entry's row, and with `trashFiles` its files too (moved to the
+// Drive trash, never permanently deleted). The row is checked first and the
+// files go before the row: if anything fails along the way the row is still
+// there, still pointing at the files, and trying again is safe — whereas
+// deleting the row first would leave files nothing points to.
+//
+export async function deleteLedgerEntry(business, entry, { trashFiles = false } = {}) {
   if (!(await verifyRowUnmoved(business, entry))) throw new Error(ROW_MOVED_MESSAGE)
-  await deleteTabRow(business.spreadsheetId, entry.tab, entry.rowNumber)
+  let trashed = false
+  if (trashFiles && entry.evidenceUrl) {
+    await trashEvidence(business, entry)
+    trashed = true
+  }
+  try {
+    await deleteTabRow(business.spreadsheetId, entry.tab, entry.rowNumber)
+  } catch (err) {
+    if (!trashed) throw err
+    throw new Error(
+      `The files were moved to the Drive trash, but the row couldn't be deleted (${err.message}). Try again — nothing else will change.`,
+      { cause: err },
+    )
+  }
 }

@@ -3,6 +3,7 @@ import { unwrap } from 'solid-js/store'
 import Sheet from './Sheet.jsx'
 import Icon from './Icon.jsx'
 import StorageNotice from './StorageNotice.jsx'
+import ConfirmDelete from './ConfirmDelete.jsx'
 import AttachmentTile from './AttachmentTile.jsx'
 import AttachmentViewer from './AttachmentViewer.jsx'
 import { session, online, showToast, storageHealth } from '../lib/store.js'
@@ -13,8 +14,9 @@ import { localFilesOf, receiptsLost } from '../lib/entry-files.js'
 import { createEntryEvidence } from '../lib/entry-evidence.js'
 import { activityTick, listActivity } from '../lib/activity.js'
 import { describeEntry, formatClock } from '../lib/sync-status.js'
-import { findLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
-import { deleteQueuedEntry } from '../lib/outbox.js'
+import { findLedgerEntry } from '../lib/ledger.js'
+import { deleteEntry } from '../lib/delete-entry.js'
+import { entryEvidenceUrl } from '../lib/evidence.js'
 import { cachedTabGid, sheetUrl, tabGid } from '../lib/sheet-links.js'
 
 const ACTION_LABEL = {
@@ -155,24 +157,37 @@ export default function EntryDetail(props) {
     return !synced() || found() !== null || lookup().phase === 'missing'
   }
 
-  async function handleDelete() {
-    const inSheet = found() !== null
-    const message = !synced()
-      ? 'Discard this entry? It hasn’t reached your Sheet yet, so it will be gone for good.'
-      : inSheet
-        ? 'Delete this entry? This removes its row from your Sheet — any files stay in Drive.'
-        : 'This entry is no longer in your Sheet. Remove it from this list?'
-    if (!window.confirm(message)) return
+  // What the person was told about when they asked — the situation (see
+  // delete-copy.js) and where the entry's files are — or null when no
+  // question is open. Fixed at that moment: the Sheet lookup can change
+  // under an open dialog, and what's done must match what was said.
+  const [confirmingDelete, setConfirmingDelete] = createSignal(null)
+  const askDelete = () =>
+    setConfirmingDelete({
+      situation: !synced() ? 'unsent' : found() !== null ? 'in-sheet' : 'gone',
+      evidenceUrl: evidenceUrl() || entryEvidenceUrl(item()),
+    })
+
+  // Runs inside the confirmation, which shows whatever it throws.
+  async function performDelete({ trashFiles }) {
+    const { situation, evidenceUrl } = confirmingDelete()
+    if (situation === 'in-sheet' && found() === null) {
+      throw new Error('Your Sheet is being checked again — close this and try in a moment.')
+    }
     setBusy(true)
     try {
-      if (inSheet) await deleteLedgerEntry(props.business, found().entry)
-      await deleteQueuedEntry(item().id)
-      showToast('Entry deleted')
-      props.onDeleted()
+      await deleteEntry(props.business, item(), {
+        situation,
+        sheetEntry: found()?.entry,
+        evidenceUrl,
+        trashFiles,
+      })
     } catch (err) {
-      showToast(`Couldn't delete: ${err.message}`, 'error')
       setBusy(false)
+      throw err
     }
+    showToast(trashFiles ? 'Entry deleted — its files are in the Drive trash' : 'Entry deleted')
+    props.onDeleted()
   }
 
   const title = () =>
@@ -341,13 +356,24 @@ export default function EntryDetail(props) {
           type="button"
           class="btn btn-danger-outline"
           disabled={!canDelete() || busy()}
-          onClick={handleDelete}
+          onClick={askDelete}
         >
           <Icon name="trash" /> {busy() ? 'Deleting…' : 'Delete'}
         </button>
       </div>
       <Show when={editBlocked()}>
         <p class="detail-note">{editBlocked()}</p>
+      </Show>
+      <Show when={confirmingDelete()}>
+        <ConfirmDelete
+          situation={confirmingDelete().situation}
+          noun="entry"
+          business={props.business}
+          type={item().type}
+          evidenceUrl={confirmingDelete().evidenceUrl}
+          onConfirm={performDelete}
+          onClose={() => setConfirmingDelete(null)}
+        />
       </Show>
     </Sheet>
   )

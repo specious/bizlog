@@ -52,9 +52,11 @@ export const activeBusiness = createMemo(
   () => state.businesses.find((b) => b.id === state.activeBusinessId) || null,
 )
 
+// Stored first, shown second: a change that couldn't be saved throws here
+// and never appears, rather than showing up now and vanishing on reload.
 function persistBusinesses(list) {
-  setState('businesses', list)
   saveBusinesses(list)
+  setState('businesses', list)
 }
 
 export function addBusiness(business) {
@@ -103,9 +105,11 @@ export function setAuthReady(value) {
   setState('authReady', value)
 }
 
+// An error stays up longer than a confirmation: it's the one that has to be
+// read, and it often says what to do next.
 let toastTimer = null
 export function showToast(message, kind = 'success') {
   clearTimeout(toastTimer)
   setToast({ message, kind })
-  toastTimer = setTimeout(() => setToast(null), 3200)
+  toastTimer = setTimeout(() => setToast(null), kind === 'error' ? 7000 : 3200)
 }

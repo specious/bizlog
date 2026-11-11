@@ -1,5 +1,6 @@
 import { createSignal, createEffect, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
+import ConfirmDelete from './ConfirmDelete.jsx'
 import AttachmentTray from './AttachmentTray.jsx'
 import NumberField from './NumberField.jsx'
 import FieldLabel from './FieldLabel.jsx'
@@ -8,6 +9,7 @@ import { todayISO, formatMoney } from '../lib/format.js'
 import { mileageRateFor } from '../lib/mileage-rate.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { localFilesOf } from '../lib/entry-files.js'
+import { entryEvidenceUrl, trashEvidence } from '../lib/evidence.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { showToast } from '../lib/store.js'
 
@@ -43,6 +45,7 @@ export default function TripForm(props) {
   const [attachBusy, setAttachBusy] = createSignal(false)
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
+  const [confirmingDelete, setConfirmingDelete] = createSignal(false)
 
   createEffect(() => {
     if (!rateTouched()) setRate(String(mileageRateFor(date())))
@@ -50,6 +53,17 @@ export default function TripForm(props) {
 
   const amount = () => Number(miles() || 0) * Number(rate() || 0)
   const valid = () => Number(miles()) > 0 && from().trim().length > 0 && to().trim().length > 0
+
+  // Nothing was saved, and the form still holds everything entered. Say so,
+  // and why, rather than leaving "Saving…" on screen — a new entry is the one
+  // thing that must never be lost without a word.
+  function saveFailed(err) {
+    setSaving(false)
+    showToast(
+      `Couldn't save this on your device — ${err?.message || err}. What you entered is still here; nothing was lost.`,
+      'error',
+    )
+  }
 
   async function handleSave() {
     if (!valid() || saving()) return
@@ -90,29 +104,40 @@ export default function TripForm(props) {
       return
     }
 
-    await enqueueEntry({ businessId: props.business.id, type: 'mileage', fields, files: files() })
+    try {
+      await enqueueEntry({ businessId: props.business.id, type: 'mileage', fields, files: files() })
+    } catch (err) {
+      saveFailed(err)
+      return
+    }
     showToast(`Logged ${miles()} mi · ${formatMoney(amount())}`)
     setSaving(false)
     props.onLogged()
   }
 
-  async function handleDelete() {
-    const ok = window.confirm(
-      props.queued
-        ? 'Discard this trip? It hasn’t reached your Sheet yet, so it will be gone for good.'
-        : 'Delete this trip? This removes the row from your Sheet — evidence files, if any, stay in Drive.',
-    )
-    if (!ok) return
+  // Where this entry's files are in Drive, if they've got that far.
+  const driveLink = () =>
+    props.queued ? entryEvidenceUrl(props.queued) : props.entry?.evidenceUrl || null
+
+  // Runs inside the confirmation, which shows whatever it throws.
+  async function performDelete({ trashFiles }) {
     setDeleting(true)
     try {
-      if (props.queued) await deleteQueuedEntry(props.queued.id)
-      else await deleteLedgerEntry(props.business, props.entry)
-      showToast('Trip deleted')
-      props.onDeleted()
+      if (props.queued) {
+        // Files already in Drive (an upload that got further than the row)
+        // go first, so a failure leaves the entry there to try again.
+        if (trashFiles)
+          await trashEvidence(props.business, { type: 'mileage', evidenceUrl: driveLink() })
+        await deleteQueuedEntry(props.queued.id)
+      } else {
+        await deleteLedgerEntry(props.business, props.entry, { trashFiles })
+      }
     } catch (err) {
-      showToast(`Couldn't delete: ${err.message}`, 'error')
       setDeleting(false)
+      throw new Error(`Couldn't delete: ${err.message}`, { cause: err })
     }
+    showToast(trashFiles ? 'Trip deleted — its files are in the Drive trash' : 'Trip deleted')
+    props.onDeleted()
   }
 
   return (
@@ -261,10 +286,22 @@ export default function TripForm(props) {
           class="btn btn-danger-outline btn-block"
           type="button"
           disabled={deleting()}
-          onClick={handleDelete}
+          onClick={() => setConfirmingDelete(true)}
         >
           {deleting() ? 'Deleting…' : 'Delete entry'}
         </button>
+      </Show>
+
+      <Show when={confirmingDelete()}>
+        <ConfirmDelete
+          situation={props.queued ? 'unsent' : 'in-sheet'}
+          noun="trip"
+          business={props.business}
+          type={'mileage'}
+          evidenceUrl={driveLink()}
+          onConfirm={performDelete}
+          onClose={() => setConfirmingDelete(false)}
+        />
       </Show>
     </Sheet>
   )

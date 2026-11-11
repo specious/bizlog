@@ -372,6 +372,14 @@ export function getDriveFileInfo(fileId) {
   )
 }
 
+// One Drive item with what's needed to tell where it lives and whether it's
+// already been trashed.
+export function getDriveItem(fileId) {
+  return apiFetch(
+    `https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,mimeType,parents,trashed`,
+  )
+}
+
 export async function deleteFile(fileId) {
   return apiFetch(`https://www.googleapis.com/drive/v3/files/${fileId}`, { method: 'DELETE' })
 }

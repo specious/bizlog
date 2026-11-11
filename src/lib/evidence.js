@@ -5,6 +5,8 @@ import {
   countFolderFiles,
   listFolderFiles,
   getDriveFileInfo,
+  getDriveItem,
+  trashFile,
   downloadDriveFile,
 } from './google-api.js'
 import { buildEvidenceFilename, buildEvidenceFolderName } from './entry-format.js'
@@ -142,4 +144,77 @@ export async function listEvidenceFiles(url) {
 export async function downloadEvidenceFile(info) {
   const blob = await downloadDriveFile(info.id)
   return new File([blob], info.name, { type: info.mimeType })
+}
+
+//
+// Deleting an entry can take its files with it — but only files that are
+// provably the entry's own. The Sheet cell is just a link, and anyone can
+// paste another into it: a folder of their own receipts, say. So a link is
+// only acted on if it points at something sitting directly inside this
+// business's Expenses (or Trips) folder, where Bizlog puts every entry's
+// files; and that folder itself is never touched.
+//
+// Where an entry's files are, from its local record. An entry still waiting
+// to be added to the Sheet may have been partway through uploading, which is
+// remembered separately (see uploadEvidenceSet).
+//
+export function entryEvidenceUrl(item) {
+  return item?.evidenceUrl || item?.uploadProgress?.url || null
+}
+
+//
+// What deleting an entry's files would involve, without doing it:
+//   { state: 'none' }                  no link at all.
+//   { state: 'ok', kind, id, name, files: [{ name }] }
+//                                      the entry's file, or its folder and
+//                                      what's in it — safe to trash.
+//   { state: 'gone' }                  already deleted, or already in the trash.
+//   { state: 'foreign', reason }       not where Bizlog keeps entry files, so
+//                                      not Bizlog's to delete.
+// Throws if Drive can't be asked (offline, signed out): the answer isn't
+// known, and "unknown" must never be read as "safe".
+//
+export async function inspectEvidence(business, { type, evidenceUrl }) {
+  if (!evidenceUrl) return { state: 'none' }
+  const ref = driveRefFromUrl(evidenceUrl)
+  if (!ref) return { state: 'foreign', reason: 'its link isn’t a Drive file or folder' }
+
+  let root
+  try {
+    root = evidenceFolderId(business, type)
+  } catch (err) {
+    return { state: 'foreign', reason: err.message }
+  }
+  if (ref.id === root) return { state: 'foreign', reason: 'that’s the whole evidence folder' }
+
+  let item
+  try {
+    item = await getDriveItem(ref.id)
+  } catch (err) {
+    if (err.status === 404) return { state: 'gone' }
+    throw err
+  }
+  if (item.trashed) return { state: 'gone' }
+  if (!item.parents?.includes(root)) {
+    return {
+      state: 'foreign',
+      reason: `it isn’t inside this business’s ${type === 'expense' ? 'Expenses' : 'Trips'} folder`,
+    }
+  }
+  const files = ref.kind === 'folder' ? await listFolderFiles(ref.id) : [item]
+  return { state: 'ok', kind: ref.kind, id: ref.id, name: item.name, files }
+}
+
+// Moves an entry's files to the Drive trash (see inspectEvidence for which).
+// Safe to repeat. Throws, saying why, rather than trash anything it can't
+// vouch for.
+export async function trashEvidence(business, entry) {
+  const found = await inspectEvidence(business, entry)
+  if (found.state === 'foreign') {
+    throw new Error(
+      `Bizlog won't delete these files because ${found.reason}. Delete them in Drive yourself if you want them gone.`,
+    )
+  }
+  if (found.state === 'ok') await trashFile(found.id)
+  return found
 }

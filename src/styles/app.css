@@ -950,6 +950,44 @@ a {
   }
 }
 
+/* Edit and Delete at the end of a home-screen row. Smaller than a toolbar
+   button so a row keeps its width, but still a 34px target. */
+.entry-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.entry-actions .icon-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+}
+
+.entry-actions .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.entry-actions .icon-btn:disabled:hover {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.entry-actions .icon-btn-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.entry-actions .icon-btn[aria-busy='true'] .icon {
+  animation: spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-actions .icon-btn[aria-busy='true'] .icon {
+    animation: none;
+  }
+}
+
 .retry-btn {
   flex-shrink: 0;
   border: 1px solid var(--danger);
@@ -3353,4 +3391,211 @@ button.att-preview:not(:disabled):active .att-tile {
 
 .remove-actions .btn-danger-outline {
   margin-top: 0;
+}
+
+/* ── Confirmations ───────────────────────────────────────────────────── */
+/* Above a Sheet (30), below a toast (40) so an error can still be read. */
+.confirm-backdrop {
+  z-index: 35;
+}
+
+.sheet.confirm {
+  --tone: var(--accent);
+  --tone-soft: var(--accent-soft);
+}
+
+.sheet.confirm[data-tone='danger'] {
+  --tone: var(--danger);
+  --tone-soft: var(--danger-soft);
+}
+
+@media (min-width: 720px) {
+  .sheet.confirm {
+    max-width: 440px;
+  }
+}
+
+.confirm-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 12px;
+}
+
+.confirm-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.confirm-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--tone-soft);
+  color: var(--tone);
+}
+
+.confirm-body {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.confirm-body p {
+  margin: 0 0 10px;
+  color: var(--text);
+}
+
+.confirm-points {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.confirm-body .repair-note {
+  margin: 12px 0 0;
+}
+
+/* ── Keep-or-delete switch ───────────────────────────────────────────── */
+.switch-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.switch-row[data-on] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.switch-input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.switch-row:has(.switch-input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.switch-track {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background-color 0.15s ease;
+}
+
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease;
+}
+
+.switch-row[data-on] .switch-track {
+  background: var(--danger);
+}
+
+.switch-row[data-on] .switch-track::after {
+  transform: translateX(18px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-track,
+  .switch-track::after,
+  .switch-row {
+    transition: none;
+  }
+}
+
+.switch-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.switch-label strong {
+  font-size: 14.5px;
+  color: var(--text);
+}
+
+.switch-row[data-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.switch-row[data-disabled] .switch-input {
+  cursor: default;
+}
+
+/* A stand-in for the line about the files while Drive is being asked, about
+   as tall as the line that replaces it. */
+.confirm-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: -18px;
+  list-style: none;
+}
+
+.confirm-skeleton span {
+  height: 0.9em;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--border) 25%,
+    var(--surface-hover) 50%,
+    var(--border) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.2s linear infinite;
+}
+
+.confirm-skeleton span:last-child {
+  width: 65%;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm-skeleton span {
+    animation: none;
+  }
 }
