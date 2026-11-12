@@ -1,6 +1,7 @@
 import { ENTRY_ID_LENGTH, makeId, shortId } from './id.js'
 import { buildExpenseRow, buildMileageRow } from './entry-format.js'
 import { addEvidence, evidenceFolderId, trashEvidence } from './evidence.js'
+import { driveRefFromUrl } from './attachments.js'
 import {
   EXPENSE_HEADERS,
   MILEAGE_HEADERS,
@@ -208,6 +209,23 @@ export async function fetchEvidenceLinks(business) {
     })
   }
   return links
+}
+
+//
+// What each entry's link says about how many files it has, without asking
+// Drive: a lone file is linked directly, and a folder exists only once there
+// are two or more (see addEvidence) — so `attachmentKind` is 'file' (one) or
+// 'folder' (several). It's left off where it can't be said: no link, a link
+// that isn't a Drive file or folder, or a row with no ID (its position is all
+// that would match it to its link, and rows move between the two reads).
+// `links` is what fetchEvidenceLinks returns. Pure, so it's tested.
+//
+export function withAttachmentKinds(entries, links) {
+  return entries.map((e) => {
+    if (!e.id || !e.hasEvidence) return e
+    const ref = driveRefFromUrl(links.get(evidenceKey(e.type, e.id, e.rowNumber)))
+    return ref ? { ...e, attachmentKind: ref.kind } : e
+  })
 }
 
 export const evidenceKey = (type, id, rowNumber) => `${type}:${id ?? `row:${rowNumber}`}`

@@ -55,6 +55,21 @@ export function formatDateShort(iso, locale = getLocale()) {
   return new Date(y, m - 1, d).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
 }
 
+// The line under an entry's title: its date, then what a bookkeeper would
+// want to know at a glance — category and payment method for an expense,
+// the purpose for a trip.
+export function formatEntryDetail(item, locale) {
+  const f = item.fields
+  const parts = [formatDateShort(f.date, locale)]
+  if (item.type === 'expense') {
+    if (f.category) parts.push(f.category)
+    if (f.paymentMethod) parts.push(f.paymentMethod)
+  } else if (f.purpose) {
+    parts.push(f.purpose)
+  }
+  return parts.join(' · ')
+}
+
 // "September 2026" — a month and year, as a group heading.
 export function formatMonthYear(year, month, locale = getLocale()) {
   return new Date(year, month - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })

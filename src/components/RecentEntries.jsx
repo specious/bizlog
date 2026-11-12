@@ -7,7 +7,7 @@ import { offlineEntryOf, overlayPendingOnOutbox, pendingLabel } from '../lib/pen
 import { deleteEntry, deleteSituation, locateSheetEntry } from '../lib/delete-entry.js'
 import { entryEvidenceUrl } from '../lib/evidence.js'
 import { updateBackup } from '../lib/backups.js'
-import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
+import { formatMoney, formatEntryDetail, formatMiles } from '../lib/format.js'
 import { storageBlocker } from '../lib/sync-status.js'
 import Icon from './Icon.jsx'
 import TypeFilter from './TypeFilter.jsx'
@@ -24,21 +24,6 @@ const STATUS_TEXT = { pending: 'Waiting to sync', syncing: 'Syncing…' }
 const FILTER_KEY = 'bizlog.logFilter'
 const FILTERS = ['all', 'expense', 'mileage']
 const EMPTY_FOR = { expense: 'expenses', mileage: 'trips' }
-
-// The line under an entry's title: its date, then what a bookkeeper would
-// want to know at a glance — category and payment method for an expense,
-// the purpose for a trip.
-function detailLine(item) {
-  const f = item.fields
-  const parts = [formatDateShort(f.date)]
-  if (item.type === 'expense') {
-    if (f.category) parts.push(f.category)
-    if (f.paymentMethod) parts.push(f.paymentMethod)
-  } else if (f.purpose) {
-    parts.push(f.purpose)
-  }
-  return parts.join(' · ')
-}
 
 // What an entry is called to someone who can't see its row: for a button's
 // accessible name.
@@ -374,7 +359,7 @@ export default function RecentEntries(props) {
                             : `${item.fields.from} → ${item.fields.to}`}
                         </span>
                         <span class="entry-sub">
-                          {detailLine(item)}
+                          {formatEntryDetail(item)}
                           {item.status === 'error'
                             ? ` · ${heldBy(item) ? `waiting — ${heldBy(item).reason}` : item.error}`
                             : STATUS_TEXT[item.status]

@@ -90,3 +90,29 @@ test('an entry known only from this device can be changed offline, found later b
     ['aaaaaaaa', 'Mileage', null, 't0', true, true],
   )
 })
+
+test('a file added to an entry with none makes one attachment, two make several', () => {
+  const [one] = overlayPending([entry('aaaaaaaa')], [edit('aaaaaaaa', { files: ['f'] })])
+  assert.equal(one.attachmentKind, 'file')
+  const [two] = overlayPending([entry('aaaaaaaa')], [edit('aaaaaaaa', { files: ['f', 'g'] })])
+  assert.equal(two.attachmentKind, 'folder')
+})
+
+test('a file added to one that already has a file makes several', () => {
+  const had = entry('aaaaaaaa', { hasEvidence: true, attachmentKind: 'file' })
+  const [a] = overlayPending([had], [edit('aaaaaaaa', { files: ['f'] })])
+  assert.equal(a.attachmentKind, 'folder')
+})
+
+test('no count is claimed for a file whose kind was never read', () => {
+  const had = entry('aaaaaaaa', { hasEvidence: true })
+  const [a] = overlayPending([had], [edit('aaaaaaaa', { files: ['f'] })])
+  assert.equal(a.hasEvidence, true)
+  assert.equal(a.attachmentKind, undefined)
+})
+
+test('an edit that adds no files leaves the attachments as they were', () => {
+  const had = entry('aaaaaaaa', { hasEvidence: true, attachmentKind: 'file' })
+  const [a] = overlayPending([had], [edit('aaaaaaaa')])
+  assert.equal(a.attachmentKind, 'file')
+})

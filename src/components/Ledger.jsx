@@ -1,13 +1,19 @@
 import { createSignal, createMemo, createEffect, onCleanup, For, Show, untrack } from 'solid-js'
 import { state, session, activeBusiness, storageHealth, online, showToast } from '../lib/store.js'
 import { signIn } from '../lib/google-auth.js'
-import { fetchLedger, loadLedgerEntry } from '../lib/ledger.js'
+import {
+  fetchLedger,
+  fetchEvidenceLinks,
+  loadLedgerEntry,
+  withAttachmentKinds,
+} from '../lib/ledger.js'
 import { loadLedgerCache, saveLedgerCache } from '../lib/ledger-cache.js'
 import { listPendingEdits } from '../lib/pending-edits.js'
 import { overlayPending, pendingLabel } from '../lib/pending-overlay.js'
 import { missingReceipt } from '../lib/receipts.js'
 import { monthKey, groupByMonth } from '../lib/group.js'
-import { formatMoney, formatDateShort, formatMiles } from '../lib/format.js'
+import { formatMoney, formatEntryDetail, formatMiles } from '../lib/format.js'
+import { tripCents } from '../lib/money.js'
 import { formatAgo } from '../lib/sync-status.js'
 import TypeFilter from './TypeFilter.jsx'
 import ExpenseForm from './ExpenseForm.jsx'
@@ -82,8 +88,14 @@ export default function Ledger(props) {
 
     setLoading(true)
     try {
-      const data = await fetchLedger(business)
+      const [read, links] = await Promise.all([
+        fetchLedger(business),
+        // Only for saying how many files an entry has; without it they say
+        // "Attachments", and the list itself is unaffected.
+        fetchEvidenceLinks(business).catch(() => null),
+      ])
       if (run !== loadRun) return
+      const data = links ? withAttachmentKinds(read, links) : read
       setEntries(data)
       setSource({ fetchedAt: new Date().toISOString(), live: true })
       openNewest(data)
@@ -289,6 +301,15 @@ export default function Ledger(props) {
     else await load()
   }
 
+  // A lone file is linked directly and a folder means several (see
+  // withAttachmentKinds); where that isn't known, no number is claimed.
+  const attachmentLabel = (e) =>
+    e.attachmentKind === 'file'
+      ? '1 attachment'
+      : e.attachmentKind === 'folder'
+        ? 'Multiple attachments'
+        : 'Attachments'
+
   const title = (e) =>
     e.type === 'expense' ? e.fields.vendor : `${e.fields.from} → ${e.fields.to}`
 
@@ -446,11 +467,17 @@ export default function Ledger(props) {
                           <div class="entry-main">
                             <span class="entry-title">{title(entry)}</span>
                             <span class="entry-sub">
-                              {formatDateShort(entry.fields.date)}
-                              {entry.type === 'expense' && entry.fields.category
-                                ? ` · ${entry.fields.category}`
-                                : ''}
+                              {formatEntryDetail(entry)}
+                              <Show when={entry.hasEvidence}>
+                                {' · '}
+                                <span class="entry-clip">
+                                  <Icon name="paperclip" /> {attachmentLabel(entry)}
+                                </span>
+                              </Show>
                             </span>
+                            <Show when={entry.type === 'expense' && entry.fields.description}>
+                              <span class="entry-note">{entry.fields.description}</span>
+                            </Show>
                             <Show when={entry.pending || needsReceipt(entry)}>
                               <span class="entry-flags">
                                 <Show when={entry.pending}>
@@ -482,10 +509,17 @@ export default function Ledger(props) {
                               </span>
                             </Show>
                           </div>
-                          <span class="entry-amount">
-                            {entry.type === 'expense'
-                              ? formatMoney(entry.fields.amount)
-                              : formatMiles(entry.fields.miles)}
+                          <span class="entry-figures">
+                            <span class="entry-amount">
+                              {entry.type === 'expense'
+                                ? formatMoney(entry.fields.amount)
+                                : formatMiles(entry.fields.miles)}
+                            </span>
+                            <Show when={entry.type === 'mileage' && tripCents(entry.fields) > 0}>
+                              <span class="entry-sub">
+                                {formatMoney(tripCents(entry.fields) / 100)}
+                              </span>
+                            </Show>
                           </span>
                           <span class="entry-edit-chevron">
                             <Icon name={opening() === entry ? 'sync' : 'chevron-right'} />

@@ -814,6 +814,36 @@ a {
   color: var(--text-tertiary);
 }
 
+/* Says an entry has files, at the end of its detail line. */
+.entry-clip {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: bottom;
+  gap: 2px;
+}
+
+.entry-clip .icon {
+  font-size: 12px;
+}
+
+/* The entry's own words (an expense's purpose), a quieter second line. */
+.entry-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A Ledger row's right-hand side: the headline figure, and under a trip's
+   miles the deduction they come to. */
+.entry-figures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
 /* Files attached to an entry: thumbnails you can tap, under the row and
    lined up with its title (34px icon + 12px gap). */
 .entry-files {

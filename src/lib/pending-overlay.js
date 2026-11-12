@@ -22,11 +22,22 @@ export function overlayPending(entries, records, idOf = (e) => e.id) {
     return {
       ...entry,
       fields: record.fields,
-      // A file waiting to be added is a receipt this entry is about to have.
-      ...(record.files.length > 0 ? { hasEvidence: true } : {}),
+      // A file waiting to be added is a receipt this entry is about to have —
+      // and, added to files it already has, makes several (see addEvidence).
+      ...(record.files.length > 0
+        ? { hasEvidence: true, attachmentKind: attachmentKindAfter(entry, record.files.length) }
+        : {}),
       pending: record,
     }
   })
+}
+
+// 'file' (one) or 'folder' (several) once `added` files have been added to the
+// entry, or undefined where that can't be said: it has a file whose kind
+// wasn't read, so it isn't known to be a real one.
+function attachmentKindAfter(entry, added) {
+  if (!entry.hasEvidence) return added === 1 ? 'file' : 'folder'
+  return entry.attachmentKind ? 'folder' : undefined
 }
 
 // For entries from the outbox, whose `id` is the long one.

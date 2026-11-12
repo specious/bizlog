@@ -259,3 +259,33 @@ test('entry fields compare as the Sheet stores them: numbers as numbers, text tr
   assert.ok(ledger.sameFields('mileage', trip, { ...trip, miles: 12.4, rate: 0.76 }))
   assert.ok(!ledger.sameFields('mileage', trip, { ...trip, to: 'c' }))
 })
+
+test('a lone file links as one attachment and a folder as several', () => {
+  const entries = [
+    { type: 'expense', id: 'aaaaaaaa', rowNumber: 2, hasEvidence: true },
+    { type: 'expense', id: 'bbbbbbbb', rowNumber: 3, hasEvidence: true },
+  ]
+  const links = new Map([
+    ['expense:aaaaaaaa', 'https://drive.google.com/file/d/abc123/view'],
+    ['expense:bbbbbbbb', 'https://drive.google.com/drive/folders/def456'],
+  ])
+  const [a, b] = ledger.withAttachmentKinds(entries, links)
+  assert.equal(a.attachmentKind, 'file')
+  assert.equal(b.attachmentKind, 'folder')
+})
+
+test('no kind is claimed without a link, for a link that isn’t Drive’s, or for a row with no ID', () => {
+  const entries = [
+    { type: 'expense', id: 'aaaaaaaa', rowNumber: 2, hasEvidence: false },
+    { type: 'expense', id: 'bbbbbbbb', rowNumber: 3, hasEvidence: true },
+    { type: 'mileage', id: null, rowNumber: 2, hasEvidence: true },
+    { type: 'expense', id: 'cccccccc', rowNumber: 4, hasEvidence: true },
+  ]
+  const links = new Map([
+    ['expense:bbbbbbbb', 'https://example.com/receipt.pdf'],
+    ['mileage:row:2', 'https://drive.google.com/file/d/abc123/view'],
+  ])
+  for (const e of ledger.withAttachmentKinds(entries, links)) {
+    assert.equal(e.attachmentKind, undefined)
+  }
+})
