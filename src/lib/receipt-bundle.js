@@ -1,7 +1,7 @@
 import { downloadDriveFile, getDriveFileInfo, listFolderFilesAll } from './google-api.js'
 import { driveRefFromUrl } from './attachments.js'
 import { evidenceKey, fetchEvidenceLinks } from './ledger.js'
-import { tripCents } from './summary.js'
+import { toCents, tripCents } from './money.js'
 import { ZipWriter, MAX_ZIP_FILES } from './zip.js'
 import { safeFilename } from './download.js'
 
@@ -86,7 +86,7 @@ function indexRow(entry, files, status) {
     isTrip ? 'Mileage' : 'Expense',
     isTrip ? `${f.from} to ${f.to}` : f.vendor,
     isTrip ? '' : f.category,
-    isTrip ? (tripCents(f) / 100).toFixed(2) : Number(f.amount).toFixed(2),
+    ((isTrip ? tripCents(f) : toCents(f.amount)) / 100).toFixed(2),
     files.map((x) => x.name).join('; '),
     status,
   ]

@@ -1,6 +1,7 @@
+import { Buffer } from 'node:buffer'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PDFDocument } from 'pdf-lib'
+import { PDFArray, PDFDocument, decodePDFRawStream } from 'pdf-lib'
 import { buildSummaryPdf } from '../src/lib/summary-pdf.js'
 import { itemize, summarize } from '../src/lib/summary.js'
 
@@ -58,4 +59,75 @@ test('characters the built-in font cannot draw do not stop the report', async ()
     },
   ])
   assert.ok((await PDFDocument.load(bytes)).getPageCount() >= 2)
+})
+
+// --- locale and receipts ------------------------------------------------------
+
+// Every string the pages draw, in order. Page content is deflated, and pdf-lib
+// writes each string as hex in the font's own encoding (Latin-1 for the
+// characters these tests look at).
+async function pageText(bytes) {
+  const doc = await PDFDocument.load(bytes)
+  const strings = []
+  for (const page of doc.getPages()) {
+    const contents = page.node.Contents()
+    const streams = contents instanceof PDFArray ? contents.asArray() : [contents]
+    for (const ref of streams) {
+      const stream = doc.context.lookup(ref)
+      const raw = Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1')
+      for (const [, hex] of raw.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
+        strings.push(Buffer.from(hex, 'hex').toString('latin1'))
+      }
+    }
+  }
+  return strings.join('\n')
+}
+
+const buildIn = (entries, locale) =>
+  buildSummaryPdf({
+    business: { name: 'Acme Consulting' },
+    summary: summarize(entries, 2026),
+    items: itemize(entries, 2026),
+    generatedAt: new Date('2027-01-15T12:00:00Z'),
+    locale,
+  })
+
+test('the report follows a locale its font can draw', async () => {
+  const text = await pageText(await buildIn([expense(1, { amount: 1234.5 })], 'de-DE'))
+  assert.match(text, /1\.234,50/)
+  assert.match(text, /15\. Januar 2027/)
+  assert.match(text, /März/)
+})
+
+test('a locale with a narrow no-break space still draws, as an ordinary space', async () => {
+  const text = await pageText(await buildIn([expense(1, { amount: 1234.5 })], 'fr-FR'))
+  assert.doesNotMatch(text, /\?/, 'no question marks where a space was')
+  assert.match(text, /janvier/)
+})
+
+test('a locale the font cannot draw falls back to US formats, not question marks', async () => {
+  const text = await pageText(await buildIn([expense(1, { amount: 1234.5 })], 'ja-JP'))
+  assert.match(text, /\$1,234\.50/)
+  assert.match(text, /January 15, 2027/)
+})
+
+test('expenses that went without a receipt are listed, with the reason given', async () => {
+  const entries = [
+    expense(1, {
+      vendor: 'Market Stall',
+      amount: 120,
+      noReceiptReason: 'Paid cash; the stall gives no receipts',
+    }),
+  ]
+  entries[0].hasEvidence = false
+  const text = await pageText(await build(entries))
+  assert.match(text, /Expenses without a receipt/)
+  assert.match(text, /Market Stall/)
+  assert.match(text, /the stall gives no receipts/)
+  assert.match(text, /Excused/)
+})
+
+test('a report with no such expenses has no such section', async () => {
+  const text = await pageText(await build([expense(2), expense(4)]))
+  assert.doesNotMatch(text, /Expenses without a receipt/)
 })

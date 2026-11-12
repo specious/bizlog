@@ -2,7 +2,8 @@ import { createSignal, createMemo, createEffect, For, Show, untrack } from 'soli
 import { state, activeBusiness, online, showToast } from '../lib/store.js'
 import { fetchLedger } from '../lib/ledger.js'
 import { loadLedgerCache, saveLedgerCache } from '../lib/ledger-cache.js'
-import { itemize, summarize, yearsWithEntries, entriesOfYear, dollars } from '../lib/summary.js'
+import { itemize, summarize, yearsWithEntries, entriesOfYear } from '../lib/summary.js'
+import { dollars } from '../lib/money.js'
 import { formatMoney, formatMiles } from '../lib/format.js'
 import { formatAgo } from '../lib/sync-status.js'
 import { saveBlob, safeFilename } from '../lib/download.js'
@@ -163,7 +164,13 @@ export default function Summary(props) {
           </div>
         </div>
 
-        <Show when={summary().missingReceipts.count > 0 || summary().vehicleOverlap}>
+        <Show
+          when={
+            summary().missingReceipts.count > 0 ||
+            summary().excusedReceipts.count > 0 ||
+            summary().vehicleOverlap
+          }
+        >
           <section class="card summary-card" aria-label="Worth a second look">
             <h2>Worth a second look</h2>
             <Show when={summary().missingReceipts.count > 0}>
@@ -178,6 +185,19 @@ export default function Summary(props) {
                   <button type="button" class="text-btn" onClick={() => props.onOpenLedger?.()}>
                     Find them in the Ledger
                   </button>
+                </span>
+              </p>
+            </Show>
+            <Show when={summary().excusedReceipts.count > 0}>
+              <p class="receipt-note">
+                <Icon name="info" />
+                <span>
+                  {summary().excusedReceipts.count}{' '}
+                  {summary().excusedReceipts.count === 1 ? 'expense' : 'expenses'} (
+                  {money(summary().excusedReceipts.cents)}){' '}
+                  {summary().excusedReceipts.count === 1 ? 'has' : 'have'} no receipt, with the
+                  reason you gave kept on {summary().excusedReceipts.count === 1 ? 'it' : 'each'}.
+                  The PDF report lists them for your accountant.
                 </span>
               </p>
             </Show>

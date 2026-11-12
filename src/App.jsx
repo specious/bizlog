@@ -54,6 +54,9 @@ import { titleOf, visibleRoute } from './lib/routes.js'
 import { refreshHealth, setRecoveryHandler } from './lib/storage-repair.js'
 import { logActivity } from './lib/activity.js'
 import { describeSync } from './lib/sync-status.js'
+import { latestDraft, loadDraft } from './lib/drafts.js'
+import { nextRetryTime } from './lib/retry.js'
+import { registerSW } from 'virtual:pwa-register'
 import TopBar from './components/TopBar.jsx'
 import QuickActions from './components/QuickActions.jsx'
 import SyncStatus from './components/SyncStatus.jsx'
@@ -62,6 +65,9 @@ import RecentEntries from './components/RecentEntries.jsx'
 import ExpenseForm from './components/ExpenseForm.jsx'
 import TripForm from './components/TripForm.jsx'
 import Configuration from './components/Configuration.jsx'
+import CrashNotice from './components/CrashNotice.jsx'
+import UpdateBanner from './components/UpdateBanner.jsx'
+import Sheet from './components/Sheet.jsx'
 import StorageRepair from './components/StorageRepair.jsx'
 import Ledger from './components/Ledger.jsx'
 import Summary from './components/Summary.jsx'
@@ -69,16 +75,8 @@ import Toast from './components/Toast.jsx'
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
-function AppCrashed() {
-  return (
-    <div class="empty-state">
-      <p>Something went wrong loading Bizlog.</p>
-      <button class="btn btn-primary" type="button" onClick={() => window.location.reload()}>
-        Reload
-      </button>
-    </div>
-  )
-}
+// An entry left unfinished this recently is reopened when the app starts.
+const RESUME_DRAFT_WITHIN_MS = 15 * 60 * 1000
 
 export default function App() {
   // 'home' | 'configuration' | 'ledger' | 'summary' — the screen in the address
@@ -97,6 +95,13 @@ export default function App() {
     document.title = titleOf(mode())
   })
   const [openSheet, setOpenSheet] = createSignal(null)
+  // What was typed into the form about to open, if the page was lost while it was
+  // being filled in (see drafts.js).
+  const [formDraft, setFormDraft] = createSignal(null)
+  // A new version of the app has been downloaded and is waiting to be swapped in.
+  const [updateReady, setUpdateReady] = createSignal(false)
+  let applyUpdate = null
+  let updateCheck = null
   const [refreshTick, setRefreshTick] = createSignal(0)
   const [activityOpen, setActivityOpen] = createSignal(false)
   // Re-reads the clock for "Last sync 5 min ago" and token expiry, neither
@@ -110,6 +115,23 @@ export default function App() {
   // google-auth.js holds the token outside Solid; mirror what's visible.
   const syncSession = () => setSession(sessionInfo())
 
+  // A failed entry is tried again by itself after a while (see retry.js); this
+  // wakes the app for the earliest of them, so that happens while it's open
+  // and not only when something else prompts a sync.
+  let retryTimer = null
+  function scheduleRetry(items) {
+    clearTimeout(retryTimer)
+    const at = nextRetryTime(items)
+    if (at === null) return
+    // Never sooner than a minute: an entry that is due but can't be sent (its
+    // business's Drive files are in the trash, say) must not make this spin.
+    retryTimer = setTimeout(
+      () => document.visibilityState === 'visible' && trySync('retry-due'),
+      Math.max(60000, at - Date.now()),
+    )
+  }
+  onCleanup(() => clearTimeout(retryTimer))
+
   async function refreshQueue() {
     const all = await listEntries()
     // Changes to entries already in the Sheet that are waiting to be sent count
@@ -118,6 +140,7 @@ export default function App() {
     // waits for the person, and says so on the entry (and in a message when it
     // happens) — so it isn't counted.
     const edits = await listPendingEdits()
+    scheduleRetry([...all, ...edits])
     const count = (status) =>
       all.filter((i) => i.status === status).length +
       edits.filter((r) => r.status === status).length
@@ -327,9 +350,51 @@ export default function App() {
     return trySync('manual', true)
   }
 
+  // Opens a form with the draft it left behind, if there is one.
+  async function openForm(kind) {
+    const business = activeBusiness()
+    setFormDraft(business ? await loadDraft(business.id, kind) : null)
+    setOpenSheet(kind)
+  }
+
   onMount(() => {
     refreshQueue()
     syncSession()
+
+    // Someone who was part-way through an entry when the page was lost (the
+    // phone gave its memory to the camera, an update loaded, something broke)
+    // lands back in it, not on a home screen that has forgotten.
+    const business = activeBusiness()
+    if (business && route() === 'home') {
+      latestDraft(business.id, RESUME_DRAFT_WITHIN_MS).then((draft) => {
+        if (!draft || openSheet()) return
+        setFormDraft(draft)
+        setOpenSheet(draft.kind)
+      })
+    }
+
+    // Failures nothing is waiting on still belong in the log that "Copy report"
+    // gathers, since a person asking for help can only describe what they saw.
+    const onError = (e) => logActivity('error', `Uncaught error — ${e.message}`)
+    const onRejection = (e) =>
+      logActivity('error', `Unhandled failure — ${e.reason?.message ?? e.reason}`)
+    window.addEventListener('error', onError)
+    window.addEventListener('unhandledrejection', onRejection)
+    onCleanup(() => {
+      window.removeEventListener('error', onError)
+      window.removeEventListener('unhandledrejection', onRejection)
+    })
+
+    // New versions are offered, not forced (see UpdateBanner), and looked for
+    // now and then — an installed app can stay open for days.
+    applyUpdate = registerSW({
+      onNeedRefresh: () => setUpdateReady(true),
+      onRegisteredSW: (_url, registration) => {
+        if (!registration) return
+        updateCheck = setInterval(() => registration.update().catch(() => {}), 60 * 60 * 1000)
+      },
+    })
+    onCleanup(() => clearInterval(updateCheck))
 
     const onOnline = () => {
       setOnline(true)
@@ -446,9 +511,26 @@ export default function App() {
     trySync('logged')
   }
 
+  // A screen that throws is replaced by this; the top bar and the other screens
+  // keep working. Going home, or trying again, remounts it.
+  const screenCrashed = (err, reset) => (
+    <CrashNotice
+      scope="screen"
+      error={err}
+      onRetry={reset}
+      onHome={() => {
+        goHome()
+        reset()
+      }}
+    />
+  )
+
   return (
-    <ErrorBoundary fallback={<AppCrashed />}>
+    <ErrorBoundary fallback={(err) => <CrashNotice scope="app" error={err} />}>
       <div class="app">
+        <Show when={updateReady()}>
+          <UpdateBanner onUpdate={() => applyUpdate?.(true)} />
+        </Show>
         <TopBar
           mode={mode()}
           onOpenConfiguration={() => setMode('configuration')}
@@ -458,87 +540,105 @@ export default function App() {
         />
 
         <Show when={mode() === 'configuration'}>
-          <Configuration />
+          <ErrorBoundary fallback={screenCrashed}>
+            <Configuration />
+          </ErrorBoundary>
         </Show>
 
         <Show when={mode() === 'ledger'}>
-          <Ledger
-            refreshTick={refreshTick()}
-            onQueued={() => {
-              refreshQueue()
-              trySync('edit')
-            }}
-            onOpenSummary={() => setMode('summary')}
-          />
+          <ErrorBoundary fallback={screenCrashed}>
+            <Ledger
+              refreshTick={refreshTick()}
+              onQueued={() => {
+                refreshQueue()
+                trySync('edit')
+              }}
+              onOpenSummary={() => setMode('summary')}
+            />
+          </ErrorBoundary>
         </Show>
 
         <Show when={mode() === 'summary'}>
-          <Summary onOpenLedger={() => setMode('ledger')} />
+          <ErrorBoundary fallback={screenCrashed}>
+            <Summary onOpenLedger={() => setMode('ledger')} />
+          </ErrorBoundary>
         </Show>
 
         <Show when={mode() === 'home'}>
-          <main class="home">
-            <Show when={activeBusiness()}>
-              <SyncStatus
-                info={syncInfo()}
-                onOpen={() => setActivityOpen(true)}
-                onAction={handleAction}
+          <ErrorBoundary fallback={screenCrashed}>
+            <main class="home">
+              <Show when={activeBusiness()}>
+                <SyncStatus
+                  info={syncInfo()}
+                  onOpen={() => setActivityOpen(true)}
+                  onAction={handleAction}
+                />
+              </Show>
+              <QuickActions
+                disabled={!activeBusiness()}
+                onExpense={() => openForm('expense')}
+                onTrip={() => openForm('trip')}
               />
-            </Show>
-            <QuickActions
-              disabled={!activeBusiness()}
-              onExpense={() => setOpenSheet('expense')}
-              onTrip={() => setOpenSheet('trip')}
-            />
-            <Show
-              when={activeBusiness()}
-              fallback={
-                <div class="empty-state">
-                  <p>
-                    {state.businesses.length === 0
-                      ? 'Add a business to start logging.'
-                      : 'Pick a business from the top bar to get started.'}
-                  </p>
-                  <Show when={state.businesses.length === 0}>
-                    <button
-                      class="btn btn-primary"
-                      type="button"
-                      onClick={() => setMode('configuration')}
-                    >
-                      Add a business
-                    </button>
-                  </Show>
-                </div>
-              }
-            >
-              <RecentEntries
-                refreshTick={refreshTick()}
-                ctx={syncCtx}
-                onAction={handleAction}
-                onChanged={refreshQueue}
-                onQueued={() => {
-                  refreshQueue()
-                  trySync('edit')
-                }}
-              />
-            </Show>
-          </main>
+              <Show
+                when={activeBusiness()}
+                fallback={
+                  <div class="empty-state">
+                    <p>
+                      {state.businesses.length === 0
+                        ? 'Add a business to start logging.'
+                        : 'Pick a business from the top bar to get started.'}
+                    </p>
+                    <Show when={state.businesses.length === 0}>
+                      <button
+                        class="btn btn-primary"
+                        type="button"
+                        onClick={() => setMode('configuration')}
+                      >
+                        Add a business
+                      </button>
+                    </Show>
+                  </div>
+                }
+              >
+                <RecentEntries
+                  refreshTick={refreshTick()}
+                  ctx={syncCtx}
+                  onAction={handleAction}
+                  onChanged={refreshQueue}
+                  onQueued={() => {
+                    refreshQueue()
+                    trySync('edit')
+                  }}
+                />
+              </Show>
+            </main>
+          </ErrorBoundary>
         </Show>
 
-        <Show when={openSheet() === 'expense' && activeBusiness()}>
-          <ExpenseForm
-            business={activeBusiness()}
-            onClose={() => setOpenSheet(null)}
-            onLogged={handleLogged}
-          />
-        </Show>
-        <Show when={openSheet() === 'trip' && activeBusiness()}>
-          <TripForm
-            business={activeBusiness()}
-            onClose={() => setOpenSheet(null)}
-            onLogged={handleLogged}
-          />
-        </Show>
+        <ErrorBoundary
+          fallback={(err) => (
+            <Sheet title="Something went wrong" onClose={() => setOpenSheet(null)}>
+              <CrashNotice scope="form" error={err} onRetry={() => setOpenSheet(null)} />
+            </Sheet>
+          )}
+        >
+          <Show when={openSheet() === 'expense' && activeBusiness()}>
+            <ExpenseForm
+              business={activeBusiness()}
+              draft={formDraft()}
+              onClose={() => setOpenSheet(null)}
+              onLogged={handleLogged}
+            />
+          </Show>
+          <Show when={openSheet() === 'trip' && activeBusiness()}>
+            <TripForm
+              business={activeBusiness()}
+              draft={formDraft()}
+              onClose={() => setOpenSheet(null)}
+              onLogged={handleLogged}
+            />
+          </Show>
+        </ErrorBoundary>
 
         <Show when={activityOpen()}>
           <ActivityPanel

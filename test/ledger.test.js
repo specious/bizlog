@@ -20,6 +20,7 @@ mock.module(url('google-api.js'), {
       'Logged At',
       'Entry ID',
       'Edited At',
+      'No Receipt Reason',
     ],
     MILEAGE_HEADERS: [
       'Date',

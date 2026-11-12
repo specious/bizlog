@@ -44,6 +44,7 @@ const EXPENSE_COL = columns(EXPENSE_HEADERS, {
   loggedAt: 'Logged At',
   entryId: 'Entry ID',
   editedAt: 'Edited At',
+  noReceiptReason: 'No Receipt Reason',
 })
 
 const MILEAGE_COL = columns(MILEAGE_HEADERS, {
@@ -120,6 +121,7 @@ export function parseExpenseRow(mainRow, formulaRow, rowNumber) {
       paymentMethod: String(m[c.paymentMethod] || ''),
       description: String(m[c.description] || ''),
       notes: String(m[c.notes] || ''),
+      noReceiptReason: String(m[c.noReceiptReason] || ''),
     },
   }
 }
@@ -269,7 +271,7 @@ export function sameFields(type, a, b) {
   const numeric = type === 'expense' ? ['amount'] : ['miles', 'rate']
   const text =
     type === 'expense'
-      ? ['date', 'vendor', 'category', 'paymentMethod', 'description', 'notes']
+      ? ['date', 'vendor', 'category', 'paymentMethod', 'description', 'notes', 'noReceiptReason']
       : ['date', 'from', 'to', 'purpose', 'notes']
   return numeric.every((k) => isNumber(a?.[k], b?.[k])) && text.every((k) => isText(a?.[k], b?.[k]))
 }

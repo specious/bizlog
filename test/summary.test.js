@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { itemize, summarize, tripCents, yearsWithEntries } from '../src/lib/summary.js'
+import { itemize, summarize, yearsWithEntries } from '../src/lib/summary.js'
+import { tripCents } from '../src/lib/money.js'
 
 const expense = (date, category, amount, extra = {}) => ({
   type: 'expense',
@@ -129,4 +130,18 @@ test('the itemised list is oldest first, ties by when they were logged', () => {
   const b = { ...expense('2026-01-15', 'Supplies', 1), loggedAt: '2026-01-15T09:00:00Z' }
   const c = { ...expense('2026-02-01', 'Supplies', 1), loggedAt: '2026-02-01T08:00:00Z' }
   assert.deepEqual(itemize([a, b, c, expense('2025-01-01', 'Supplies', 1)], 2026), [b, c, a])
+})
+
+test('expenses set aside with a reason are counted apart from the ones still missing a receipt', () => {
+  const withReason = {
+    ...expense('2026-03-03', 'Supplies', 150),
+    fields: {
+      ...expense('2026-03-03', 'Supplies', 150).fields,
+      noReceiptReason: 'Lost, or never given one',
+    },
+  }
+  const s = summarize([expense('2026-03-01', 'Supplies', 100), withReason], 2026)
+  assert.deepEqual(s.missingReceipts, { count: 1, cents: 10000 })
+  assert.deepEqual(s.excusedReceipts, { count: 1, cents: 15000 })
+  assert.equal(s.expenseCents, 25000, 'both are still expenses')
 })

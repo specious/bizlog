@@ -1,3 +1,5 @@
+import { formatClockTime, formatDayOf } from './format.js'
+
 //
 // Turns "what's the state of things" into words a person can act on. The
 // app's sync can be held up by several unrelated things — no connection,
@@ -218,13 +220,13 @@ export function formatAgo(iso, now = Date.now()) {
   const hours = Math.round(minutes / 60)
   if (hours < 24) return `${hours} h ago`
   if (hours < 48) return 'yesterday'
-  return new Date(then).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return formatDayOf(new Date(then))
 }
 
 export function formatClock(iso) {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+  return formatClockTime(date)
 }
 
 // A plain-text snapshot a person can paste into a message: the state of

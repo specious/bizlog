@@ -1,3 +1,9 @@
+import { getLocale } from './locale.js'
+
+// Every formatter here follows the person's locale (see locale.js) unless it is
+// handed one, which is how the PDF report picks a locale its font can draw.
+// Only the look changes: amounts stay US dollars and dates stay ISO underneath.
+
 // Local calendar date, not UTC — new Date().toISOString() would return
 // UTC and can land on the wrong day near midnight in timezones ahead of
 // UTC. Subtracting the offset before converting shifts the wall-clock
@@ -8,40 +14,83 @@ export function todayISO() {
   return new Date(d - tz).toISOString().slice(0, 10)
 }
 
-// All three formatters below tolerate not-yet-valid input (an empty
+// All the formatters below tolerate not-yet-valid input (an empty
 // string mid-edit, a stray non-numeric value) by degrading to a sane
 // default rather than throwing — callers render these directly against
 // live form state, before validation has necessarily passed.
 
-export function formatMoney(amount) {
+export function formatMoney(amount, locale = getLocale()) {
   const n = Number(amount)
-  if (Number.isNaN(n)) return '$0.00'
-  return n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  return (Number.isNaN(n) ? 0 : n).toLocaleString(locale, { style: 'currency', currency: 'USD' })
 }
 
-export function formatDateShort(iso) {
+// A per-mile rate, which the IRS sets in tenths of a cent: "$0.70", "$0.725".
+export function formatRate(rate, locale = getLocale()) {
+  const n = Number(rate)
+  return (Number.isNaN(n) ? 0 : n).toLocaleString(locale, {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 3,
+  })
+}
+
+// "$0.70/mi" — the rate with its unit.
+export const formatRatePerMile = (rate, locale) => `${formatRate(rate, locale)}/mi`
+
+// A plain number as the locale writes it, up to `digits` decimals.
+export function formatNumber(value, digits = 1, locale = getLocale()) {
+  const n = Number(value)
+  return (Number.isNaN(n) ? 0 : n).toLocaleString(locale, { maximumFractionDigits: digits })
+}
+
+export function formatMiles(miles, locale = getLocale()) {
+  return `${formatNumber(miles, 1, locale)} mi`
+}
+
+// "Sep 15" — an ISO date (yyyy-mm-dd) without its year.
+export function formatDateShort(iso, locale = getLocale()) {
   if (!iso) return ''
   const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return new Date(y, m - 1, d).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+}
+
+// "September 2026" — a month and year, as a group heading.
+export function formatMonthYear(year, month, locale = getLocale()) {
+  return new Date(year, month - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+}
+
+// "September" — a month's name, 1 to 12.
+export function formatMonthName(month, locale = getLocale()) {
+  return new Date(2000, month - 1, 1).toLocaleDateString(locale, { month: 'long' })
+}
+
+// "September 15, 2026" — a whole date, for a document.
+export function formatDateLong(date, locale = getLocale()) {
+  return date.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' })
+}
+
+// A moment's day without its year, for things too old to say "3 h ago" of: "Nov 3".
+export function formatDayOf(date, locale = getLocale()) {
+  return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+}
+
+// A time of day with its seconds, for the activity log.
+export function formatClockTime(date, locale = getLocale()) {
+  return date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 }
 
 // A moment as a person would say it: "Nov 9, 2:11 PM". Empty for a
 // missing or unparseable value.
-export function formatStamp(iso) {
+export function formatStamp(iso, locale = getLocale()) {
   const date = new Date(iso)
   if (!iso || Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString('en-US', {
+  return date.toLocaleString(locale, {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   })
-}
-
-export function formatMiles(miles) {
-  const n = Number(miles)
-  if (Number.isNaN(n)) return '0 mi'
-  return `${n.toLocaleString('en-US', { maximumFractionDigits: 1 })} mi`
 }
 
 // Up to two uppercase letters for an avatar: first and last word of a

@@ -3762,6 +3762,42 @@ button.att-preview:not(:disabled):active .att-tile {
   line-height: 1.45;
 }
 
+.draft-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.draft-notice .icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.receipt-reason {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.receipt-reason > * {
+  align-self: stretch;
+}
+
+.receipt-reason > .text-btn {
+  align-self: flex-start;
+  min-height: 32px;
+}
+
 .receipt-note .icon {
   flex-shrink: 0;
   margin-top: 2px;
@@ -4199,4 +4235,57 @@ button.att-preview:not(:disabled):active .att-tile {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+/* A screen that threw: what happened, whether anything is at risk, the way on. */
+
+.crash-notice {
+  margin: 10vh 16px 0;
+  max-width: 460px;
+  align-self: center;
+}
+
+.crash-notice > .icon {
+  width: 32px;
+  height: 32px;
+  color: var(--warn);
+}
+
+.crash-notice h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
+}
+
+.crash-notice p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* A new version is waiting; offered at the top, never forced. */
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.update-banner .btn {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 6px 14px;
 }

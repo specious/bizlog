@@ -9,6 +9,51 @@ import { VitePWA } from 'vite-plugin-pwa'
 //
 const BASE = '/bizlog/'
 
+//
+// Content Security Policy for the built app. The sign-in token sits in the
+// browser's storage and every request goes straight to Google, so the page is
+// restricted to running its own scripts and talking to Google's API hosts:
+// markup injected by a bug elsewhere can neither run nor send anything out.
+// GitHub Pages can't set response headers, so it's a <meta> tag, added to the
+// build only — the dev server's hot reload needs inline scripts.
+//
+//   script-src   the app, Google Identity Services (sign-in) and the Drive
+//                Picker's loader; 'wasm-unsafe-eval' is for PDF.js's image
+//                decoders (WebAssembly only, not eval)
+//   connect-src  Sheets, Drive and the account lookup; blob: for files held
+//                in memory
+//   frame-src    the Google sign-in and Drive Picker frames
+//   style-src    'unsafe-inline' because components set style attributes
+//
+// Verify after changing anything it covers: sign in, attach from Drive, open
+// a PDF, install the app (see the README's Deploying section).
+//
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client https://apis.google.com https://www.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+  "img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com https://*.google.com",
+  "connect-src 'self' blob: https://accounts.google.com/gsi/ https://oauth2.googleapis.com https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com",
+  'frame-src https://accounts.google.com/gsi/ https://docs.google.com https://content.googleapis.com',
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+
+const contentSecurityPolicy = () => ({
+  name: 'bizlog-content-security-policy',
+  apply: 'build',
+  transformIndexHtml: () => [
+    {
+      tag: 'meta',
+      attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY },
+      injectTo: 'head-prepend',
+    },
+  ],
+})
+
 export default defineConfig(({ mode }) => {
   //
   // Vite's dev and preview servers answer only to localhost and raw IPs
@@ -31,8 +76,11 @@ export default defineConfig(({ mode }) => {
     preview: { allowedHosts },
     plugins: [
       solid(),
+      contentSecurityPolicy(),
       VitePWA({
-        registerType: 'autoUpdate',
+        // A new version waits until the person takes it (see UpdateBanner in
+        // the app) instead of reloading the page under them mid-entry.
+        registerType: 'prompt',
         includeAssets: ['favicon.svg', 'icons/*.png'],
         manifest: {
           id: BASE,

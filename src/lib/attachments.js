@@ -1,3 +1,5 @@
+import { getLocale } from './locale.js'
+
 //
 // Everything the attachment UI needs to know about a file that doesn't
 // involve the DOM: what kind of thing it is (which decides its tile and
@@ -126,7 +128,12 @@ export function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
   const mb = bytes / (1024 * 1024)
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
+  // One decimal under 10 MB, as the locale writes it ("1,5 MB").
+  const shown =
+    mb < 10
+      ? mb.toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+      : Math.round(mb).toLocaleString(getLocale())
+  return `${shown} MB`
 }
 
 // Two picks of the same file in a row (a double tap, or re-choosing

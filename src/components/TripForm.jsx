@@ -1,4 +1,4 @@
-import { createSignal, createEffect, Show } from 'solid-js'
+import { createSignal, createEffect, For, onCleanup, onMount, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
 import ConfirmDelete from './ConfirmDelete.jsx'
 import AttachmentTray from './AttachmentTray.jsx'
@@ -7,14 +7,17 @@ import FieldLabel from './FieldLabel.jsx'
 import InfoHint from './InfoHint.jsx'
 import Icon from './Icon.jsx'
 import DuplicateDialog from './DuplicateDialog.jsx'
-import { todayISO, formatMoney } from '../lib/format.js'
+import DraftNotice from './DraftNotice.jsx'
+import { todayISO, formatMiles, formatMoney } from '../lib/format.js'
 import { mileageRateFor, mileageRateStatus } from '../lib/mileage-rate.js'
+import { dollars, tripCents } from '../lib/money.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { localFilesOf } from '../lib/entry-files.js'
 import { entryEvidenceUrl, trashEvidence } from '../lib/evidence.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { online, showToast, state } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
+import { createDraftSaver, isEmptyDraft } from '../lib/drafts.js'
 import { checkForDuplicates } from '../lib/known-entries.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
 
@@ -34,19 +37,32 @@ export default function TripForm(props) {
   const filesLocked = Boolean(props.queued?.evidenceUrl)
   const initial = (props.entry ?? props.queued)?.fields
 
-  const [date, setDate] = createSignal(initial?.date || todayISO())
-  const [from, setFrom] = createSignal(initial?.from || '')
-  const [to, setTo] = createSignal(initial?.to || '')
-  const [purpose, setPurpose] = createSignal(initial?.purpose || '')
-  const [miles, setMiles] = createSignal(initial ? String(initial.miles) : '')
-  const [rate, setRate] = createSignal(String(initial?.rate ?? mileageRateFor(todayISO())))
+  // A new trip comes back as the person left it if the page was lost while
+  // they were filling it in (see drafts.js); an edit starts from the entry.
+  const [draft, setDraft] = createSignal(isEdit ? null : (props.draft ?? null))
+  const d = draft()?.data
+  const saver = isEdit ? null : createDraftSaver(props.business.id, 'trip')
+
+  // A date nobody picked is "today", so a draft from yesterday doesn't carry
+  // yesterday's date (and rate) into a trip that is being logged now.
+  const [dateTouched, setDateTouched] = createSignal(Boolean(d?.dateTouched))
+  const [date, setDate] = createSignal(initial?.date || (d?.dateTouched ? d.date : todayISO()))
+  const [from, setFrom] = createSignal(initial?.from || d?.from || '')
+  const [to, setTo] = createSignal(initial?.to || d?.to || '')
+  const [purpose, setPurpose] = createSignal(initial?.purpose || d?.purpose || '')
+  const [miles, setMiles] = createSignal(initial ? String(initial.miles) : (d?.miles ?? ''))
+  const [rate, setRate] = createSignal(
+    String(initial?.rate ?? (d?.rateTouched ? d.rate : mileageRateFor(todayISO()))),
+  )
   // Editing loads a rate that was correct for its own date, which the
   // date-based effect below must never silently overwrite just because
   // the entry also happens to have a date — so edit mode starts as if
   // the rate had already been manually confirmed.
-  const [rateTouched, setRateTouched] = createSignal(isEdit)
-  const [notes, setNotes] = createSignal(initial?.notes || '')
+  const [rateTouched, setRateTouched] = createSignal(isEdit || Boolean(d?.rateTouched))
+  const [notes, setNotes] = createSignal(initial?.notes || d?.notes || '')
   const [files, setFiles] = createSignal([])
+  // Remounts the tray for "Start over", which can't clear it from outside.
+  const [trayKey, setTrayKey] = createSignal(0)
   const [attachBusy, setAttachBusy] = createSignal(false)
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
@@ -64,7 +80,7 @@ export default function TripForm(props) {
   })
 
   const rateKnown = () => mileageRateStatus(date()).known
-  const amount = () => Number(miles() || 0) * Number(rate() || 0)
+  const amount = () => dollars(tripCents({ miles: miles(), rate: rate() }))
   const valid = () => Number(miles()) > 0 && from().trim().length > 0 && to().trim().length > 0
 
   // Whether closing would throw something away — see ExpenseForm.
@@ -79,6 +95,67 @@ export default function TripForm(props) {
       notes() !== (initial?.notes || '') ||
       (isEdit && (date() !== initial.date || rate() !== String(initial.rate)))
     )
+  }
+
+  // What's typed is kept on this device as it goes (see drafts.js).
+  if (saver) {
+    createEffect(() => {
+      const next = {
+        data: {
+          date: date(),
+          dateTouched: dateTouched(),
+          from: from(),
+          to: to(),
+          purpose: purpose(),
+          miles: miles(),
+          rate: rate(),
+          rateTouched: rateTouched(),
+          notes: notes(),
+        },
+        files: files(),
+        empty: isEmptyDraft(
+          { from: from(), to: to(), purpose: purpose(), miles: miles(), notes: notes() },
+          files(),
+        ),
+      }
+      if (!saving()) saver.save(next)
+    })
+    // The last chance to write before a phone may discard the page.
+    const flush = () => document.visibilityState !== 'visible' && saver.flush()
+    onMount(() => {
+      document.addEventListener('visibilitychange', flush)
+      window.addEventListener('pagehide', saver.flush)
+    })
+    onCleanup(() => {
+      document.removeEventListener('visibilitychange', flush)
+      window.removeEventListener('pagehide', saver.flush)
+      saver.flush()
+    })
+  }
+
+  // Back to a blank form, keeping nothing.
+  async function startOver() {
+    await saver.clear()
+    saver.resume()
+    setDraft(null)
+    setDateTouched(false)
+    setDate(todayISO())
+    setFrom('')
+    setTo('')
+    setPurpose('')
+    setMiles('')
+    setRateTouched(false)
+    setRate(String(mileageRateFor(todayISO())))
+    setNotes('')
+    setFiles([])
+    setTrayKey((k) => k + 1)
+  }
+
+  // Closing is only ever reached once the person has chosen to throw away
+  // what's in the form (or there's nothing in it): the draft goes too.
+  function close() {
+    saver?.clear()
+    props.onClose()
   }
 
   // Date, route or distance changed from how the entry was opened.
@@ -180,7 +257,8 @@ export default function TripForm(props) {
       saveFailed(err)
       return
     }
-    showToast(`Logged ${miles()} mi · ${formatMoney(amount())}`)
+    await saver.clear()
+    showToast(`Logged ${formatMiles(miles())} · ${formatMoney(amount())}`)
     setSaving(false)
     props.onLogged()
   }
@@ -228,8 +306,15 @@ export default function TripForm(props) {
           : `Log mileage trip · ${props.business.name}`
       }
       dirty={dirty()}
-      onClose={props.onClose}
+      onClose={close}
     >
+      <Show when={draft()}>
+        <DraftNotice
+          updatedAt={draft().updatedAt}
+          filesDropped={draft().filesDropped}
+          onStartOver={startOver}
+        />
+      </Show>
       <NumberField
         id="trip-miles"
         label="Miles"
@@ -293,7 +378,10 @@ export default function TripForm(props) {
             id="trip-date"
             type="date"
             value={date()}
-            onInput={(e) => setDate(e.target.value)}
+            onInput={(e) => {
+              setDateTouched(true)
+              setDate(e.target.value)
+            }}
           />
         </div>
         <NumberField
@@ -345,13 +433,17 @@ export default function TripForm(props) {
           </p>
         }
       >
-        <AttachmentTray
-          label="Evidence (optional)"
-          onChange={setFiles}
-          onBusyChange={setAttachBusy}
-          existingUrl={props.entry?.evidenceUrl}
-          initialFiles={props.queued ? localFilesOf(props.queued) : undefined}
-        />
+        <For each={[trayKey()]}>
+          {() => (
+            <AttachmentTray
+              label="Evidence (optional)"
+              onChange={setFiles}
+              onBusyChange={setAttachBusy}
+              existingUrl={props.entry?.evidenceUrl}
+              initialFiles={props.queued ? localFilesOf(props.queued) : draft()?.files}
+            />
+          )}
+        </For>
       </Show>
 
       <div class="field">

@@ -1,4 +1,5 @@
 import { shortId } from './id.js'
+import { sheetAmount, toCents, tripCents } from './money.js'
 
 //
 // One place that defines how an entry becomes a spreadsheet row and how
@@ -23,12 +24,22 @@ import { shortId } from './id.js'
 // be found again. Forced to text like the dates are.
 const entryCell = (entryId) => (entryId ? `'${entryId}` : '')
 
+//
+// Amounts, miles and rates go in as numbers, never as text. Under
+// USER_ENTERED, Sheets reads a text "1234.50" in the spreadsheet's own locale,
+// where a German or French one takes the "." for a thousands mark or the start
+// of a date; a JSON number means the same thing in every locale, and the Sheet
+// shows it in the viewer's own format. Amounts are rounded to whole cents on
+// the way (see money.js), the same way the Ledger and the summary round them.
+//
+const number = (value) => Number(value) || 0
+
 // (fields, receiptUrl, entryId, loggedAt, editedAt?) -> row for the Expenses tab.
 export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt = '') {
   return [
     `'${fields.date}`,
     fields.vendor,
-    Number(fields.amount).toFixed(2),
+    sheetAmount(toCents(fields.amount)),
     fields.category,
     fields.paymentMethod,
     fields.description || '',
@@ -37,20 +48,22 @@ export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt 
     `'${loggedAt}`,
     entryCell(entryId),
     editedAt ? `'${editedAt}` : '',
+    // Only an expense that has no receipt can say why; one that has a receipt
+    // links it instead, so the two never contradict each other in the Sheet.
+    receiptUrl ? '' : fields.noReceiptReason || '',
   ]
 }
 
 // (fields, evidenceUrl, entryId, loggedAt, editedAt?) -> row for the Mileage tab.
 export function buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt = '') {
-  const amount = (Number(fields.miles) * Number(fields.rate)).toFixed(2)
   return [
     `'${fields.date}`,
     fields.from,
     fields.to,
     fields.purpose || '',
-    fields.miles,
-    fields.rate,
-    amount,
+    number(fields.miles),
+    number(fields.rate),
+    sheetAmount(tripCents(fields)),
     evidenceUrl ? `=HYPERLINK("${evidenceUrl}","Evidence")` : '',
     fields.notes || '',
     `'${loggedAt}`,

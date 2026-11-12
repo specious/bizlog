@@ -8,7 +8,14 @@ import AttachmentTile from './AttachmentTile.jsx'
 import AttachmentViewer from './AttachmentViewer.jsx'
 import { session, online, showToast, storageHealth } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
-import { formatMoney, formatMiles, formatDateShort, formatStamp } from '../lib/format.js'
+import {
+  formatMoney,
+  formatMiles,
+  formatDateShort,
+  formatRatePerMile,
+  formatStamp,
+} from '../lib/format.js'
+import { tripCents } from '../lib/money.js'
 import { KIND_META, displayName, formatBytes, kindOf } from '../lib/attachments.js'
 import { localFilesOf, receiptsLost } from '../lib/entry-files.js'
 import { createEntryEvidence } from '../lib/entry-evidence.js'
@@ -19,6 +26,7 @@ import { queueDelete } from '../lib/pending-edits.js'
 import { offlineEntryOf, pendingLabel } from '../lib/pending-overlay.js'
 import { deleteEntry } from '../lib/delete-entry.js'
 import { entryEvidenceUrl } from '../lib/evidence.js'
+import { MAX_AUTO_ATTEMPTS } from '../lib/retry.js'
 import { cachedTabGid, sheetUrl, tabGid } from '../lib/sheet-links.js'
 
 const ACTION_LABEL = {
@@ -40,6 +48,7 @@ function fieldRows(item) {
           ['Category', f.category],
           ['Paid with', f.paymentMethod],
           ['Purpose', f.description],
+          ['No receipt', f.noReceiptReason],
           ['Notes', f.notes],
         ]
       : [
@@ -48,8 +57,8 @@ function fieldRows(item) {
           ['To', f.to],
           ['Purpose', f.purpose],
           ['Distance', formatMiles(f.miles)],
-          ['Rate', `$${Number(f.rate)}/mi`],
-          ['Deduction', formatMoney(Number(f.miles) * Number(f.rate))],
+          ['Rate', formatRatePerMile(f.rate)],
+          ['Deduction', formatMoney(tripCents(f) / 100)],
           ['Notes', f.notes],
         ]
   return rows.filter(([, value]) => value)
@@ -110,6 +119,13 @@ export default function EntryDetail(props) {
           }
         : describeEntry(item(), props.ctx())
   const synced = () => item().status === 'synced'
+  // When a failed entry will be sent again by itself, if it will (see retry.js);
+  // an entry that needs a person says nothing here, and its button says Retry.
+  const retryingAt = () => {
+    const i = item()
+    const coming = i.status === 'error' && i.retryAt && Date.parse(i.retryAt) > Date.now()
+    return coming && (i.transient || (i.attempts || 0) < MAX_AUTO_ATTEMPTS) ? i.retryAt : null
+  }
   // When the cause is already named by the notice, Google's raw error is noise.
   const driveProblem = () => storageHealth()[item().businessId]?.diagnosis.status === 'problem'
 
@@ -374,6 +390,12 @@ export default function EntryDetail(props) {
           <div>
             <dt>Failed attempts</dt>
             <dd>{item().attempts}</dd>
+          </div>
+        </Show>
+        <Show when={retryingAt()}>
+          <div>
+            <dt>Next automatic try</dt>
+            <dd>{formatStamp(retryingAt())}</dd>
           </div>
         </Show>
         <div>

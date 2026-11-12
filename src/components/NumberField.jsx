@@ -1,5 +1,5 @@
 import FieldLabel from './FieldLabel.jsx'
-import { sanitizeNumeric } from '../lib/numeric.js'
+import { sanitizeNumeric, showDecimal } from '../lib/numeric.js'
 
 //
 // Native <input type="number"> gives you tiny up/down spinner arrows
@@ -9,20 +9,24 @@ import { sanitizeNumeric } from '../lib/numeric.js'
 // up on mobile via inputmode, and a visual prefix/suffix (currency sign,
 // unit) that's part of the input's chrome rather than the value itself.
 //
+// The value the form holds always uses "." as its point; what the field shows
+// and accepts follows the person's locale (a comma in German or French).
+//
 export default function NumberField(props) {
   function handleInput(e) {
     const input = e.target
     const before = input.value
     const clean = sanitizeNumeric(before)
-    if (clean !== before) {
+    const shown = showDecimal(clean)
+    if (shown !== before) {
       // Reassigning .value moves the caret to the end by default, which
       // is jarring if the invalid character was stripped from the
       // middle of the string. Preserving the distance from the end
       // (rather than the absolute position) keeps the caret exactly
       // where it should be regardless of where the strip happened.
       const distanceFromEnd = before.length - input.selectionStart
-      input.value = clean
-      const restored = Math.max(0, clean.length - distanceFromEnd)
+      input.value = shown
+      const restored = Math.max(0, shown.length - distanceFromEnd)
       input.setSelectionRange(restored, restored)
     }
     props.onInput(clean)
@@ -59,8 +63,8 @@ export default function NumberField(props) {
           type="text"
           inputmode="decimal"
           autocomplete="off"
-          placeholder={props.placeholder}
-          value={props.value}
+          placeholder={props.placeholder && showDecimal(props.placeholder)}
+          value={showDecimal(props.value)}
           onInput={handleInput}
           onBlur={handleBlur}
           autofocus={props.autofocus}

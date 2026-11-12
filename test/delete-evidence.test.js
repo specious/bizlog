@@ -7,6 +7,7 @@ mock.module(new URL('../src/lib/google-auth.js', import.meta.url).href, {
   exports: { getAccessToken: async () => 'token' },
 })
 const { inspectEvidence, trashEvidence, entryEvidenceUrl } = await import('../src/lib/evidence.js')
+const { EXPENSE_HEADERS } = await import('../src/lib/google-api.js')
 const { deleteLedgerEntry } = await import('../src/lib/ledger.js')
 
 const realFetch = globalThis.fetch
@@ -47,7 +48,9 @@ function fakeGoogle(items, { failOn, at = 5 } = {}) {
     if (failOn?.({ url, method })) return reply({ error: { message: 'boom' } }, 500)
     if (url.includes('/values/')) {
       const range = decodeURIComponent(url.split('/values/')[1].split('?')[0])
-      const one = /^Expenses!A(\d+):K\d+$/.exec(range)
+      // Bizlog looks at the header row before it reads or writes by position.
+      if (range === 'Expenses!1:1') return reply({ values: [EXPENSE_HEADERS] })
+      const one = /^Expenses!A(\d+):L\d+$/.exec(range)
       if (one) {
         // Asked for formulas, the Receipt cell is the HYPERLINK that holds its link.
         const formulas = url.includes('valueRenderOption=FORMULA')

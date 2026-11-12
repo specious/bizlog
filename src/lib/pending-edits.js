@@ -12,6 +12,7 @@ import { deleteQueuedEntry, listEntries, patchEntry, runExclusive } from './outb
 import { updateBackup } from './backups.js'
 import { logActivity } from './activity.js'
 import { lowerFirst } from './sync-status.js'
+import { dueForRetry, failureRecord } from './retry.js'
 
 //
 // Changes to entries that are already in the Sheet, made when the Sheet can't
@@ -36,7 +37,6 @@ import { lowerFirst } from './sync-status.js'
 // they list, so what's on screen is always what the person last made it.
 //
 const store = createStore('bizlog-edits', 'edits')
-const MAX_AUTO_RETRY_ATTEMPTS = 5
 
 const keyOf = (businessId, entryId) => `${businessId}:${entryId}`
 const labelOf = (type, fields) =>
@@ -173,7 +173,9 @@ export async function keepMineOverSheet(businessId, entryId) {
 export async function retryPendingEdits(businessId = null) {
   const failed = (await listPendingEdits(businessId)).filter((r) => r.status === 'error')
   await Promise.all(
-    failed.map((r) => set(r.key, { ...r, status: 'pending', error: null, attempts: 0 }, store)),
+    failed.map((r) =>
+      set(r.key, { ...r, status: 'pending', error: null, attempts: 0, retryAt: null }, store),
+    ),
   )
   return failed.length
 }
@@ -265,7 +267,7 @@ export function syncPendingEdits(
           r.status === 'pending' ||
           // Left "syncing" by a page that went away mid-pass: the lock is ours now.
           r.status === 'syncing' ||
-          (r.status === 'error' && (force || r.attempts < MAX_AUTO_RETRY_ATTEMPTS)),
+          (r.status === 'error' && dueForRetry(r, { force })),
       )
     let synced = 0
     let failed = 0
@@ -309,7 +311,7 @@ export function syncPendingEdits(
         await patch(record.key, {
           status: 'error',
           error: message,
-          attempts: (record.attempts || 0) + 1,
+          ...failureRecord(err, (record.attempts || 0) + 1),
         })
         logActivity('error', `${record.label}: couldn’t send the change — ${lowerFirst(message)}`)
         failed++

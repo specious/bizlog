@@ -244,6 +244,9 @@ importers:
       vite-plugin-solid:
         specifier: ^2.11.14
         version: 2.11.14(solid-js@1.9.15)(vite@8.3.0(terser@5.51.2))
+      workbox-window:
+        specifier: ^7.4.1
+        version: 7.4.1
 
 packages:
   '@apideck/better-ajv-errors@0.3.7':

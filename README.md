@@ -155,7 +155,23 @@ No new OAuth scope is involved — the Picker grants access to exactly the files
 > **The "Google hasn't verified this app" screen** appears because the app stays in "Testing" status. It's expected — click **Advanced → Go to Bizlog (unsafe)** to proceed. It's only "unsafe" in the sense that Google hasn't manually reviewed it; you wrote the code, or trust whoever forked it to you. This project only requests `drive.file` (access to files _it_ creates — not your whole Drive) and `spreadsheets`, never your full Drive, plus the basic sign-in identity scopes (`openid`, `email`, `profile`) that show your account name.
 
 > [!TIP]
-> **Testing status means your sign-in expires after 7 days**, so you'll occasionally need to tap "Sign in with Google" again in Configuration. If that bothers you, you can submit the app for Google's verification review to move it to "In production," which removes the warning screen and the 7-day expiry — overkill for personal use, but straightforward if you're sharing this more widely.
+> **Testing status means your sign-in expires after 7 days**, so you'll occasionally need to tap "Sign in with Google" again in Configuration. Getting your app approved by Google gives a better experience — see [Getting your app approved by Google](#getting-your-app-approved-by-google) below.
+
+### Getting your app approved by Google
+
+An OAuth app that Google hasn't approved stays in **Testing** status. That is fine for trying Bizlog out, but it is the roughest edge of the everyday experience:
+
+|                                        | Testing (the default)                              | Approved ("In production")                |
+| -------------------------------------- | -------------------------------------------------- | ----------------------------------------- |
+| "Google hasn't verified this app" page | Shown at every sign-in; click through each time    | Gone                                      |
+| How long a sign-in lasts               | About 7 days, then you sign in again by hand       | Stays valid until you or Google revoke it |
+| Who can sign in                        | Only the accounts listed as test users (up to 100) | Anyone with a Google account              |
+
+What that means in practice: with Testing status, every device you use needs a fresh manual sign-in about once a week, and an entry logged late in that week can sit waiting to sync until you do it. Approval makes Bizlog behave like an app that is simply always signed in. (Access tokens themselves still last about an hour either way; Bizlog renews them quietly in the background, and that quiet renewal is what the weekly expiry keeps interrupting.)
+
+To get there, open the **Google Auth Platform** in the Cloud console, fill in the **Branding** page completely (app name, support email, a home page and a privacy policy page on a domain you own), and choose **Publish app**. Google classes the Sheets scope as _sensitive_, so it will also ask you to verify the domain and describe — usually with a short screen recording — why the app needs each scope. Review is free and typically takes days to weeks. Google changes these requirements from time to time; the console's own verification checklist is the source of truth.
+
+It's optional for personal use, and the sign-in behaviour is the same code either way; it only changes how long Google lets a sign-in last.
 
 ---
 
@@ -183,6 +199,8 @@ Two gentle checks run as you save, neither of which ever blocks you:
 
 - **Possible duplicates.** Before an entry is saved, it's compared with what this device knows — the outbox, the last Ledger read (so entries logged on other devices count), and the receipt copies it keeps. It looks for the same amount at the same place on the same day (vendors are compared loosely: "The Home Depot #4412" matches "Home Depot"), the same business purpose a few days apart, and the **same receipt file attached twice**; for trips, the same route and distance (the return leg of a round trip isn't a match). Someone who buys the same coffee every morning isn't asked about it. A match shows what it found and offers _Save as a separate entry_; cancelling leaves the form as it was.
 - **Receipts.** The IRS asks for a receipt for lodging at any amount and for other expenses of $75 or more. The expense form notes it when that applies and nothing is attached, and the Ledger flags those entries (_Needs receipt_, with a filter and a count) until one is added.
+- **When there's no receipt to be had.** Under the note, **I don't have a receipt** asks why — _Lost, or never given one_, _Transportation — receipt not readily available_ (the case Publication 463 names), or your own words — and that clears the flag. The reason is saved with the entry (in the Sheet's `No Receipt Reason` column), is searchable in the Ledger, and is listed in its own section of the year's PDF report, so an accountant sees every expense that went without and why. It doesn't pretend the receipt exists: the PDF's Receipt column says _Excused_ rather than _Yes_, the Summary counts those expenses separately, and attaching a receipt later replaces the reason.
+- **Nothing you're typing is lost.** What you've entered in an expense or trip form, and any files attached, is kept on the device as you go. If the page is lost partway through — the phone hands its memory to the camera app, you swipe the app away, a new version loads, something breaks — Bizlog reopens the form as you left it (when that was within the last 15 minutes) or offers it back the next time you tap **Add expense** or **Add mileage trip**, with a **Start over** button. A date you never picked is today's date again, not the day you started. It goes when you save the entry or choose to discard it.
 
 ### Attachments
 
@@ -325,8 +343,8 @@ Each business's spreadsheet has two tabs:
 
 **Expenses**
 
-| Date | Vendor / Payee | Amount | Category | Payment Method | Business Purpose | Receipt | Notes | Logged At | Entry ID | Edited At |
-| ---- | -------------- | ------ | -------- | -------------- | ---------------- | ------- | ----- | --------- | -------- | --------- |
+| Date | Vendor / Payee | Amount | Category | Payment Method | Business Purpose | Receipt | Notes | Logged At | Entry ID | Edited At | No Receipt Reason |
+| ---- | -------------- | ------ | -------- | -------------- | ---------------- | ------- | ----- | --------- | -------- | --------- | ----------------- |
 
 **Mileage**
 
@@ -335,9 +353,11 @@ Each business's spreadsheet has two tabs:
 
 `Receipt` and `Evidence` are clickable links straight to the file in Drive — or, when an entry has more than one file, to a folder holding them. `Logged At` is when you actually tapped Save — captured the moment you logged it, even if the phone was offline and the sync itself didn't happen until later — which is exactly the timestamp that matters for showing an entry was made contemporaneously; it's never overwritten, including by a later edit. `Entry ID` is a short code that also appears in the matching evidence file's filename in Drive (see [File naming](#file-naming) below), so a receipt and its row are always obviously the same record — never left as an exercise in matching dates and vendor names by eye. It's written as forced text, like the dates: about one in forty IDs is all digits, and Sheets would otherwise turn `00123456` into the number 123456 and the row could never be matched again (rows written before this fix are read back correctly, with their zeros). `Edited At` is blank until the entry is edited through the Ledger, then shows when that last happened.
 
-Dates and `Logged At`/`Edited At` are written as plain text (not Sheets' native date type) — deliberately, so the app can read its own data back byte-for-byte later regardless of your Sheets locale settings, rather than fighting Sheets' auto-formatting on every read.
+`No Receipt Reason` is empty unless an expense the IRS wants a receipt for went without one and you said why (see [Logging entries](#logging-entries)). It is never filled in beside a linked receipt.
 
-If you created businesses with an earlier version of Bizlog, your existing sheets won't have the `Entry ID`/`Edited At` header cells — harmless (new rows just land in those columns without a label), but you can add the two header cells by hand if you'd like it tidy. Editing older rows that predate `Entry ID` still works, just without the extra safety check described below.
+Dates and `Logged At`/`Edited At` are written as plain text (not Sheets' native date type) — deliberately, so the app can read its own data back byte-for-byte later regardless of your Sheets locale settings, rather than fighting Sheets' auto-formatting on every read. Amounts, miles and rates are the opposite: they are written as real numbers, never as text. Text like `1234.50` is read by Sheets in the spreadsheet's own locale, where a German or French Sheet takes the `.` for a thousands mark or the start of a date; a number means the same thing in every locale, and your Sheet shows it in its own format. Mileage amounts are rounded to the cent once per trip, and the Ledger's month totals and the year summary add up those same rounded cents, so all three always agree.
+
+**Don't move the first columns.** Bizlog finds each value by its column position, so before it writes to a tab, or reads one for the Ledger, it checks the header row. Add your own columns to the right and sort or filter freely — those are fine. But if a Bizlog column has been moved, renamed or deleted, nothing is written or read, and the entry's page (or the Ledger) names the column that's wrong — better a clear message than an amount quietly landing under _Notes_. Put the header back (undo in the Sheet works) and tap **Retry now**. A Sheet from an earlier Bizlog that simply lacks the newest header cells (`Entry ID`, `Edited At`, `No Receipt Reason`) gets them added automatically the next time Bizlog writes to it; nothing in the rows changes. Editing older rows that predate `Entry ID` still works, just without the extra safety check described below.
 
 <a id="file-naming"></a>
 
@@ -361,6 +381,8 @@ This ships with a GitHub Actions workflow that builds and deploys to GitHub Page
 6. Go back to your OAuth client in Google Cloud Console and add that URL to **Authorized JavaScript origins** (step 6 in [Google Cloud setup](#google-cloud-setup)) — the app won't be able to sign in until this matches exactly.
 
 If you'd rather build and push `dist/` by hand instead of using Actions, `pnpm build` produces a static `dist/` folder you can host anywhere that serves static files.
+
+The built page carries a Content Security Policy (a `<meta>` tag added at build time — GitHub Pages can't send headers; the dev server doesn't get one, since hot reload needs inline scripts). It's defined in `vite.config.js`. If you change anything it covers — a new Google API host, another script — check, on the built app (`pnpm preview`), that **sign-in**, **attaching from Drive** (if configured), **opening a PDF receipt** and **installing** still work; a blocked request shows up in the browser console as _Refused to connect/load … Content Security Policy_.
 
 ---
 
@@ -441,6 +463,10 @@ src/
 │  ├─ AttachmentViewer.jsx # Full-size viewer: zoomable images and PDFs, text, open-in-app fallback
 │  ├─ RecentEntries.jsx    # The home log: filterable rows that open an entry's page
 │  ├─ Configuration.jsx    # Business CRUD, sign-in, backup/restore
+│  ├─ NoReceiptReason.jsx  # "I don't have a receipt" — the reason that clears a receipt flag
+│  ├─ DraftNotice.jsx      # "Picked up where you left off" on a restored form
+│  ├─ CrashNotice.jsx      # What replaces a screen that threw, and what's still safe
+│  ├─ UpdateBanner.jsx     # "A new version is ready", applied when the person chooses
 │  └─ Toast.jsx            # Toast notification host (persistent live region)
 ├─ lib/
 │  ├─ navigation.js        # Screens and open dialogs in step with browser history (pure, tested)
@@ -449,6 +475,13 @@ src/
 │  ├─ fade-out.js          # The fade a dialog plays on its way out
 │  ├─ google-auth.js       # GIS token client — sign-in, refresh, request de-duplication
 │  ├─ google-api.js        # Sheets/Drive REST calls: create, append, read, update, delete
+│  ├─ retry.js             # Retry/backoff inside a request and across sync passes (pure, tested)
+│  ├─ sheet-schema.js      # Header-row check before reading or writing by column (pure, tested)
+│  ├─ money.js             # Whole-cent arithmetic shared by the Sheet, Ledger and summary (tested)
+│  ├─ locale.js            # The browser's locale for formatting; decimal/group separators
+│  ├─ drafts.js            # Half-typed entry forms kept on the device (tested)
+│  ├─ crash.js             # Wording and report for the screen shown after a bug (pure, tested)
+│  ├─ receipts.js          # Which expenses need a receipt, and the "no receipt, here's why" exception
 │  ├─ storage-health.js    # Drive checks → one diagnosis and the valid choices (pure, tested)
 │  ├─ backups.js           # on-device copies of entries and receipt files
 │  ├─ resend.js            # which earlier entries a rebuilt Sheet gets back (pure, tested)
@@ -466,8 +499,8 @@ src/
 │  ├─ image.js             # Client-side photo downscale/recompress before upload
 │  ├─ mileage-rate.js      # IRS standard mileage rate table, by effective date
 │  ├─ categories.js        # Schedule C expense categories + payment methods
-│  ├─ format.js            # Currency/date/mileage display formatting
-│  ├─ numeric.js           # Numeric-input sanitizing — digits and one decimal point (tested)
+│  ├─ format.js            # Currency/date/mileage display formatting, in the person's locale
+│  ├─ numeric.js           # Numeric-input sanitizing — digits and one decimal point, or comma (tested)
 │  ├─ group.js             # Month grouping and running totals for the Ledger (tested)
 │  └─ id.js                # ID generation, including the short form used in filenames
 └─ styles/app.css          # Design tokens and all styling, one file
@@ -475,7 +508,7 @@ src/
 
 ### Tests and CI
 
-`test/` holds unit tests for the pure logic — the cases where a mistake is silent rather than loud. The most important pin the **row builders, the header lists, and the Ledger's parsers to one column layout** (a drift among those three files would quietly shift data into the wrong column), plus the write-to-Sheets-and-read-back round trip, the evidence filename rules, the mileage-rate table's effective dates, numeric-input sanitizing, and the month totals. They were also checked the other way around: each of those bugs was deliberately re-introduced to confirm a test fails.
+`test/` holds unit tests for the pure logic — the cases where a mistake is silent rather than loud. The most important pin the **row builders, the header lists, and the Ledger's parsers to one column layout** (a drift among those three files would quietly shift data into the wrong column), plus the write-to-Sheets-and-read-back round trip, the evidence filename rules, the mileage-rate table's effective dates, numeric-input sanitizing, and the month totals. They were also checked the other way around: each of those bugs was deliberately re-introduced to confirm a test fails. Also covered: the retry and backoff policy (what is retried, what never is, and how long it waits), the header check, whole-cent money maths, locale formatting and decimal-comma input, drafts, the receipt exception, and the PDF report's text in several locales.
 
 The flows that need a browser and Google — offline sync, the Ledger's edit and delete path — aren't in the automated suite; they were exercised by hand against mocked API responses, and an end-to-end test of them is the main gap. GitHub Actions runs `pnpm check`'s steps on every pull request and branch push (`.github/workflows/ci.yml`), and the deploy workflow runs lint and tests before building, so a failing commit can't be published.
 
@@ -498,7 +531,8 @@ Everything that's likely to differ between businesses or people lives in a few s
 ## Privacy and data
 
 - Bizlog has no backend, no analytics, and no third-party services beyond Google's. The hosts the app itself calls are `sheets.googleapis.com` and `www.googleapis.com` (Sheets, Drive and your account name), plus `accounts.google.com` for sign-in (and, only if you configured the optional Drive picker, `apis.google.com` for Google's file Picker) and `googleusercontent.com` for your profile picture — the sign-in script it loads from there may fetch its own resources from other Google domains. The IRS links in the field hints are ordinary links that open only if you tap them.
-- Your access token lives in memory for the browser session only; Bizlog never writes it to storage. Sign-in is re-established on each launch (silently, when Google's session allows).
+- Your access token (good for about an hour) is held in memory and also saved in the browser's local storage until it expires, so a reload within that hour needn't sign in again; it's removed on sign-out and on any sign-in error. After that, sign-in is re-established on launch, silently when Google's session allows. Because that token can reach your Sheet and Drive files, the built app also carries a Content Security Policy that lets the page run only its own scripts (plus Google's sign-in and Picker scripts) and talk only to Google's API hosts.
+- What you've half-typed in an entry form (and any files attached) is kept in IndexedDB on the device until you save or discard it — see [Logging entries](#logging-entries).
 - The OAuth scopes requested are `drive.file` (only files this app creates, plus any you explicitly pick in the Drive picker — never the rest of your Drive) and `spreadsheets`, plus the basic `openid`, `email` and `profile` identity scopes, used only to show which Google account is signed in. Your name, email and profile-picture URL are held in memory for the session and never stored. The picture itself is fetched from Google's avatar host (`googleusercontent.com`) when you open the Configuration screen; accounts without one show initials instead.
 - Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, attachments included (photos resized on-device first). Once an entry syncs, its files are dropped from the local record; only a lightweight activity entry — no files — is kept for the home screen, capped at the 50 most recent.
 - The Ledger reads your Sheet each time it's opened, and keeps the last copy on the device (IndexedDB) so it can be opened offline and checked for duplicates; it's replaced on every read and dropped with its business. Changes made offline are held on the device until they're sent.
@@ -511,8 +545,8 @@ Everything that's likely to differ between businesses or people lives in a few s
 - **US-specific.** The expense categories mirror IRS Schedule C, the mileage rates are the IRS standard rates, and the hints link to IRS guidance. Other tax systems would need `categories.js`, `mileage-rate.js`, and the hint text changed.
 - **Editing offline has limits.** Edits and deletes of entries already in the Sheet are kept and sent later (see [The Ledger](#the-ledger--viewing-and-editing-what-youve-already-logged)), but entries logged before Entry IDs existed can only be changed online, and a waiting delete can't move the entry's files to the Drive trash until it's sent (it can't ask Drive what they are).
 - **Very large histories.** The Ledger reads each tab in one request and draws only what's scrolled to. That's comfortable into the tens of thousands of rows; beyond that the single read is what you'd feel.
-- **Receipt flags can't be dismissed.** An expense that the IRS asks a receipt for stays flagged until one is attached, including cases where the rules allow an exception (lost transportation receipts, say).
-- **Testing-status sign-in expires weekly.** Until the OAuth app is verified by Google, expect to sign in again about every 7 days (see [Google Cloud setup](#google-cloud-setup)).
+- **The words are English; the formats are yours.** Dates, times and numbers follow the browser's language (German `1.234,50`, a 24-hour clock, and so on), and you can type a decimal comma where your keyboard has one. The labels and messages aren't translated, and amounts stay US dollars. The PDF report uses your formats where its built-in font can draw them (Western European languages) and US formats otherwise.
+- **Testing-status sign-in expires weekly.** Until the OAuth app is approved by Google, expect to sign in again about every 7 days (see [Getting your app approved by Google](#getting-your-app-approved-by-google)).
 - **One Google account at a time.** Sign out in Configuration to switch accounts.
 
 ---
@@ -526,6 +560,12 @@ Everything that's likely to differ between businesses or people lives in a few s
 **Blank page after deploying to GitHub Pages.** Almost always a `base` mismatch in `vite.config.js` — see step 4 under [Deploying your own copy](#deploying-your-own-copy).
 
 **An entry won't sync.** Look at the status strip at the top of the home screen — it names the reason. **Google session expired / Not signed in**: tap **Sign in**. **Offline**: nothing to do; it sends when you're back online. **Failed**: tap the entry to see the full error and the step it failed on (also in the activity log, behind the strip), then **Retry now**. Usually the cause is an expired sign-in; a deleted Drive folder or Sheet is caught and offered a fix (see [If something happens to your Drive files](#if-something-happens-to-your-drive-files)). If you're asking someone for help, **Copy report** in the activity panel gives them everything they'd need.
+
+**"The Expenses tab's columns don't match what Bizlog expects."** A header in the Sheet's first row isn't where Bizlog needs it (a column was moved, renamed or deleted), so it has stopped reading and writing that tab rather than put data in the wrong place. The message names the first column that's off. Put the header row back (Ctrl/Cmd+Z in the Sheet if you just moved something) and tap **Retry now**; entries waiting meanwhile are safe on the device. Columns you've added to the _right_ of Bizlog's are fine.
+
+**An entry keeps showing "Failed" and trying again.** That's the automatic retry. A failed entry is tried again after 30 seconds, then 1, 2, 4, 8 and 15 minutes (and every 15 minutes after that) for anything that can clear by itself — no signal, Google busy or slow. A request Google rejects outright (something a person has to fix) is tried five times and then waits for **Retry now**. Throttled requests are also retried within a moment, honouring the delay Google asks for. Tapping **Retry now** always goes straight away.
+
+**"A new version of Bizlog is ready."** Shown at the top after a new version has been downloaded in the background. It isn't swapped in under you; tap **Update now** when it suits (anything half-typed is kept and comes back), or it takes over the next time the app is opened fresh.
 
 **"This entry has moved in the Sheet" when saving an edit in the Ledger.** The row shifted position after the Ledger loaded it — someone (possibly you, in another tab) sorted, filtered, or inserted/deleted a row directly in the Sheet in the meantime. Nothing was overwritten; just reopen the Ledger (which re-fetches current row positions) and try the edit again.
 

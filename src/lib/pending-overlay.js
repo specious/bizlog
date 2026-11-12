@@ -1,4 +1,5 @@
 import { shortId } from './id.js'
+import { formatMoney, formatNumber, formatRatePerMile } from './format.js'
 
 //
 // What's on screen is what the person last made it: an entry with a change
@@ -45,10 +46,11 @@ const FIELD_LABELS = {
   expense: [
     ['date', 'Date'],
     ['vendor', 'Vendor'],
-    ['amount', 'Amount', (v) => `$${Number(v).toFixed(2)}`],
+    ['amount', 'Amount', formatMoney],
     ['category', 'Category'],
     ['paymentMethod', 'Paid with'],
     ['description', 'Purpose'],
+    ['noReceiptReason', 'No receipt'],
     ['notes', 'Notes'],
   ],
   mileage: [
@@ -56,8 +58,8 @@ const FIELD_LABELS = {
     ['from', 'From'],
     ['to', 'To'],
     ['purpose', 'Purpose'],
-    ['miles', 'Miles', (v) => String(Number(v))],
-    ['rate', 'Rate', (v) => `$${Number(v)}/mi`],
+    ['miles', 'Miles', (v) => formatNumber(v, 3)],
+    ['rate', 'Rate', formatRatePerMile],
     ['notes', 'Notes'],
   ],
 }

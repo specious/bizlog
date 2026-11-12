@@ -12,7 +12,44 @@
 // This only flags — it's a prompt to go and find the receipt, never a verdict
 // on what's deductible.
 //
+// A flag can be set aside by saying why there's no receipt (a `noReceiptReason`
+// on the expense, stored in the Sheet beside it). That doesn't make the
+// expense compliant and the app doesn't pretend it does: it's the person's
+// recorded explanation, kept with the entry and listed on the year's report
+// so an accountant sees every expense that went without, and why. It stops
+// the entry nagging, and no more.
+//
 export const RECEIPT_THRESHOLD = 75
+
+// The reasons offered, most common first. Anything else is written out.
+// Publication 463 allows other adequate evidence where a receipt can't be had
+// (and names transportation specifically), which is what the second is.
+export const NO_RECEIPT_REASONS = [
+  'Lost, or never given one',
+  'Transportation — receipt not readily available',
+]
+export const MIN_OTHER_REASON_LENGTH = 3
+
+// The chip that opens the free-text box. Not stored: what's saved is the text.
+export const OTHER_REASON = 'other'
+
+// The reason to store, from the form's two pieces of state — '' while nothing
+// has been chosen or the explanation is too short to mean anything.
+export function reasonFrom(choice, other) {
+  if (choice === OTHER_REASON) {
+    const text = other.trim()
+    return text.length >= MIN_OTHER_REASON_LENGTH ? text : ''
+  }
+  return choice
+}
+
+// The form's two pieces of state for a reason already stored.
+export function stateFrom(reason) {
+  if (!reason) return { choice: '', other: '' }
+  return NO_RECEIPT_REASONS.includes(reason)
+    ? { choice: reason, other: '' }
+    : { choice: OTHER_REASON, other: reason }
+}
 
 // Lodging isn't a category of its own (it's part of Travel), so it's recognised
 // by what the expense says it is.
@@ -42,10 +79,20 @@ export function hasReceipt(entry) {
   )
 }
 
+// What the person said about why there's no receipt, or ''.
+export const receiptReason = (entry) => String(entry.fields?.noReceiptReason ?? '').trim()
+
 // The rule an entry breaks, or null: an expense that the IRS wants a receipt
-// for, that doesn't have one.
+// for, that doesn't have one, and hasn't been given a reason.
 export function missingReceipt(entry) {
-  if (entry.type !== 'expense' || hasReceipt(entry)) return null
+  if (entry.type !== 'expense' || hasReceipt(entry) || receiptReason(entry)) return null
+  return receiptRule(entry.fields)
+}
+
+// The rule an entry set aside: the same, but with a reason given. A receipt
+// that turns up later makes this null again — it then has what was asked for.
+export function excusedReceipt(entry) {
+  if (entry.type !== 'expense' || hasReceipt(entry) || !receiptReason(entry)) return null
   return receiptRule(entry.fields)
 }
 

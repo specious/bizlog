@@ -4,7 +4,8 @@ import {
   SCHEDULE_C_LINES,
   VEHICLE_CATEGORY,
 } from './categories.js'
-import { missingReceipt } from './receipts.js'
+import { excusedReceipt, missingReceipt } from './receipts.js'
+import { toCents, tripCents } from './money.js'
 
 //
 // The year-end rollup: what was spent by category and by month, the mileage
@@ -14,16 +15,9 @@ import { missingReceipt } from './receipts.js'
 // which carry everything it needs, so it works offline from the last copy
 // and costs no request of its own.
 //
-// Money is added up in whole cents. Adding dollars as floats drifts (0.1 +
-// 0.2), and a total that is a cent off the Sheet's own is exactly the kind of
-// discrepancy an accountant stops trusting a report over.
+// Money is added up in whole cents (see money.js), each trip rounded the way
+// the Sheet's own Amount column rounds it, so the two always add up alike.
 //
-
-const cents = (dollars) => Math.round((Number(dollars) || 0) * 100)
-
-// A trip's deduction in cents, rounded per trip — the way the Sheet's own
-// Amount column is (see buildMileageRow), so the two always add up alike.
-export const tripCents = (fields) => cents(Number(fields.miles) * Number(fields.rate))
 
 const yearOf = (entry) => Number(String(entry.fields.date).slice(0, 4)) || null
 
@@ -51,13 +45,14 @@ export function summarize(entries, year) {
   let trips = 0
   let expenseCount = 0
   const missing = { count: 0, cents: 0 }
+  const excused = { count: 0, cents: 0 }
 
   for (const entry of inYear) {
     const month = months[Number(String(entry.fields.date).slice(5, 7)) - 1]
     if (!month) continue // a date that isn't one: it can't be placed in a month
     month.count++
     if (entry.type === 'expense') {
-      const c = cents(entry.fields.amount)
+      const c = toCents(entry.fields.amount)
       const name = entry.fields.category || 'Uncategorized'
       const row = categories.get(name) ?? { category: name, cents: 0, count: 0 }
       row.cents += c
@@ -69,6 +64,9 @@ export function summarize(entries, year) {
       if (missingReceipt(entry)) {
         missing.count++
         missing.cents += c
+      } else if (excusedReceipt(entry)) {
+        excused.count++
+        excused.cents += c
       }
     } else {
       const c = tripCents(entry.fields)
@@ -105,6 +103,9 @@ export function summarize(entries, year) {
     byCategory,
     byMonth: months,
     missingReceipts: missing,
+    // Expenses the IRS asks a receipt for that went without, each with the
+    // reason the person gave — not a problem to fix, but worth an accountant's eye.
+    excusedReceipts: excused,
     // The standard mileage rate is in place of the actual costs of running the
     // car — gas, repairs, insurance — so a year with both deserves a second look
     // (parking and tolls are the exception, and are claimed on top).
@@ -119,5 +120,3 @@ export function itemize(entries, year) {
     (a, b) => a.fields.date.localeCompare(b.fields.date) || a.loggedAt.localeCompare(b.loggedAt),
   )
 }
-
-export const dollars = (c) => c / 100

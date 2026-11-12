@@ -221,22 +221,78 @@ test('a row deleted in the Sheet: an edit has nothing to change, a delete is alr
   assert.deepEqual(await sync(), { synced: 1, failed: 0, conflicts: 0 })
 })
 
-test('a failure (offline, say) is kept to try again, up to a limit that a tap on Retry lifts', async () => {
-  await edits.queueUpdate({ businessId: 'biz', entry: entry(), fields: fields({ amount: 12 }) })
-  sheetBehavior.update = () => {
-    throw new Error('offline')
+// Time stands still unless moved, so the waits between tries can be crossed.
+const HOUR = 60 * 60 * 1000
+
+test('a failure that needs a person is retried a few times by itself, then waits for a tap on Retry', async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-11T10:00:00Z') })
+  try {
+    await edits.queueUpdate({ businessId: 'biz', entry: entry(), fields: fields({ amount: 12 }) })
+    sheetBehavior.update = () => {
+      throw new Error('rejected')
+    }
+    for (let i = 0; i < 5; i++) {
+      await sync()
+      mock.timers.tick(HOUR)
+    }
+    const r = await only()
+    assert.deepEqual([r.status, r.attempts, r.error], ['error', 5, 'rejected'])
+    sheetCalls = []
+    await sync()
+    assert.deepEqual(sheetCalls, [], 'stops trying by itself')
+    await sync({ force: true })
+    assert.equal(sheetCalls.length, 1)
+    sheetBehavior.update = undefined
+    await edits.retryPendingEdits()
+    assert.equal((await sync()).synced, 1)
+  } finally {
+    mock.timers.reset()
   }
-  for (let i = 0; i < 5; i++) await sync()
-  let r = await only()
-  assert.deepEqual([r.status, r.attempts, r.error], ['error', 5, 'offline'])
-  sheetCalls = []
-  await sync()
-  assert.deepEqual(sheetCalls, [], 'stops trying by itself')
-  await sync({ force: true })
-  assert.equal(sheetCalls.length, 1)
-  sheetBehavior.update = undefined
-  await edits.retryPendingEdits()
-  assert.equal((await sync()).synced, 1)
+})
+
+test('after a failure it waits before trying again, longer each time', async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-11T10:00:00Z') })
+  try {
+    await edits.queueUpdate({ businessId: 'biz', entry: entry(), fields: fields({ amount: 12 }) })
+    sheetBehavior.update = () => {
+      throw new Error('rejected')
+    }
+    await sync()
+    sheetCalls = []
+    await sync()
+    assert.deepEqual(sheetCalls, [], 'not straight away')
+    mock.timers.tick(31 * 1000)
+    await sync()
+    assert.equal(sheetCalls.length, 1, 'after 30 seconds')
+    sheetCalls = []
+    mock.timers.tick(31 * 1000)
+    await sync()
+    assert.deepEqual(sheetCalls, [], 'the second wait is a minute, not 30 seconds')
+    mock.timers.tick(31 * 1000)
+    await sync()
+    assert.equal(sheetCalls.length, 1)
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('trouble that passes (no signal, Google busy) is retried without limit', async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-11T10:00:00Z') })
+  try {
+    await edits.queueUpdate({ businessId: 'biz', entry: entry(), fields: fields({ amount: 12 }) })
+    sheetBehavior.update = () => {
+      throw Object.assign(new Error('Request timed out'), { transient: true })
+    }
+    for (let i = 0; i < 12; i++) {
+      await sync()
+      mock.timers.tick(HOUR)
+    }
+    assert.equal((await only()).attempts, 12, 'never gave up')
+    sheetBehavior.update = undefined
+    assert.equal((await sync()).synced, 1, 'and goes through the moment the trouble clears')
+  } finally {
+    mock.timers.reset()
+  }
 })
 
 test('a change for a business that has been removed is an error, not lost', async () => {

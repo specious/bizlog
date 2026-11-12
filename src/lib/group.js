@@ -1,3 +1,6 @@
+import { formatMonthYear } from './format.js'
+import { dollars, toCents, tripCents } from './money.js'
+
 export function monthKey(dateStr) {
   return dateStr?.slice(0, 7) || 'unknown'
 }
@@ -5,7 +8,7 @@ export function monthKey(dateStr) {
 export function monthLabel(key) {
   if (key === 'unknown') return 'Undated'
   const [y, m] = key.split('-').map(Number)
-  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+  return formatMonthYear(y, m)
 }
 
 // Consecutive-run grouping, not a full re-sort — entries() is already
@@ -17,7 +20,9 @@ export function monthLabel(key) {
 // (a month's total business cost in one number) but worth flagging
 // since neither the field name nor the header it feeds says so on its
 // own; totalMiles is tracked separately alongside it purely for
-// display, not folded into any calculation.
+// display, not folded into any calculation. The sum is kept in whole cents
+// (see money.js), each trip rounded the way the Sheet's Amount cell and the
+// year summary round it, so a month here adds up to what they do.
 //
 // `uncounted(entry)`, when given, names entries that are listed but left out of
 // the totals — an entry marked for deletion is still on screen (so it can be
@@ -28,16 +33,17 @@ export function groupByMonth(list, uncounted = () => false) {
   for (const entry of list) {
     const key = monthKey(entry.fields.date)
     if (!current || current.key !== key) {
-      current = { key, label: monthLabel(key), entries: [], totalAmount: 0, totalMiles: 0 }
+      current = { key, label: monthLabel(key), entries: [], totalCents: 0, totalMiles: 0 }
       groups.push(current)
     }
     current.entries.push(entry)
     if (uncounted(entry)) continue
-    if (entry.type === 'expense') current.totalAmount += Number(entry.fields.amount) || 0
+    if (entry.type === 'expense') current.totalCents += toCents(entry.fields.amount)
     else {
       current.totalMiles += Number(entry.fields.miles) || 0
-      current.totalAmount += (Number(entry.fields.miles) || 0) * (Number(entry.fields.rate) || 0)
+      current.totalCents += tripCents(entry.fields)
     }
   }
+  for (const group of groups) group.totalAmount = dollars(group.totalCents)
   return groups
 }

@@ -18,6 +18,7 @@ import {
 import { resendCandidates, summarizeResend } from './resend.js'
 import { requestPersistentStorage } from './persist-storage.js'
 import { clearLedgerCache } from './ledger-cache.js'
+import { dueForRetry, failureRecord } from './retry.js'
 
 //
 // Every logged entry lands here first as a small local record, then gets
@@ -33,7 +34,6 @@ import { clearLedgerCache } from './ledger-cache.js'
 //
 const idbStore = createStore('bizlog-db', 'log')
 const MAX_SYNCED_HISTORY = 50
-const MAX_AUTO_RETRY_ATTEMPTS = 5
 // Without the Web Locks API there's no way to tell an entry another tab is
 // syncing from one a closed tab abandoned, so only an old claim is taken
 // over. Generous: a big upload on a weak connection is legitimately slow.
@@ -104,7 +104,13 @@ export async function patchEntry(id, patch) {
 
 /** Resets a failed entry to pending so the next sync pass picks it up. */
 export async function retryEntry(id) {
-  await patchEntry(id, { status: 'pending', error: null, errorStage: null })
+  await patchEntry(id, {
+    status: 'pending',
+    error: null,
+    errorStage: null,
+    retryAt: null,
+    transient: false,
+  })
   logActivity('info', 'Retry requested', { entryId: id })
 }
 
@@ -265,6 +271,8 @@ export async function updateQueuedEntry(id, { fields, files }) {
     error: null,
     errorStage: null,
     attempts: 0,
+    retryAt: null,
+    transient: false,
     ...(files ? { files, photo: null, attachments } : {}),
   }
   await set(keyFor(id), next, idbStore)
@@ -366,11 +374,13 @@ async function syncOne(item, business, note) {
 // burst of parallel ones, and it keeps error attribution simple (if
 // entry 3 fails, entries 1 and 2 already made it).
 //
-// By default, entries that have already failed MAX_AUTO_RETRY_ATTEMPTS
-// times are skipped, so a background sync (triggered by the 'online'
-// event, say) can't get stuck hammering a permanently-broken entry.
-// Pass { force: true } — wired to an explicit user tap — to retry those
-// anyway.
+// A failed entry isn't tried again at once: each failure puts it off for
+// longer (see retry.js), and one that can only be a person's to fix is given
+// up on after a few automatic tries, so a background sync (triggered by the
+// 'online' event, say) can't get stuck hammering a permanently-broken entry.
+// Trouble that passes — no signal, Google throttling or down — is retried
+// without limit, on that schedule. Pass { force: true } — wired to an explicit
+// user tap — to retry anything now.
 //
 // An entry marked 'syncing' that this pass finds was left that way by a
 // page that went away mid-sync (the tab was closed, the phone locked, the
@@ -404,8 +414,7 @@ async function runSync(getBusinesses, options) {
       if (item.status === 'synced') return false
       if (heldBusinessIds.has(item.businessId)) return false
       if (item.status === 'syncing') return isAbandoned(item)
-      if (item.status === 'error' && !force && item.attempts >= MAX_AUTO_RETRY_ATTEMPTS)
-        return false
+      if (item.status === 'error') return dueForRetry(item, { force })
       return true
     })
     // Oldest first, so the Sheet reads in the order things were logged —
@@ -496,7 +505,7 @@ async function runSync(getBusinesses, options) {
         error: message,
         errorStage: stage,
         stage: null,
-        attempts: (item.attempts || 0) + 1,
+        ...failureRecord(err, (item.attempts || 0) + 1),
       })
       await log('error', `${entryLabel(item)}: failed while ${lowerFirst(stage)} — ${message}`)
       failed++

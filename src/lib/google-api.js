@@ -1,5 +1,7 @@
 import { getAccessToken } from './google-auth.js'
 import { makeId } from './id.js'
+import { classifyFailure, fetchWithRetry } from './retry.js'
+import { checkHeaders, SheetColumnsError } from './sheet-schema.js'
 
 export const EXPENSE_HEADERS = [
   'Date',
@@ -13,6 +15,9 @@ export const EXPENSE_HEADERS = [
   'Logged At',
   'Entry ID',
   'Edited At',
+  // Why an expense has no receipt, when the IRS asks for one and there isn't
+  // one to be had (see receipts.js). Empty for nearly every row.
+  'No Receipt Reason',
 ]
 
 export const MILEAGE_HEADERS = [
@@ -46,6 +51,40 @@ async function extractErrorMessage(res) {
   }
 }
 
+// One try at a request, the way fetchWithRetry wants it: a token fetched fresh
+// (a retry may come after a minute's wait), a timeout, and a failure to get an
+// answer at all labelled as such. Both labels also mark the error `transient`,
+// which tells the outbox it's trouble that passes.
+function attempt(url, fetchOptions, timeoutMs) {
+  return async () => {
+    const token = await getAccessToken()
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      return await fetch(url, {
+        ...fetchOptions,
+        headers: { ...(fetchOptions.headers || {}), Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      })
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        throw Object.assign(
+          new Error('Request timed out — check your connection and try again', { cause: err }),
+          { networkError: 'timeout', transient: true },
+        )
+      }
+      // fetch rejects with a TypeError when no answer came back at all.
+      if (err instanceof TypeError) {
+        err.networkError = 'network'
+        err.transient = true
+      }
+      throw err
+    } finally {
+      clearTimeout(timeoutId)
+    }
+  }
+}
+
 //
 // Every call here goes straight to Google's REST APIs with fetch — no
 // gapi client library needed, which keeps the bundle small. A single
@@ -54,27 +93,15 @@ async function extractErrorMessage(res) {
 // timeout means a stalled mobile connection fails loudly instead of
 // leaving the UI stuck on "Saving…" forever.
 //
+// Google throttling the request (a 429, or Drive's rate-limit 403), or
+// hiccuping, is waited out and tried again a few times (retry.js) — only
+// where trying again can't do the thing twice.
+//
 async function apiRequest(url, options = {}, retry = true) {
   const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options
-  const token = await getAccessToken()
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
-
-  let res
-  try {
-    res = await fetch(url, {
-      ...fetchOptions,
-      headers: { ...(fetchOptions.headers || {}), Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-    })
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error('Request timed out — check your connection and try again', { cause: err })
-    }
-    throw err
-  } finally {
-    clearTimeout(timeoutId)
-  }
+  const res = await fetchWithRetry(attempt(url, fetchOptions, timeoutMs), {
+    method: fetchOptions.method,
+  })
 
   if (res.status === 401 && retry) {
     await getAccessToken(true)
@@ -84,6 +111,13 @@ async function apiRequest(url, options = {}, retry = true) {
     const message = await extractErrorMessage(res)
     const err = new Error(`Google API error (${res.status}): ${message.slice(0, 300)}`)
     err.status = res.status
+    // Still failing after the tries above: whether it's the kind that passes by
+    // itself (the queue keeps trying) or one that needs a person.
+    err.transient =
+      classifyFailure({
+        status: res.status,
+        reasons: res.status === 403 && /rate limit/i.test(message) ? ['rateLimitExceeded'] : [],
+      }) !== null
     throw err
   }
   return res
@@ -151,10 +185,53 @@ export async function createSpreadsheet(title) {
 }
 
 // The two tabs every business Sheet has, and the header row each starts with.
+// `required` is how many of the leading columns every version of Bizlog has
+// had (see sheet-schema.js): a Sheet with just those still gets the newer ones.
 const TABS = [
-  { title: 'Expenses', headers: EXPENSE_HEADERS },
-  { title: 'Mileage', headers: MILEAGE_HEADERS },
+  { title: 'Expenses', headers: EXPENSE_HEADERS, required: 8 },
+  { title: 'Mileage', headers: MILEAGE_HEADERS, required: 9 },
 ]
+
+// How long a tab's header row, once found right, is taken to still be right.
+// Short enough that a column moved in the Sheet mid-session is noticed on the
+// next write; long enough that a sync pass costs one look, not one per entry.
+const COLUMNS_CHECK_TTL_MS = 2 * 60 * 1000
+const columnsCheckedUntil = new Map()
+const columnsChecking = new Map()
+
+//
+// Makes sure a tab's columns are where Bizlog expects them before it reads or
+// writes by position (see sheet-schema.js). A Sheet from an older Bizlog gets
+// the headers it lacks; one whose columns have been moved or removed throws a
+// SheetColumnsError and nothing is read or written.
+//
+export function ensureColumns(spreadsheetId, tabName) {
+  const tab = TABS.find((t) => t.title === tabName)
+  if (!tab) return Promise.resolve()
+  const key = `${spreadsheetId}/${tabName}`
+  if ((columnsCheckedUntil.get(key) ?? 0) > Date.now()) return Promise.resolve()
+  if (columnsChecking.has(key)) return columnsChecking.get(key)
+
+  const run = (async () => {
+    const [first = []] = await getValues(spreadsheetId, `${tabName}!1:1`)
+    const result = checkHeaders(first, tab.headers, tab.required)
+    if (result.status === 'mismatch') throw new SheetColumnsError(tabName, result.problems)
+    if (result.status === 'upgrade') {
+      const range = `${tabName}!${colLetter(result.from + 1)}1:${colLetter(result.from + result.add.length)}1`
+      await apiFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ values: [result.add] }),
+        },
+      )
+    }
+    columnsCheckedUntil.set(key, Date.now() + COLUMNS_CHECK_TTL_MS)
+  })().finally(() => columnsChecking.delete(key))
+  columnsChecking.set(key, run)
+  return run
+}
 
 function writeTabHeaders(spreadsheetId, tab) {
   const range = `${tab.title}!A1:${colLetter(tab.headers.length)}1`
@@ -204,6 +281,7 @@ export async function moveFileIntoFolder(fileId, folderId) {
 }
 
 export async function appendRow(spreadsheetId, tabName, row) {
+  await ensureColumns(spreadsheetId, tabName)
   // The range here isn't "write to A1" — for the :append endpoint
   // specifically, a range only tells Sheets which columns to consider;
   // it finds the actual end of existing data in those columns itself
@@ -252,6 +330,7 @@ const TAB_READ_TIMEOUT_MS = 90000
 // fetchRow).
 //
 export async function fetchTabValues(spreadsheetId, tabName, columnCount) {
+  await ensureColumns(spreadsheetId, tabName)
   const range = `${tabName}!A2:${colLetter(columnCount)}`
   return getValues(spreadsheetId, range, 'UNFORMATTED_VALUE', { timeoutMs: TAB_READ_TIMEOUT_MS })
 }
@@ -259,6 +338,7 @@ export async function fetchTabValues(spreadsheetId, tabName, columnCount) {
 // One row, in both render modes at once — `main` for the values, `formulas`
 // for the hyperlink column's URL. Both are [] for a row that has nothing in it.
 export async function fetchRow(spreadsheetId, tabName, rowNumber, columnCount) {
+  await ensureColumns(spreadsheetId, tabName)
   const range = `${tabName}!A${rowNumber}:${colLetter(columnCount)}${rowNumber}`
   const [main, formulas] = await Promise.all([
     getValues(spreadsheetId, range, 'UNFORMATTED_VALUE'),
@@ -270,12 +350,18 @@ export async function fetchRow(spreadsheetId, tabName, rowNumber, columnCount) {
 // One column's cells from the first data row down, blanks kept as '' so the
 // array's index is the row's position (index 0 is row 2). Reading just the
 // Entry ID column is how a row is found again after it moved.
-export async function fetchColumn(spreadsheetId, tabName, columnIndex) {
+export async function fetchColumn(
+  spreadsheetId,
+  tabName,
+  columnIndex,
+  valueRenderOption = 'UNFORMATTED_VALUE',
+) {
+  await ensureColumns(spreadsheetId, tabName)
   const letter = colLetter(columnIndex + 1)
   const rows = await getValues(
     spreadsheetId,
     `${tabName}!${letter}2:${letter}`,
-    'UNFORMATTED_VALUE',
+    valueRenderOption,
     {
       timeoutMs: TAB_READ_TIMEOUT_MS,
     },
@@ -284,6 +370,7 @@ export async function fetchColumn(spreadsheetId, tabName, columnIndex) {
 }
 
 export async function updateTabRow(spreadsheetId, tabName, rowNumber, values) {
+  await ensureColumns(spreadsheetId, tabName)
   const range = `${tabName}!A${rowNumber}:${colLetter(values.length)}${rowNumber}`
   return apiFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,

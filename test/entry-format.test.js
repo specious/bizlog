@@ -8,6 +8,7 @@ import {
 } from '../src/lib/entry-format.js'
 import { EXPENSE_HEADERS, MILEAGE_HEADERS } from '../src/lib/google-api.js'
 import { parseExpenseRow, parseMileageRow } from '../src/lib/ledger.js'
+import { tripCents } from '../src/lib/money.js'
 
 const expenseFields = {
   date: '2026-09-18',
@@ -44,7 +45,7 @@ test('expense row: every value lands under the header it belongs to', () => {
   const get = (h) => at(EXPENSE_HEADERS, row, h)
   assert.equal(get('Date'), "'2026-09-18")
   assert.equal(get('Vendor / Payee'), 'Office Depot')
-  assert.equal(get('Amount'), '12.50')
+  assert.equal(get('Amount'), 12.5, 'a number, not text: see the locale test below')
   assert.equal(get('Category'), 'Supplies')
   assert.equal(get('Payment Method'), 'Cash')
   assert.equal(get('Business Purpose'), 'printer paper')
@@ -53,6 +54,7 @@ test('expense row: every value lands under the header it belongs to', () => {
   assert.equal(get('Logged At'), "'2026-09-18T14:15:00.000Z")
   assert.equal(get('Entry ID'), "'a1b2c3d4", 'forced to text, like the dates')
   assert.equal(get('Edited At'), "'2026-10-01T09:00:00.000Z")
+  assert.equal(get('No Receipt Reason'), '', 'a receipt is linked, so there is no reason')
 })
 
 test('mileage row: every value lands under the header it belongs to', () => {
@@ -68,9 +70,9 @@ test('mileage row: every value lands under the header it belongs to', () => {
   assert.equal(get('From'), 'Home office')
   assert.equal(get('To'), 'Client site')
   assert.equal(get('Business Purpose'), 'site visit')
-  assert.equal(get('Miles'), '12.4')
-  assert.equal(get('Rate ($/mi)'), '0.76')
-  assert.equal(get('Amount'), '9.42') // 12.4 * 0.76 = 9.424
+  assert.equal(get('Miles'), 12.4)
+  assert.equal(get('Rate ($/mi)'), 0.76)
+  assert.equal(get('Amount'), 9.42) // 12.4 * 0.76 = 9.424
   assert.equal(get('Evidence'), '=HYPERLINK("https://drive.example/e","Evidence")')
   assert.equal(get('Notes'), 'traffic')
   assert.equal(get('Logged At'), "'2026-09-18T08:00:00.000Z")
@@ -130,6 +132,7 @@ test('expense: write -> Sheets -> read round-trips exactly', () => {
     paymentMethod: 'Cash',
     description: 'printer paper',
     notes: 'rush order',
+    noReceiptReason: '',
   })
 })
 
@@ -239,4 +242,55 @@ test('evidence filename: several files get a numbered suffix and share the folde
     '2026-09-18 Hardware Store [7f3a91c2].pdf',
     'no index, no suffix — a lone file is named exactly as before',
   )
+})
+
+test('amounts, miles and rates are written as numbers so no spreadsheet locale can misread them', () => {
+  // "1234.50" as text is read in the Sheet's own locale: in a German one the
+  // "." is a thousands mark. A JSON number is the same in every locale.
+  const expense = buildExpenseRow({ ...expenseFields, amount: '1234.5' }, null, 'a1b2c3d4', 't')
+  assert.equal(typeof at(EXPENSE_HEADERS, expense, 'Amount'), 'number')
+  assert.equal(at(EXPENSE_HEADERS, expense, 'Amount'), 1234.5)
+  const trip = buildMileageRow(mileageFields, null, 'c3d4e5f6', 't')
+  for (const header of ['Miles', 'Rate ($/mi)', 'Amount']) {
+    assert.equal(typeof at(MILEAGE_HEADERS, trip, header), 'number', header)
+  }
+})
+
+test("the Sheet's mileage Amount is the same figure the Ledger and the summary add up", () => {
+  // Half-cent products that float arithmetic rounds either way.
+  for (const [miles, rate] of [
+    ['10.5', '0.67'],
+    ['1', '0.725'],
+    ['20.1', '0.67'],
+    ['12.4', '0.76'],
+    ['0.5', '0.585'],
+  ]) {
+    const row = buildMileageRow({ ...mileageFields, miles, rate }, null, 'c3d4e5f6', 't')
+    const amount = at(MILEAGE_HEADERS, row, 'Amount')
+    assert.equal(Math.round(amount * 100), tripCents({ miles, rate }), `${miles} mi at ${rate}`)
+  }
+})
+
+test('an expense with no receipt can say why, in its own column', () => {
+  const reason = 'Transportation — receipt not readily available'
+  const row = buildExpenseRow({ ...expenseFields, noReceiptReason: reason }, null, 'a1b2c3d4', 't')
+  assert.equal(at(EXPENSE_HEADERS, row, 'No Receipt Reason'), reason)
+  assert.equal(at(EXPENSE_HEADERS, row, 'Receipt'), '')
+  const entry = parseExpenseRow(readBack(row, ['Amount'], EXPENSE_HEADERS).main, [], 3)
+  assert.equal(entry.fields.noReceiptReason, reason)
+})
+
+test('a reason is never written beside a receipt it contradicts', () => {
+  const row = buildExpenseRow(
+    { ...expenseFields, noReceiptReason: 'Lost, or never given one' },
+    'https://drive.example/r',
+    'a1b2c3d4',
+    't',
+  )
+  assert.equal(at(EXPENSE_HEADERS, row, 'No Receipt Reason'), '')
+})
+
+test('a row from a Sheet that predates the reason column still reads, with no reason', () => {
+  const eleven = ['2026-01-05', 'V', 30, 'Supplies', 'Card', '', '', '', 't', 'abcd1234', '']
+  assert.equal(parseExpenseRow(eleven, [], 2).fields.noReceiptReason, '')
 })

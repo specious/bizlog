@@ -1,5 +1,13 @@
-import { formatMiles, formatMoney } from './format.js'
-import { dollars, tripCents } from './summary.js'
+import {
+  formatDateLong,
+  formatMiles,
+  formatMoney,
+  formatMonthName,
+  formatNumber,
+} from './format.js'
+import { dollars, tripCents } from './money.js'
+import { getLocale } from './locale.js'
+import { excusedReceipt, receiptReason } from './receipts.js'
 
 //
 // The year-end summary as a PDF: a first page an owner or accountant can read
@@ -12,28 +20,42 @@ import { dollars, tripCents } from './summary.js'
 // characters; anything else (an emoji in a vendor name, say) is shown as "?"
 // rather than failing the whole report. The Sheet has the originals.
 //
+// Dates and numbers follow the person's locale where that font can draw what
+// the locale writes (German, French, Spanish and the like can; Arabic or
+// Japanese month names can't), and otherwise fall back to US formats rather
+// than printing question marks in a document that goes to an accountant. The
+// words are English throughout.
+//
 
 const PAGE = { w: 612, h: 792 }
 const MARGIN = 48
 const CONTENT_W = PAGE.w - MARGIN * 2
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
 
-const money = (cents) => formatMoney(dollars(cents))
+// Some locales set numbers with a narrow no-break space or a thin space, which
+// WinAnsi has no character for; an ordinary space reads the same.
+const plainSpaces = (text) => String(text).replace(/[\u2007\u2008\u2009\u200a\u202f]/g, ' ')
 
-export async function buildSummaryPdf({ business, summary, items, generatedAt = new Date() }) {
+// `preferred` if everything this report prints from it can be drawn, else en-US.
+function drawableLocale(preferred, supported) {
+  const sample = [
+    ...Array.from({ length: 12 }, (_, i) => formatMonthName(i + 1, preferred)),
+    formatDateLong(new Date(2026, 8, 15), preferred),
+    formatMoney(1234567.89, preferred),
+    formatNumber(1234.5, 1, preferred),
+  ]
+  const drawable = sample.every((s) =>
+    Array.from(plainSpaces(s)).every((ch) => supported.has(ch.codePointAt(0))),
+  )
+  return drawable ? preferred : 'en-US'
+}
+
+export async function buildSummaryPdf({
+  business,
+  summary,
+  items,
+  generatedAt = new Date(),
+  locale: preferredLocale = getLocale(),
+}) {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
@@ -48,9 +70,12 @@ export async function buildSummaryPdf({ business, summary, items, generatedAt = 
 
   const supported = new Set(font.getCharacterSet())
   const safe = (text) =>
-    Array.from(String(text ?? '').normalize('NFC'), (ch) =>
+    Array.from(plainSpaces(String(text ?? '').normalize('NFC')), (ch) =>
       supported.has(ch.codePointAt(0)) ? ch : '?',
     ).join('')
+  const locale = drawableLocale(preferredLocale, supported)
+  const money = (cents) => formatMoney(dollars(cents), locale)
+  const miles = (value) => formatMiles(value, locale)
 
   const width = (text, size, f = font) => f.widthOfTextAtSize(text, size)
   // Shortened with an ellipsis to fit, rather than running into the next column.
@@ -119,7 +144,7 @@ export async function buildSummaryPdf({ business, summary, items, generatedAt = 
   text(business.name, MARGIN, 12, { color: rgb(0.86, 0.9, 0.96) })
   y = PAGE.h - 92 - 20
   text(
-    `Prepared ${generatedAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })} from records logged in Bizlog.`,
+    `Prepared ${formatDateLong(generatedAt, locale)} from records logged in Bizlog.`,
     MARGIN,
     9,
     { color: muted },
@@ -131,7 +156,7 @@ export async function buildSummaryPdf({ business, summary, items, generatedAt = 
     [
       'Mileage',
       money(summary.mileage.cents),
-      `${formatMiles(summary.mileage.miles)} over ${summary.mileage.trips} ${summary.mileage.trips === 1 ? 'trip' : 'trips'}`,
+      `${miles(summary.mileage.miles)} over ${summary.mileage.trips} ${summary.mileage.trips === 1 ? 'trip' : 'trips'}`,
     ],
     [
       'Together',
@@ -223,7 +248,7 @@ export async function buildSummaryPdf({ business, summary, items, generatedAt = 
     }
     const empty = m.count === 0
     const c = empty ? muted : ink
-    text(MONTHS[m.month - 1], monthCols.name, 9.5, { color: c })
+    text(formatMonthName(m.month, locale), monthCols.name, 9.5, { color: c })
     text(empty ? '—' : money(m.expenseCents), monthCols.exp, 9.5, { color: c, align: 'right' })
     text(empty ? '—' : money(m.mileageCents), monthCols.mil, 9.5, { color: c, align: 'right' })
     text(empty ? '—' : String(m.count), monthCols.n, 9.5, { color: c, align: 'right' })
@@ -235,6 +260,12 @@ export async function buildSummaryPdf({ business, summary, items, generatedAt = 
     const n = summary.missingReceipts.count
     notes.push(
       `${n} ${n === 1 ? 'expense' : 'expenses'} (${money(summary.missingReceipts.cents)}) ${n === 1 ? 'has' : 'have'} no receipt attached, though the IRS asks for one on lodging and on expenses of $75 or more.`,
+    )
+  }
+  if (summary.excusedReceipts.count > 0) {
+    const n = summary.excusedReceipts.count
+    notes.push(
+      `${n} ${n === 1 ? 'expense' : 'expenses'} (${money(summary.excusedReceipts.cents)}) ${n === 1 ? 'has' : 'have'} no receipt, with the reason given at the time; they are listed below.`,
     )
   }
   if (summary.vehicleOverlap) {
@@ -260,6 +291,36 @@ export async function buildSummaryPdf({ business, summary, items, generatedAt = 
         y -= 13
       }
       y += 13 - 6
+    }
+  }
+
+  // --- Expenses that went without a receipt, and why ------------------------
+  const excusedItems = items.filter((e) => excusedReceipt(e))
+  if (excusedItems.length > 0) {
+    heading('Expenses without a receipt')
+    const SHOWN = 40
+    for (const e of excusedItems.slice(0, SHOWN)) {
+      const reasonLines = wrap(receiptReason(e), 8.5, CONTENT_W - 74)
+      room(reasonLines.length * 11 + 22)
+      y -= 15
+      text(e.fields.date, MARGIN, 8.5, { color: muted })
+      text(e.fields.vendor, MARGIN + 62, 8.5, { maxW: 280 })
+      text(formatMoney(e.fields.amount, locale), PAGE.w - MARGIN, 8.5, { align: 'right' })
+      for (const l of reasonLines) {
+        y -= 11
+        text(l, MARGIN + 62, 8.5, { color: muted })
+      }
+    }
+    if (excusedItems.length > SHOWN) {
+      y -= 15
+      text(
+        `and ${excusedItems.length - SHOWN} more — see the Receipt column below.`,
+        MARGIN + 62,
+        8.5,
+        {
+          color: muted,
+        },
+      )
     }
   }
 
@@ -307,16 +368,24 @@ export async function buildSummaryPdf({ business, summary, items, generatedAt = 
       maxW: 194,
     })
     text(
-      isTrip ? `Mileage, ${formatMiles(e.fields.miles)}` : e.fields.category || 'Uncategorized',
+      isTrip ? `Mileage, ${miles(e.fields.miles)}` : e.fields.category || 'Uncategorized',
       cols.cat,
       8.5,
       { maxW: 156 },
     )
-    text(isTrip ? money(tripCents(e.fields)) : formatMoney(e.fields.amount), cols.amt, 8.5, {
-      align: 'right',
-    })
+    text(
+      isTrip ? money(tripCents(e.fields)) : formatMoney(e.fields.amount, locale),
+      cols.amt,
+      8.5,
+      {
+        align: 'right',
+      },
+    )
     const has = e.hasEvidence || Boolean(e.evidenceUrl)
-    text(has ? 'Yes' : isTrip ? '—' : 'No', cols.rcpt, 8.5, { color: has || isTrip ? ink : warn })
+    const excused = !has && !isTrip && Boolean(receiptReason(e))
+    text(has ? 'Yes' : isTrip ? '—' : excused ? 'Excused' : 'No', cols.rcpt, 8.5, {
+      color: has || isTrip || excused ? ink : warn,
+    })
     text(e.id ?? '', cols.id, 8, { color: muted, align: 'right' })
   })
 

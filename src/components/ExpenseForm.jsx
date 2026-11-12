@@ -1,4 +1,4 @@
-import { createSignal, Show } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
 import ConfirmDelete from './ConfirmDelete.jsx'
 import ChipGroup from './ChipGroup.jsx'
@@ -7,18 +7,20 @@ import NumberField from './NumberField.jsx'
 import FieldLabel from './FieldLabel.jsx'
 import InfoHint from './InfoHint.jsx'
 import DuplicateDialog from './DuplicateDialog.jsx'
-import Icon from './Icon.jsx'
+import DraftNotice from './DraftNotice.jsx'
+import NoReceiptReason from './NoReceiptReason.jsx'
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from '../lib/categories.js'
-import { todayISO } from '../lib/format.js'
+import { formatMoney, todayISO } from '../lib/format.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { localFilesOf } from '../lib/entry-files.js'
 import { entryEvidenceUrl, trashEvidence } from '../lib/evidence.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { online, showToast, state } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
+import { createDraftSaver, isEmptyDraft } from '../lib/drafts.js'
 import { checkForDuplicates } from '../lib/known-entries.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
-import { receiptRule, receiptRuleText } from '../lib/receipts.js'
+import { reasonFrom, receiptRule, stateFrom } from '../lib/receipts.js'
 
 const LAST_PAYMENT_KEY = 'bizlog.lastPaymentMethod'
 
@@ -57,18 +59,37 @@ export default function ExpenseForm(props) {
   // failed), replacing them here would leave the uploaded ones orphaned.
   const filesLocked = Boolean(props.queued?.evidenceUrl)
   const initial = (props.entry ?? props.queued)?.fields
+
+  // A new entry comes back as the person left it if the page was lost while
+  // they were filling it in (see drafts.js); an edit starts from the entry.
+  const [draft, setDraft] = createSignal(isEdit ? null : (props.draft ?? null))
+  const d = draft()?.data
+  const saver = isEdit ? null : createDraftSaver(props.business.id, 'expense')
+
   const initialPaymentId = initial
     ? PAYMENT_METHODS.find((m) => m.label === initial.paymentMethod)?.id || 'card'
-    : lastPaymentMethod() || 'card'
+    : d?.paymentMethod || lastPaymentMethod() || 'card'
 
-  const [amount, setAmount] = createSignal(initial ? String(initial.amount) : '')
-  const [vendor, setVendor] = createSignal(initial?.vendor || '')
-  const [category, setCategory] = createSignal(initial?.category || EXPENSE_CATEGORIES[0])
+  const [amount, setAmount] = createSignal(initial ? String(initial.amount) : (d?.amount ?? ''))
+  const [vendor, setVendor] = createSignal(initial?.vendor || d?.vendor || '')
+  const [category, setCategory] = createSignal(
+    initial?.category || d?.category || EXPENSE_CATEGORIES[0],
+  )
   const [paymentMethod, setPaymentMethod] = createSignal(initialPaymentId)
-  const [date, setDate] = createSignal(initial?.date || todayISO())
-  const [description, setDescription] = createSignal(initial?.description || '')
-  const [notes, setNotes] = createSignal(initial?.notes || '')
+  // A date nobody picked is "today", so a draft from yesterday doesn't carry
+  // yesterday's date into an entry that is being logged now.
+  const [dateTouched, setDateTouched] = createSignal(Boolean(d?.dateTouched))
+  const [date, setDate] = createSignal(initial?.date || (d?.dateTouched ? d.date : todayISO()))
+  const [description, setDescription] = createSignal(initial?.description || d?.description || '')
+  const [notes, setNotes] = createSignal(initial?.notes || d?.notes || '')
+  // Why there's no receipt, when the person says so (see NoReceiptReason).
+  const initialReason = stateFrom(initial?.noReceiptReason)
+  const [excusing, setExcusing] = createSignal(Boolean(initial?.noReceiptReason || d?.excusing))
+  const [reasonChoice, setReasonChoice] = createSignal(d?.reasonChoice ?? initialReason.choice)
+  const [otherReason, setOtherReason] = createSignal(d?.otherReason ?? initialReason.other)
   const [files, setFiles] = createSignal([])
+  // Remounts the tray for "Start over", which can't clear it from outside.
+  const [trayKey, setTrayKey] = createSignal(0)
   const [attachBusy, setAttachBusy] = createSignal(false)
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
@@ -85,7 +106,14 @@ export default function ExpenseForm(props) {
   const changeLater = () => Boolean(props.entry?.offline) || !(online() && state.signedIn)
   const ownId = () => props.entry?.id ?? (props.queued ? shortId(props.queued.id) : undefined)
 
-  const valid = () => Number(amount()) > 0 && vendor().trim().length > 0
+  // What's saved as the reason: only while a receipt is still wanted and
+  // missing. Attaching one, or lowering the amount below the line, makes it moot.
+  const noReceiptReason = () =>
+    receiptNeeded() && excusing() ? reasonFrom(reasonChoice(), otherReason()) : ''
+  // The person opened "I don't have a receipt" but hasn't said why yet.
+  const reasonIncomplete = () => receiptNeeded() && excusing() && noReceiptReason() === ''
+
+  const valid = () => Number(amount()) > 0 && vendor().trim().length > 0 && !reasonIncomplete()
 
   // Whether there's anything here that closing would throw away: something
   // typed or attached, or, when editing, anything changed. Not while saving or
@@ -97,7 +125,8 @@ export default function ExpenseForm(props) {
       amount() !== (initial ? String(initial.amount) : '') ||
       vendor() !== (initial?.vendor || '') ||
       description() !== (initial?.description || '') ||
-      notes() !== (initial?.notes || '')
+      notes() !== (initial?.notes || '') ||
+      noReceiptReason() !== (initial?.noReceiptReason || '')
     return (
       typed ||
       (isEdit &&
@@ -121,6 +150,78 @@ export default function ExpenseForm(props) {
           notes: notes(),
           amount: amount(),
         })
+
+  // What's typed is kept on this device as it goes (see drafts.js).
+  const snapshot = () => ({
+    data: {
+      amount: amount(),
+      vendor: vendor(),
+      category: category(),
+      paymentMethod: paymentMethod(),
+      date: date(),
+      dateTouched: dateTouched(),
+      description: description(),
+      notes: notes(),
+      excusing: excusing(),
+      reasonChoice: reasonChoice(),
+      otherReason: otherReason(),
+    },
+    files: files(),
+    empty: isEmptyDraft(
+      {
+        amount: amount(),
+        vendor: vendor(),
+        description: description(),
+        notes: notes(),
+        reason: reasonFrom(reasonChoice(), otherReason()),
+      },
+      files(),
+    ),
+  })
+  if (saver) {
+    createEffect(() => {
+      const next = snapshot()
+      if (!saving()) saver.save(next)
+    })
+    // The last chance to write before a phone may discard the page.
+    const flush = () => document.visibilityState !== 'visible' && saver.flush()
+    onMount(() => {
+      document.addEventListener('visibilitychange', flush)
+      window.addEventListener('pagehide', saver.flush)
+    })
+    onCleanup(() => {
+      document.removeEventListener('visibilitychange', flush)
+      window.removeEventListener('pagehide', saver.flush)
+      saver.flush()
+    })
+  }
+
+  // Back to a blank form, keeping nothing.
+  async function startOver() {
+    await saver.clear()
+    saver.resume()
+    setDraft(null)
+    setAmount('')
+    setVendor('')
+    setCategory(EXPENSE_CATEGORIES[0])
+    setPaymentMethod(lastPaymentMethod() || 'card')
+    setDateTouched(false)
+    setDate(todayISO())
+    setDescription('')
+    setNotes('')
+    setExcusing(false)
+    setReasonChoice('')
+    setOtherReason('')
+    setFiles([])
+    setTrayKey((k) => k + 1)
+  }
+
+  // Closing is only ever reached once the person has chosen to throw away
+  // what's in the form (or there's nothing in it): the draft goes too.
+  function close() {
+    saver?.clear()
+    props.onClose()
+  }
 
   // Date, vendor or amount changed from how the entry was opened — the only
   // edits that could make it a double of something else.
@@ -166,6 +267,7 @@ export default function ExpenseForm(props) {
         PAYMENT_METHODS.find((m) => m.id === paymentMethod())?.label || paymentMethod(),
       description: description().trim(),
       notes: notes().trim(),
+      noReceiptReason: noReceiptReason(),
     }
 
     if (await askAboutDuplicates(fields)) {
@@ -223,8 +325,9 @@ export default function ExpenseForm(props) {
       saveFailed(err)
       return
     }
+    await saver.clear()
     rememberPaymentMethod(paymentMethod())
-    showToast(`Logged $${Number(amount()).toFixed(2)} · ${vendor()}`)
+    showToast(`Logged ${formatMoney(amount())} · ${vendor()}`)
     setSaving(false)
     props.onLogged()
   }
@@ -270,8 +373,15 @@ export default function ExpenseForm(props) {
         isEdit ? `Edit expense · ${props.business.name}` : `Log expense · ${props.business.name}`
       }
       dirty={dirty()}
-      onClose={props.onClose}
+      onClose={close}
     >
+      <Show when={draft()}>
+        <DraftNotice
+          updatedAt={draft().updatedAt}
+          filesDropped={draft().filesDropped}
+          onStartOver={startOver}
+        />
+      </Show>
       <NumberField
         id="expense-amount"
         label="Amount"
@@ -320,7 +430,10 @@ export default function ExpenseForm(props) {
           id="expense-date"
           type="date"
           value={date()}
-          onInput={(e) => setDate(e.target.value)}
+          onInput={(e) => {
+            setDateTouched(true)
+            setDate(e.target.value)
+          }}
         />
       </div>
 
@@ -353,31 +466,37 @@ export default function ExpenseForm(props) {
           </p>
         }
       >
-        <AttachmentTray
-          label="Receipt / evidence"
-          onChange={setFiles}
-          onBusyChange={setAttachBusy}
-          existingUrl={props.entry?.evidenceUrl}
-          initialFiles={props.queued ? localFilesOf(props.queued) : undefined}
-          hint={
-            <InfoHint title="receipt requirements" href="https://www.irs.gov/publications/p463">
-              Documentary evidence (a receipt) is required for lodging of any amount, and for other
-              expenses of $75 or more. Below that, a contemporaneous note is generally sufficient on
-              its own — but a photo helps most exactly where a formal receipt is least likely: cash
-              or private-party purchases.
-            </InfoHint>
-          }
-        />
+        <For each={[trayKey()]}>
+          {() => (
+            <AttachmentTray
+              label="Receipt / evidence"
+              onChange={setFiles}
+              onBusyChange={setAttachBusy}
+              existingUrl={props.entry?.evidenceUrl}
+              initialFiles={props.queued ? localFilesOf(props.queued) : draft()?.files}
+              hint={
+                <InfoHint title="receipt requirements" href="https://www.irs.gov/publications/p463">
+                  Documentary evidence (a receipt) is required for lodging of any amount, and for
+                  other expenses of $75 or more. Below that, a contemporaneous note is generally
+                  sufficient on its own — but a photo helps most exactly where a formal receipt is
+                  least likely: cash or private-party purchases.
+                </InfoHint>
+              }
+            />
+          )}
+        </For>
       </Show>
 
       <Show when={receiptNeeded()}>
-        <p class="receipt-note" role="note">
-          <Icon name="alert" />
-          <span>
-            {receiptRuleText(receiptNeeded())} Attach it now, or add it later from the Ledger — it
-            will be flagged there until you do.
-          </span>
-        </p>
+        <NoReceiptReason
+          rule={receiptNeeded()}
+          excusing={excusing()}
+          choice={reasonChoice()}
+          other={otherReason()}
+          onExcusing={setExcusing}
+          onChoice={setReasonChoice}
+          onOther={setOtherReason}
+        />
       </Show>
 
       <Show when={props.entry?.offline && props.entry.hasEvidence && !props.entry.evidenceUrl}>
