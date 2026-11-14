@@ -161,8 +161,9 @@ export default function RemoveBusiness(props) {
               <strong>Before you do this</strong>
               <p>
                 Anything else kept in that folder goes with it, and anyone it’s shared with — your
-                accountant, say — loses access. Receipts are part of your tax records; make sure you
-                won’t need them.
+                accountant, say — loses access. Receipts are part of your tax records, which are
+                generally kept for at least three years after the return that uses them is filed;
+                make sure you won’t need them.
               </p>
             </div>
           </div>

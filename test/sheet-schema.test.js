@@ -23,7 +23,12 @@ test('columns the person added to the right are theirs and are left alone', () =
 
 test("an older Bizlog's row gets the newer headers added", () => {
   const result = checkHeaders(EXPECTED.slice(0, 5), EXPECTED, REQUIRED)
-  assert.deepEqual(result, { status: 'upgrade', from: 5, add: ['Edited At', 'No Receipt Reason'] })
+  assert.deepEqual(result, {
+    status: 'upgrade',
+    from: 5,
+    add: ['Edited At', 'No Receipt Reason'],
+    insert: false,
+  })
 })
 
 test('a row that has only the core columns is still an upgrade', () => {
@@ -81,4 +86,40 @@ test('columns past Z are named with letters like the Sheet does', () => {
   actual[27] = 'x'
   const { problems } = checkHeaders(actual, expected, 28)
   assert.match(new SheetColumnsError('Tab', problems).message, /column AB/)
+})
+
+// A release that adds columns: the one before had 5 of the 7 (`SETTLED`).
+const SETTLED = 5
+
+test("a column of the person's own where the new ones go is made room for, not written over", () => {
+  const actual = [...EXPECTED.slice(0, SETTLED), 'Approved by', 'Project']
+  const result = checkHeaders(actual, EXPECTED, REQUIRED, SETTLED)
+  assert.deepEqual(result, {
+    status: 'upgrade',
+    from: 5,
+    add: ['Edited At', 'No Receipt Reason'],
+    insert: true,
+  })
+})
+
+test('one cell of theirs among the new columns is enough to insert them all', () => {
+  const actual = [...EXPECTED.slice(0, SETTLED), '', 'Project']
+  assert.equal(checkHeaders(actual, EXPECTED, REQUIRED, SETTLED).insert, true)
+})
+
+test('nothing of theirs in the way is still a plain append, even for a release that adds columns', () => {
+  const result = checkHeaders(EXPECTED.slice(0, SETTLED), EXPECTED, REQUIRED, SETTLED)
+  assert.equal(result.status, 'upgrade')
+  assert.equal(result.insert, false)
+})
+
+test('a column that an earlier release wrote and has since moved is still a mismatch', () => {
+  // "Entry ID" (index 4) is older than the new columns, so what sits there is
+  // not the person's to make room around.
+  const actual = ['Date', 'Vendor', 'Amount', 'Notes', 'Reviewed', 'Edited At', 'No Receipt Reason']
+  assert.equal(checkHeaders(actual, EXPECTED, REQUIRED, SETTLED).status, 'mismatch')
+})
+
+test('a Sheet that already has the new columns, with theirs after them, is fine', () => {
+  assert.equal(checkHeaders([...EXPECTED, 'Approved by'], EXPECTED, REQUIRED, SETTLED).status, 'ok')
 })

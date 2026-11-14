@@ -133,6 +133,11 @@ test('expense: write -> Sheets -> read round-trips exactly', () => {
     description: 'printer paper',
     notes: 'rush order',
     noReceiptReason: '',
+    mealType: '',
+    businessAssociates: '',
+    travelDestination: '',
+    travelStart: '',
+    travelEnd: '',
   })
 })
 
@@ -150,7 +155,91 @@ test('mileage: write -> Sheets -> read round-trips exactly', () => {
     miles: 12.4,
     rate: 0.76,
     notes: 'traffic',
+    vehicle: '',
+    odometerStart: '',
+    odometerEnd: '',
   })
+})
+
+test('a meal with a business associate round-trips, and so does the trip detail of a travel meal', () => {
+  const withAssociate = {
+    ...expenseFields,
+    category: 'Meals (50%)',
+    mealType: 'Business associate',
+    businessAssociates: 'Jane Park (client)',
+  }
+  const row = buildExpenseRow(withAssociate, null, 'a1b2c3d4', 't')
+  assert.equal(at(EXPENSE_HEADERS, row, 'Meal Type'), 'Business associate')
+  assert.equal(at(EXPENSE_HEADERS, row, 'Business Associates'), 'Jane Park (client)')
+  const back = parseExpenseRow(readBack(row, ['Amount'], EXPENSE_HEADERS).main, [], 2)
+  assert.equal(back.fields.mealType, 'Business associate')
+  assert.equal(back.fields.businessAssociates, 'Jane Park (client)')
+
+  const onTrip = {
+    ...expenseFields,
+    category: 'Meals (50%)',
+    mealType: 'Travel',
+    travelDestination: 'Denver, CO',
+    travelStart: '2026-09-16',
+    travelEnd: '2026-09-18',
+  }
+  const tripRow = buildExpenseRow(onTrip, null, 'a1b2c3d5', 't')
+  // Dates are forced to text like every other date in the Sheet.
+  assert.equal(at(EXPENSE_HEADERS, tripRow, 'Travel Start'), "'2026-09-16")
+  const tripBack = parseExpenseRow(readBack(tripRow, ['Amount'], EXPENSE_HEADERS).main, [], 2)
+  assert.deepEqual(
+    [tripBack.fields.travelDestination, tripBack.fields.travelStart, tripBack.fields.travelEnd],
+    ['Denver, CO', '2026-09-16', '2026-09-18'],
+  )
+})
+
+test('a trip with a vehicle and odometer readings round-trips; a reading of 0 is a reading', () => {
+  const fields = {
+    ...mileageFields,
+    vehicle: 'Honda CR-V',
+    odometerStart: '48210.5',
+    odometerEnd: '48222.9',
+  }
+  const row = buildMileageRow(fields, null, 'c3d4e5f6', 't')
+  assert.equal(at(MILEAGE_HEADERS, row, 'Vehicle'), 'Honda CR-V')
+  assert.equal(at(MILEAGE_HEADERS, row, 'Odometer Start'), 48210.5, 'a number, not text')
+  const back = parseMileageRow(
+    readBack(
+      row,
+      ['Miles', 'Rate ($/mi)', 'Amount', 'Odometer Start', 'Odometer End'],
+      MILEAGE_HEADERS,
+    ).main,
+    [],
+    2,
+  )
+  assert.deepEqual(
+    [back.fields.vehicle, back.fields.odometerStart, back.fields.odometerEnd],
+    ['Honda CR-V', 48210.5, 48222.9],
+  )
+
+  const zero = buildMileageRow(
+    { ...mileageFields, odometerStart: '0', odometerEnd: '' },
+    null,
+    'c3d4e5f7',
+    't',
+  )
+  assert.equal(at(MILEAGE_HEADERS, zero, 'Odometer Start'), 0)
+  assert.equal(
+    at(MILEAGE_HEADERS, zero, 'Odometer End'),
+    '',
+    'no reading is an empty cell, not a 0',
+  )
+})
+
+test('rows written before these columns existed read back with them empty', () => {
+  const twelve = buildExpenseRow(expenseFields, null, 'a1b2c3d4', 't').slice(0, 12)
+  const entry = parseExpenseRow(twelve, [], 2)
+  assert.equal(entry.fields.mealType, '')
+  assert.equal(entry.fields.travelStart, '')
+  const oldTrip = buildMileageRow(mileageFields, null, 'c3d4e5f6', 't').slice(0, 12)
+  const trip = parseMileageRow(oldTrip, [], 2)
+  assert.equal(trip.fields.vehicle, '')
+  assert.equal(trip.fields.odometerStart, '')
 })
 
 test('parsing tolerates the API omitting trailing empty cells, and legacy rows with no id', () => {

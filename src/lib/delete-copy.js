@@ -19,6 +19,11 @@
 //   { phase: 'gone' }                      already deleted or trashed.
 //   { phase: 'ok', count, name, trash }    deletable; `trash` is the switch.
 //
+// Said when a record already in the Sheet is about to go. The IRS can ask to see
+// the records behind a return for a while after it's filed.
+const KEEP_RECORDS =
+  'Records a tax return relies on are generally kept for at least three years after it’s filed.'
+
 export function deleteCopy(situation, noun = 'entry', files = null) {
   const fileLines = filesPoints(files)
   if (situation === 'unsent') {
@@ -42,6 +47,7 @@ export function deleteCopy(situation, noun = 'entry', files = null) {
         ...fileLines,
         'Google Sheets’ version history (File → Version history) keeps the Sheet as it was, so the row can be recovered from there.',
         'Bizlog’s own copy of it on this device is deleted too.',
+        KEEP_RECORDS,
       ],
       confirmLabel: 'Delete',
       busyLabel: 'Deleting…',
@@ -56,6 +62,7 @@ export function deleteCopy(situation, noun = 'entry', files = null) {
         'You can take it back before then (Undo on the entry).',
         ...fileLines,
         'Once it’s gone, Google Sheets’ version history (File → Version history) still has the Sheet as it was.',
+        KEEP_RECORDS,
       ],
       confirmLabel: 'Delete when online',
       busyLabel: 'Saving…',

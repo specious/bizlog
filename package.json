@@ -1,7 +1,7 @@
 {
   "name": "bizlog",
   "version": "1.0.0",
-  "description": "A stupidly fast expense + mileage logger for small businesses, backed by Google Sheets and Drive.",
+  "description": "Log business expenses and mileage on the go, in your own Google Sheet, built around what the IRS asks you to keep",
   "scripts": {
     "dev": "vite",
     "dev:usb": "vite --host 127.0.0.1 --strictPort",
@@ -15,10 +15,11 @@
     "format:check": "prettier --check .",
     "update-mileage-rates": "node scripts/update-mileage-rates.js",
     "test": "node --experimental-test-module-mocks --test",
-    "check": "pnpm lint && pnpm format:check && pnpm test && pnpm build"
+    "size": "node scripts/check-bundle-size.js",
+    "check": "pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm size"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "keywords": [
     "expense-tracker",
@@ -28,7 +29,7 @@
   ],
   "author": "Ildar Sagdejev",
   "license": "ISC",
-  "packageManager": "pnpm@12.4.1",
+  "packageManager": "pnpm@12.18.0",
   "type": "module",
   "dependencies": {
     "idb-keyval": "^6.3.0",

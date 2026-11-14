@@ -8,6 +8,7 @@ import {
 import { dollars, tripCents } from './money.js'
 import { getLocale } from './locale.js'
 import { excusedReceipt, receiptReason } from './receipts.js'
+import { isMeal, MEAL_ON_TRAVEL, MEAL_WITH_ASSOCIATE } from './expense-details.js'
 
 //
 // The year-end summary as a PDF: a first page an owner or accountant can read
@@ -268,6 +269,28 @@ export async function buildSummaryPdf({
       `${n} ${n === 1 ? 'expense' : 'expenses'} (${money(summary.excusedReceipts.cents)}) ${n === 1 ? 'has' : 'have'} no receipt, with the reason given at the time; they are listed below.`,
     )
   }
+  if (summary.gaps.total > 0) {
+    const n = summary.gaps.total
+    notes.push(
+      `${n} ${n === 1 ? 'expense is' : 'expenses are'} missing something the IRS asks about: who a meal was with, a trip's destination and dates, or the details of a vehicle.`,
+    )
+  }
+  const reportable = summary.contractors.payees.filter((p) => p.reportable)
+  if (reportable.length > 0) {
+    notes.push(
+      `Contract labor paid to ${reportable.map((p) => `${p.payee || 'someone'} (${money(p.cents)})`).join(', ')}. Paying one contractor ${money(summary.contractors.thresholdCents)} or more in a year generally means a Form 1099-NEC, due January 31.`,
+    )
+  }
+  if (summary.bigPurchases.length > 0) {
+    notes.push(
+      `${summary.bigPurchases.length} equipment ${summary.bigPurchases.length === 1 ? 'purchase is' : 'purchases are'} over $2,500; larger purchases are often depreciated or expensed under Section 179 rather than deducted outright.`,
+    )
+  }
+  if (summary.gifts.over.length > 0) {
+    notes.push(
+      `Business gifts are deductible up to $25 per person per year; more than that was given to ${summary.gifts.over.map((g) => g.recipient).join(', ')}. The deductible figures count the first $25 each.`,
+    )
+  }
   if (summary.vehicleOverlap) {
     notes.push(
       `This year has both mileage trips and ${money(summary.vehicleOverlap.cents)} logged as Vehicle & gas. The standard mileage rate is in place of the actual cost of running the car (gas, repairs, insurance); parking and tolls are the exception. Worth confirming which method applies.`,
@@ -321,6 +344,97 @@ export async function buildSummaryPdf({
           color: muted,
         },
       )
+    }
+  }
+
+  // --- Meals, and trips away from home -------------------------------------
+  // What the IRS asks about each: who a business meal was with, and where and
+  // when a trip was (see expense-details.js).
+  const tripDetail = (f) =>
+    [f.travelDestination, f.travelStart && f.travelEnd && `${f.travelStart} to ${f.travelEnd}`]
+      .filter(Boolean)
+      .join(', ')
+  const mealItems = items.filter(
+    (e) => e.type === 'expense' && (isMeal(e.fields.category) || tripDetail(e.fields) !== ''),
+  )
+  if (mealItems.length > 0) {
+    heading('Meals and trips away from home')
+    const SHOWN = 60
+    for (const e of mealItems.slice(0, SHOWN)) {
+      const f = e.fields
+      const lines = []
+      if (isMeal(f.category)) {
+        lines.push(
+          f.mealType === MEAL_WITH_ASSOCIATE
+            ? `Business meal with: ${f.businessAssociates || '(not noted)'}`
+            : f.mealType === MEAL_ON_TRAVEL
+              ? 'Meal while away from home overnight'
+              : 'Kind of meal not noted',
+        )
+      }
+      if (tripDetail(f)) lines.push(`Trip: ${tripDetail(f)}`)
+      room(lines.length * 11 + 22)
+      y -= 15
+      text(f.date, MARGIN, 8.5, { color: muted })
+      text(`${f.vendor} (${f.category})`, MARGIN + 62, 8.5, { maxW: 280 })
+      text(formatMoney(f.amount, locale), PAGE.w - MARGIN, 8.5, { align: 'right' })
+      for (const l of lines.flatMap((line) => wrap(line, 8.5, CONTENT_W - 74))) {
+        y -= 11
+        text(l, MARGIN + 62, 8.5, { color: muted })
+      }
+    }
+    if (mealItems.length > SHOWN) {
+      y -= 15
+      text(`and ${mealItems.length - SHOWN} more — see the entries below.`, MARGIN + 62, 8.5, {
+        color: muted,
+      })
+    }
+  }
+
+  // --- Vehicles: Schedule C, Part IV ----------------------------------------
+  // What the return asks about each vehicle (see vehicle-records.js), with the
+  // business miles from the trips and a dash where a detail was never added.
+  if (summary.vehicles.length > 0) {
+    heading(`Vehicles — Schedule C, Part IV, ${summary.year}`)
+    for (const v of summary.vehicles) {
+      const p = v.partIV
+      const dash = '—'
+      const mileOrDash = (n) => (n === null || n === undefined ? dash : miles(n))
+      const rows = [
+        ['43', 'Placed in service for business', p?.placedInService || dash],
+        ['44a', 'Business miles (from the trip log)', miles(v.miles)],
+        ['44b', 'Commuting miles', mileOrDash(p?.commutingMiles)],
+        ['44c', 'Other miles', mileOrDash(p?.otherMiles)],
+        ['45', 'Available for personal use in off-duty hours', p?.availableOffDuty || dash],
+        ['46', 'Another vehicle available for personal use', p?.otherVehicle || dash],
+        ['47a', 'Evidence to support the deduction', p?.hasEvidence || dash],
+        ['47b', 'Evidence is written', p?.evidenceWritten || dash],
+      ]
+      room(rows.length * 13 + 44)
+      y -= 16
+      text(v.vehicle || 'Vehicle', MARGIN + 4, 10, { f: bold })
+      const detail = `${miles(v.miles)} of business driving over ${v.trips} ${v.trips === 1 ? 'trip' : 'trips'}${
+        p?.totalMiles != null ? `; ${miles(p.totalMiles)} driven in all by the odometer` : ''
+      }`
+      text(detail, PAGE.w - MARGIN, 8.5, { color: muted, align: 'right' })
+      for (const [line, label, value] of rows) {
+        y -= 13
+        text(line, MARGIN + 4, 8.5, { color: muted })
+        text(label, MARGIN + 34, 9)
+        text(value, PAGE.w - MARGIN, 9, { align: 'right', color: value === dash ? muted : ink })
+      }
+      y -= 4
+    }
+    const partIv = wrap(
+      'The business miles come from the trips logged; the other figures are the ones entered for each vehicle, and a dash means a detail was never added. Whether the standard mileage rate applies, and what counts as commuting, are for you and your tax professional.',
+      8.5,
+      CONTENT_W - 14,
+      font,
+    )
+    room(partIv.length * 11 + 8)
+    for (const l of partIv) {
+      y -= 11
+      text(l, MARGIN + 4, 8.5, { color: muted })
     }
   }
 

@@ -20,6 +20,11 @@ import { shortId } from '../lib/id.js'
 import { createDraftSaver, isEmptyDraft } from '../lib/drafts.js'
 import { checkForDuplicates } from '../lib/known-entries.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
+import { milesDisagree, odometerMiles, odometerProblem } from '../lib/mileage-log.js'
+import { knownVehicles, lastVehicle, rememberVehicle } from '../lib/vehicles.js'
+
+// An odometer reading as the form holds it: text, empty when there isn't one.
+const readingText = (v) => (v === '' || v === undefined || v === null ? '' : String(v))
 
 //
 // Doubles as both the quick-capture form (no `entry` prop, offline-safe,
@@ -60,6 +65,17 @@ export default function TripForm(props) {
   // the rate had already been manually confirmed.
   const [rateTouched, setRateTouched] = createSignal(isEdit || Boolean(d?.rateTouched))
   const [notes, setNotes] = createSignal(initial?.notes || d?.notes || '')
+  // Which car, and its odometer at each end (see mileage-log.js). A new trip
+  // starts on the car used last.
+  const [vehicle, setVehicle] = createSignal(
+    initial?.vehicle ?? d?.vehicle ?? (isEdit ? '' : lastVehicle()),
+  )
+  const [odoStart, setOdoStart] = createSignal(
+    readingText(initial?.odometerStart ?? d?.odometerStart),
+  )
+  const [odoEnd, setOdoEnd] = createSignal(readingText(initial?.odometerEnd ?? d?.odometerEnd))
+  // Miles follow the two readings until the person types their own.
+  const [milesTouched, setMilesTouched] = createSignal(isEdit || Boolean(d?.milesTouched))
   const [files, setFiles] = createSignal([])
   // Remounts the tray for "Start over", which can't clear it from outside.
   const [trayKey, setTrayKey] = createSignal(0)
@@ -79,9 +95,16 @@ export default function TripForm(props) {
     if (!rateTouched()) setRate(String(mileageRateFor(date())))
   })
 
+  createEffect(() => {
+    const fromOdometer = odometerMiles(odoStart(), odoEnd())
+    if (fromOdometer !== null && !milesTouched()) setMiles(String(fromOdometer))
+  })
+  const odoProblem = () => odometerProblem(odoStart(), odoEnd())
+
   const rateKnown = () => mileageRateStatus(date()).known
   const amount = () => dollars(tripCents({ miles: miles(), rate: rate() }))
-  const valid = () => Number(miles()) > 0 && from().trim().length > 0 && to().trim().length > 0
+  const valid = () =>
+    Number(miles()) > 0 && from().trim().length > 0 && to().trim().length > 0 && !odoProblem()
 
   // Whether closing would throw something away — see ExpenseForm.
   const dirty = () => {
@@ -93,6 +116,9 @@ export default function TripForm(props) {
       purpose() !== (initial?.purpose || '') ||
       miles() !== (initial ? String(initial.miles) : '') ||
       notes() !== (initial?.notes || '') ||
+      vehicle().trim() !== (initial?.vehicle || '') ||
+      odoStart() !== readingText(initial?.odometerStart) ||
+      odoEnd() !== readingText(initial?.odometerEnd) ||
       (isEdit && (date() !== initial.date || rate() !== String(initial.rate)))
     )
   }
@@ -111,6 +137,10 @@ export default function TripForm(props) {
           rate: rate(),
           rateTouched: rateTouched(),
           notes: notes(),
+          vehicle: vehicle(),
+          odometerStart: odoStart(),
+          odometerEnd: odoEnd(),
+          milesTouched: milesTouched(),
         },
         files: files(),
         empty: isEmptyDraft(
@@ -147,6 +177,10 @@ export default function TripForm(props) {
     setRateTouched(false)
     setRate(String(mileageRateFor(todayISO())))
     setNotes('')
+    setVehicle(lastVehicle())
+    setOdoStart('')
+    setOdoEnd('')
+    setMilesTouched(false)
     setFiles([])
     setTrayKey((k) => k + 1)
   }
@@ -200,6 +234,9 @@ export default function TripForm(props) {
       miles: miles(),
       rate: rate(),
       notes: notes().trim(),
+      vehicle: vehicle().trim(),
+      odometerStart: odoStart(),
+      odometerEnd: odoEnd(),
     }
 
     if (await askAboutDuplicates(fields)) {
@@ -258,6 +295,7 @@ export default function TripForm(props) {
       return
     }
     await saver.clear()
+    rememberVehicle(vehicle())
     showToast(`Logged ${formatMiles(miles())} · ${formatMoney(amount())}`)
     setSaving(false)
     props.onLogged()
@@ -323,8 +361,23 @@ export default function TripForm(props) {
         large
         placeholder="0"
         value={miles()}
-        onInput={setMiles}
+        onInput={(v) => {
+          // Clearing the field hands the miles back to the odometer readings.
+          setMilesTouched(v !== '')
+          setMiles(v)
+        }}
+        onCommit={setMiles}
         autofocus={!isEdit}
+        hint={
+          <InfoHint title="which miles count" href="https://www.irs.gov/publications/p463">
+            Business miles are the ones driven for the business: to clients, suppliers or a job
+            site, between work locations, to a temporary workplace. Driving between home and your
+            regular workplace is commuting and never counts, however far. If your home is your
+            principal place of business, the drive from home to another work location does. Gig work
+            has no special rule — the same tests apply — so if you’re unsure whether the drive to
+            your first pickup counts, ask your tax preparer.
+          </InfoHint>
+        }
       />
 
       <div class="field-row">
@@ -356,7 +409,9 @@ export default function TripForm(props) {
           hint={
             <InfoHint title="mileage substantiation" href="https://www.irs.gov/publications/p463">
               A mileage deduction requires a contemporaneous log — the date, where you went, why,
-              and the miles driven. This field is that log entry.
+              and the miles driven. A round trip, or one uninterrupted stretch of business driving
+              such as a delivery shift or a route, can be logged as a single entry: say what it was,
+              like “DoorDash deliveries, 5–9 pm”.
             </InfoHint>
           }
         >
@@ -400,7 +455,10 @@ export default function TripForm(props) {
             <InfoHint title="standard mileage rate" href="https://www.irs.gov/publications/p463">
               The IRS sets an optional standard mileage rate each year (occasionally revised
               mid-year). This fills in automatically from the date — safe to leave alone unless you
-              have a specific reason to override it.
+              have a specific reason to override it. Using it means you can’t also deduct that car’s
+              gas, repairs, insurance or depreciation. If you own the car you have to choose it in
+              the first year you use the car for business, and it can’t be used for five or more
+              cars at once. Parking and tolls are deductible on top: log them as an expense.
             </InfoHint>
           }
         />
@@ -424,6 +482,70 @@ export default function TripForm(props) {
           and change the rate if it has changed.
         </p>
       </Show>
+
+      <details class="more-details" open={Boolean(vehicle() || odoStart() || odoEnd())}>
+        <summary>Odometer and vehicle (optional)</summary>
+        <div class="field">
+          <FieldLabel
+            for="trip-vehicle"
+            hint={
+              <InfoHint
+                title="odometer and vehicle records"
+                href="https://www.irs.gov/instructions/i1040sc"
+              >
+                Odometer readings at both ends make a trip’s miles checkable, and the car’s total
+                miles for the year, which Schedule C asks you to set your business miles against,
+                can only be backed up by readings. Name the vehicle only if you use more than one.
+              </InfoHint>
+            }
+          >
+            Vehicle
+          </FieldLabel>
+          <input
+            id="trip-vehicle"
+            type="text"
+            list="trip-vehicles"
+            placeholder="e.g. Honda CR-V"
+            value={vehicle()}
+            onInput={(e) => setVehicle(e.target.value)}
+          />
+          <datalist id="trip-vehicles">
+            <For each={knownVehicles()}>{(name) => <option value={name} />}</For>
+          </datalist>
+        </div>
+        <div class="field-row">
+          <NumberField
+            id="trip-odo-start"
+            label="Odometer start"
+            decimals={1}
+            value={odoStart()}
+            onInput={setOdoStart}
+            onCommit={setOdoStart}
+          />
+          <NumberField
+            id="trip-odo-end"
+            label="Odometer end"
+            decimals={1}
+            value={odoEnd()}
+            onInput={setOdoEnd}
+            onCommit={setOdoEnd}
+          />
+        </div>
+        <Show when={odoProblem()}>
+          <p class="field-error" role="alert">
+            {odoProblem()}
+          </p>
+        </Show>
+        <Show when={milesDisagree(miles(), odoStart(), odoEnd())}>
+          <p class="form-note" role="note">
+            <Icon name="info" />
+            <span>
+              The readings add up to {formatMiles(odometerMiles(odoStart(), odoEnd()))}, but the
+              miles above say {formatMiles(miles())}. Check which is right.
+            </span>
+          </p>
+        </Show>
+      </details>
 
       <Show
         when={!filesLocked}

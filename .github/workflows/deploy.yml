@@ -18,13 +18,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 26
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -43,7 +43,9 @@ jobs:
           VITE_MAX_FILES_PER_ENTRY: ${{ vars.VITE_MAX_FILES_PER_ENTRY }}
           VITE_MAX_FILE_MB: ${{ vars.VITE_MAX_FILE_MB }}
 
-      - uses: actions/upload-pages-artifact@v3
+      - run: pnpm size
+
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -55,4 +57,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

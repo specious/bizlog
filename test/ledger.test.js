@@ -21,6 +21,11 @@ mock.module(url('google-api.js'), {
       'Entry ID',
       'Edited At',
       'No Receipt Reason',
+      'Meal Type',
+      'Business Associates',
+      'Travel Destination',
+      'Travel Start',
+      'Travel End',
     ],
     MILEAGE_HEADERS: [
       'Date',
@@ -35,6 +40,9 @@ mock.module(url('google-api.js'), {
       'Logged At',
       'Entry ID',
       'Edited At',
+      'Vehicle',
+      'Odometer Start',
+      'Odometer End',
     ],
     fetchTabValues: async (_id, tab) => sheet[tab].map((r) => r.main),
     fetchRow: async (_id, tab, rowNumber) =>
@@ -288,4 +296,55 @@ test('no kind is claimed without a link, for a link that isn’t Drive’s, or f
   for (const e of ledger.withAttachmentKinds(entries, links)) {
     assert.equal(e.attachmentKind, undefined)
   }
+})
+
+test('sameFields sees a changed meal detail or trip detail, and ignores how a reading is typed', () => {
+  const meal = {
+    date: '2026-09-18',
+    vendor: 'Cafe',
+    amount: 20,
+    category: 'Meals (50%)',
+    paymentMethod: 'Card',
+    description: 'lunch',
+    notes: '',
+    noReceiptReason: '',
+    mealType: 'Business associate',
+    businessAssociates: 'Jane Park',
+    travelDestination: '',
+    travelStart: '',
+    travelEnd: '',
+  }
+  assert.ok(ledger.sameFields('expense', meal, { ...meal, amount: '20.00' }))
+  assert.ok(!ledger.sameFields('expense', meal, { ...meal, businessAssociates: 'Tom Lee' }))
+  assert.ok(!ledger.sameFields('expense', meal, { ...meal, mealType: 'Travel' }))
+  assert.ok(!ledger.sameFields('expense', meal, { ...meal, travelStart: '2026-09-01' }))
+
+  const trip = {
+    date: '2026-09-18',
+    from: 'a',
+    to: 'b',
+    purpose: 'p',
+    miles: 12.4,
+    rate: 0.76,
+    notes: '',
+    vehicle: 'Civic',
+    odometerStart: 100,
+    odometerEnd: 112.4,
+  }
+  assert.ok(
+    ledger.sameFields('mileage', trip, { ...trip, odometerStart: '100.0', odometerEnd: '112.40' }),
+  )
+  assert.ok(
+    !ledger.sameFields('mileage', trip, { ...trip, odometerEnd: '' }),
+    'a removed reading is a change',
+  )
+  assert.ok(!ledger.sameFields('mileage', trip, { ...trip, vehicle: 'Truck' }))
+  assert.ok(
+    ledger.sameFields(
+      'mileage',
+      { ...trip, odometerStart: '', odometerEnd: '' },
+      { ...trip, odometerStart: undefined, odometerEnd: '' },
+    ),
+    'no reading either way',
+  )
 })

@@ -145,8 +145,8 @@ export default function Ledger(props) {
     if (!q) return true
     const haystack =
       e.type === 'expense'
-        ? `${e.fields.vendor} ${e.fields.category} ${e.fields.description} ${e.fields.notes} ${e.fields.noReceiptReason ?? ''}`
-        : `${e.fields.from} ${e.fields.to} ${e.fields.purpose} ${e.fields.notes}`
+        ? `${e.fields.vendor} ${e.fields.category} ${e.fields.description} ${e.fields.notes} ${e.fields.noReceiptReason ?? ''} ${e.fields.businessAssociates ?? ''} ${e.fields.travelDestination ?? ''}`
+        : `${e.fields.from} ${e.fields.to} ${e.fields.purpose} ${e.fields.notes} ${e.fields.vehicle ?? ''}`
     return haystack.toLowerCase().includes(q)
   }
 

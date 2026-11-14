@@ -74,6 +74,24 @@ export default defineConfig(({ mode }) => {
     base: BASE,
     server: { allowedHosts },
     preview: { allowedHosts },
+    build: {
+      rolldownOptions: {
+        output: {
+          //
+          // Solid goes in a file of its own. The app's code changes with
+          // nearly every release; the framework almost never does, and its
+          // file name (a hash of its contents) stays the same when it
+          // doesn't — so an installed copy that updates fetches only the
+          // files that changed, not Solid again each time. (The PDF
+          // libraries, loaded on demand, and each screen opened through
+          // lazyScreen already get their own files.)
+          //
+          codeSplitting: {
+            groups: [{ name: 'solid', test: /node_modules[\\/]solid-js[\\/]/ }],
+          },
+        },
+      },
+    },
     plugins: [
       solid(),
       contentSecurityPolicy(),
@@ -86,7 +104,8 @@ export default defineConfig(({ mode }) => {
           id: BASE,
           name: 'Bizlog',
           short_name: 'Bizlog',
-          description: 'Log business expenses and mileage in seconds.',
+          description:
+            'Log business expenses and mileage on the go, in your own Google Sheet, built around what the IRS asks you to keep.',
           // Light, to match the app. (Splash and status bar are static in a
           // manifest; the meta tags in index.html handle dark mode at runtime.)
           theme_color: '#ffffff',

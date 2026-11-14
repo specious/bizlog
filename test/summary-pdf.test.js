@@ -131,3 +131,74 @@ test('a report with no such expenses has no such section', async () => {
   const text = await pageText(await build([expense(2), expense(4)]))
   assert.doesNotMatch(text, /Expenses without a receipt/)
 })
+
+test('a year with meals, trips and mileage still makes a report with their sections', async () => {
+  const entries = [
+    expense(1, {
+      category: 'Meals (50%)',
+      mealType: 'Business associate',
+      businessAssociates: 'Jane Park, a client',
+    }),
+    expense(2, {
+      category: 'Meals (50%)',
+      mealType: 'Travel',
+      travelDestination: 'Denver',
+      travelStart: '2026-02-01',
+      travelEnd: '2026-02-03',
+    }),
+    expense(3, { category: 'Meals (50%)' }),
+    {
+      type: 'mileage',
+      id: 'tripid02',
+      loggedAt: '2026-02-02T00:00:00Z',
+      fields: {
+        date: '2026-02-02',
+        from: 'Home',
+        to: 'Client',
+        miles: 12.4,
+        rate: 0.7,
+        vehicle: 'Civic',
+        odometerStart: 1000,
+        odometerEnd: 1012.4,
+      },
+    },
+  ]
+  const bytes = await build(entries)
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
+  const doc = await PDFDocument.load(bytes)
+  assert.ok(doc.getPageCount() >= 2)
+})
+
+test('a vehicle with its Part IV record, and one with none, both make it into the report', async () => {
+  const trip = (id, vehicle) => ({
+    type: 'mileage',
+    id,
+    loggedAt: '2026-02-02T00:00:00Z',
+    fields: { date: '2026-02-02', from: 'a', to: 'b', miles: 100, rate: 0.7, vehicle },
+  })
+  const entries = [trip('tripid03', 'Civic'), trip('tripid04', 'Truck')]
+  const records = [
+    {
+      id: 'r1',
+      fields: {
+        year: 2026,
+        vehicle: 'Civic',
+        placedInService: '2024-05-01',
+        odometerStart: 1000,
+        odometerEnd: 2000,
+        commutingMiles: 50,
+        availableOffDuty: 'Yes',
+        otherVehicle: 'No',
+        hasEvidence: 'Yes',
+        evidenceWritten: 'Yes',
+      },
+    },
+  ]
+  const bytes = await buildSummaryPdf({
+    business: { name: 'Acme Consulting' },
+    summary: summarize(entries, 2026, records),
+    items: itemize(entries, 2026),
+    generatedAt: new Date('2027-01-15T12:00:00Z'),
+  })
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
+})

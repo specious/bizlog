@@ -64,14 +64,17 @@ import ActivityPanel from './components/ActivityPanel.jsx'
 import RecentEntries from './components/RecentEntries.jsx'
 import ExpenseForm from './components/ExpenseForm.jsx'
 import TripForm from './components/TripForm.jsx'
-import Configuration from './components/Configuration.jsx'
 import CrashNotice from './components/CrashNotice.jsx'
 import UpdateBanner from './components/UpdateBanner.jsx'
 import Sheet from './components/Sheet.jsx'
-import StorageRepair from './components/StorageRepair.jsx'
-import Ledger from './components/Ledger.jsx'
-import Summary from './components/Summary.jsx'
 import Toast from './components/Toast.jsx'
+import { lazyScreen } from './components/LazyScreen.jsx'
+
+// Not needed to show the home screen, so each comes in its own file when first opened.
+const Configuration = lazyScreen(() => import('./components/Configuration.jsx'))
+const Ledger = lazyScreen(() => import('./components/Ledger.jsx'))
+const Summary = lazyScreen(() => import('./components/Summary.jsx'))
+const StorageRepair = lazyScreen(() => import('./components/StorageRepair.jsx'), { quiet: true })
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 

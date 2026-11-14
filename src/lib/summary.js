@@ -1,10 +1,17 @@
 import {
+  CONTRACT_LABOR_CATEGORY,
+  EQUIPMENT_CATEGORY,
   EXPENSE_CATEGORIES,
+  GIFTS_CATEGORY,
+  GIFT_LIMIT_CENTS,
   MEALS_CATEGORY,
   SCHEDULE_C_LINES,
   VEHICLE_CATEGORY,
 } from './categories.js'
 import { excusedReceipt, missingReceipt } from './receipts.js'
+import { detailGaps, isMeal, MEAL_ON_TRAVEL, MEAL_WITH_ASSOCIATE } from './expense-details.js'
+import { vehicleYear } from './mileage-log.js'
+import { partIV, sameVehicleName } from './vehicle-records.js'
 import { toCents, tripCents } from './money.js'
 
 //
@@ -19,6 +26,13 @@ import { toCents, tripCents } from './money.js'
 // the Sheet's own Amount column rounds it, so the two always add up alike.
 //
 
+// The IRS's own thresholds that the summary points out (see summarize): the
+// per-item amount up to which equipment can generally be deducted outright (the
+// de minimis safe harbor), and what paying one contractor in a year obliges the
+// payer to report on Form 1099-NEC — $600 until the end of 2025, $2,000 from 2026.
+const EQUIPMENT_SAFE_HARBOR_CENTS = 250000
+const contractorThresholdCents = (year) => (year >= 2026 ? 200000 : 60000)
+
 const yearOf = (entry) => Number(String(entry.fields.date).slice(0, 4)) || null
 
 // The years that have entries, newest first.
@@ -29,7 +43,7 @@ export function yearsWithEntries(entries) {
 // The entries dated in `year`.
 export const entriesOfYear = (entries, year) => entries.filter((e) => yearOf(e) === year)
 
-export function summarize(entries, year) {
+export function summarize(entries, year, vehicleRecords = []) {
   const inYear = entriesOfYear(entries, year)
   const months = Array.from({ length: 12 }, (_, i) => ({
     month: i + 1,
@@ -46,6 +60,25 @@ export function summarize(entries, year) {
   let expenseCount = 0
   const missing = { count: 0, cents: 0 }
   const excused = { count: 0, cents: 0 }
+  // Meals by what they were (see expense-details.js), and how many expenses still lack
+  // what the IRS asks about them, by what's missing.
+  const meals = { count: 0, cents: 0, withAssociate: 0, onTravel: 0 }
+  const gaps = {
+    'meal-type': 0,
+    associates: 0,
+    destination: 0,
+    'travel-dates': 0,
+    'vehicle-info': 0,
+    'gift-recipient': 0,
+  }
+  const trippedEntries = []
+  // Gifts by who they were for (an unnamed one is a person of its own, which is
+  // as generous to the person as the IRS's $25-a-person limit lets us be, and is
+  // flagged), what each contractor was paid, and the purchases big enough that
+  // equipment rules may apply.
+  const giftBuckets = new Map()
+  const payees = new Map()
+  const bigPurchases = []
 
   for (const entry of inYear) {
     const month = months[Number(String(entry.fields.date).slice(5, 7)) - 1]
@@ -61,6 +94,31 @@ export function summarize(entries, year) {
       expenseCents += c
       expenseCount++
       month.expenseCents += c
+      if (isMeal(name)) {
+        meals.count++
+        meals.cents += c
+        if (entry.fields.mealType === MEAL_WITH_ASSOCIATE) meals.withAssociate++
+        if (entry.fields.mealType === MEAL_ON_TRAVEL) meals.onTravel++
+      }
+      if (name === GIFTS_CATEGORY) {
+        const who = String(entry.fields.businessAssociates ?? '').trim()
+        const key = who ? who.toLowerCase() : `unnamed:${giftBuckets.size}`
+        const bucket = giftBuckets.get(key) ?? { recipient: who, cents: 0 }
+        bucket.cents += c
+        giftBuckets.set(key, bucket)
+      }
+      if (name === CONTRACT_LABOR_CATEGORY) {
+        const payee = String(entry.fields.vendor ?? '').trim()
+        const key = payee.toLowerCase()
+        const row = payees.get(key) ?? { payee, cents: 0, count: 0 }
+        row.cents += c
+        row.count++
+        payees.set(key, row)
+      }
+      if (name === EQUIPMENT_CATEGORY && c > EQUIPMENT_SAFE_HARBOR_CENTS) {
+        bigPurchases.push({ vendor: entry.fields.vendor, date: entry.fields.date, cents: c })
+      }
+      for (const gap of detailGaps(entry.fields)) gaps[gap.key]++
       if (missingReceipt(entry)) {
         missing.count++
         missing.cents += c
@@ -73,6 +131,7 @@ export function summarize(entries, year) {
       mileageCents += c
       miles += Number(entry.fields.miles) || 0
       trips++
+      trippedEntries.push(entry)
       month.mileageCents += c
       month.miles += Number(entry.fields.miles) || 0
     }
@@ -83,16 +142,57 @@ export function summarize(entries, year) {
     const i = EXPENSE_CATEGORIES.indexOf(name)
     return i === -1 ? EXPENSE_CATEGORIES.length : i
   }
+  const gifts = {
+    count: categories.get(GIFTS_CATEGORY)?.count ?? 0,
+    cents: categories.get(GIFTS_CATEGORY)?.cents ?? 0,
+    deductibleCents: [...giftBuckets.values()].reduce(
+      (sum, g) => sum + Math.min(g.cents, GIFT_LIMIT_CENTS),
+      0,
+    ),
+    // Who was given more than the limit, and how much.
+    over: [...giftBuckets.values()].filter((g) => g.recipient && g.cents > GIFT_LIMIT_CENTS),
+  }
+  const deductible = (row) =>
+    row.category === MEALS_CATEGORY
+      ? Math.round(row.cents / 2)
+      : row.category === GIFTS_CATEGORY
+        ? gifts.deductibleCents
+        : row.cents
   const byCategory = [...categories.values()]
     .map((row) => ({
       ...row,
       line: SCHEDULE_C_LINES[row.category] ?? null,
       // What counts toward the deduction, where that isn't all of it.
-      deductibleCents: row.category === MEALS_CATEGORY ? Math.round(row.cents / 2) : row.cents,
+      deductibleCents: deductible(row),
     }))
     .sort((a, b) => order(a.category) - order(b.category) || b.cents - a.cents)
 
   const vehicle = categories.get(VEHICLE_CATEGORY)
+
+  // Each vehicle's year: its trips, and the Schedule C, Part IV record kept
+  // for it (see vehicle-records.js) with the business miles filled in from the
+  // trips. A record for a vehicle with no trips is still shown; a vehicle with
+  // trips and no complete record is counted as something to finish.
+  const vehicles = vehicleYear(trippedEntries).map((v) => ({ ...v, record: null, partIV: null }))
+  for (const record of vehicleRecords.filter((r) => r.fields.year === year)) {
+    const match = vehicles.find((v) => sameVehicleName(v.vehicle, record.fields.vehicle))
+    if (match) match.record = record
+    else {
+      vehicles.push({
+        vehicle: record.fields.vehicle,
+        trips: 0,
+        miles: 0,
+        odometer: null,
+        record,
+        partIV: null,
+      })
+    }
+  }
+  for (const v of vehicles) {
+    if (v.record) v.partIV = partIV(v.record.fields, v.miles)
+    if (v.trips > 0 && (!v.partIV || v.partIV.missing.length > 0)) gaps['vehicle-info']++
+  }
+
   return {
     year,
     entryCount: inYear.length,
@@ -100,6 +200,28 @@ export function summarize(entries, year) {
     expenseCents,
     deductibleExpenseCents: byCategory.reduce((sum, r) => sum + r.deductibleCents, 0),
     mileage: { trips, miles, cents: mileageCents },
+    vehicles,
+    gifts,
+    // What each contractor was paid, and the amount at which paying one of them
+    // generally means a Form 1099-NEC (see contractorThresholdCents).
+    contractors: {
+      thresholdCents: contractorThresholdCents(year),
+      payees: [...payees.values()]
+        .map((p) => ({ ...p, reportable: p.cents >= contractorThresholdCents(year) }))
+        .sort((a, b) => b.cents - a.cents),
+    },
+    // Equipment bought for more than the safe-harbor amount, which may need to
+    // be depreciated or expensed under Section 179 rather than deducted outright.
+    bigPurchases,
+    meals: {
+      ...meals,
+      // The 50% limit; what counts toward the deduction.
+      deductibleCents: Math.round(meals.cents / 2),
+    },
+    // Expenses the IRS's questions about aren't answered for — a meal with no
+    // kind or associate noted, travel with no destination or dates. A prompt for
+    // the person to fix in the Ledger, never an error.
+    gaps: { ...gaps, total: Object.values(gaps).reduce((a, b) => a + b, 0) },
     byCategory,
     byMonth: months,
     missingReceipts: missing,

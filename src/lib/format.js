@@ -64,6 +64,7 @@ export function formatEntryDetail(item, locale) {
   if (item.type === 'expense') {
     if (f.category) parts.push(f.category)
     if (f.paymentMethod) parts.push(f.paymentMethod)
+    if (f.businessAssociates) parts.push(`with ${f.businessAssociates}`)
   } else if (f.purpose) {
     parts.push(f.purpose)
   }

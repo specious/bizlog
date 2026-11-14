@@ -2,6 +2,7 @@ import { getAccessToken } from './google-auth.js'
 import { makeId } from './id.js'
 import { classifyFailure, fetchWithRetry } from './retry.js'
 import { checkHeaders, SheetColumnsError } from './sheet-schema.js'
+import { VEHICLE_HEADERS } from './vehicle-records.js'
 
 export const EXPENSE_HEADERS = [
   'Date',
@@ -18,6 +19,14 @@ export const EXPENSE_HEADERS = [
   // Why an expense has no receipt, when the IRS asks for one and there isn't
   // one to be had (see receipts.js). Empty for nearly every row.
   'No Receipt Reason',
+  // What the IRS asks about for a meal: who it was with, or that it was on a
+  // trip away from home (see expense-details.js). Empty for everything but meals.
+  'Meal Type',
+  'Business Associates',
+  // Where and when, for travel away from home — and for the meals on it.
+  'Travel Destination',
+  'Travel Start',
+  'Travel End',
 ]
 
 export const MILEAGE_HEADERS = [
@@ -33,6 +42,11 @@ export const MILEAGE_HEADERS = [
   'Logged At',
   'Entry ID',
   'Edited At',
+  // Which car, when there's more than one, and what its odometer read at each
+  // end of the trip (see mileage-log.js). Empty unless the person fills them in.
+  'Vehicle',
+  'Odometer Start',
+  'Odometer End',
 ]
 
 const REQUEST_TIMEOUT_MS = 30000
@@ -187,9 +201,19 @@ export async function createSpreadsheet(title) {
 // The two tabs every business Sheet has, and the header row each starts with.
 // `required` is how many of the leading columns every version of Bizlog has
 // had (see sheet-schema.js): a Sheet with just those still gets the newer ones.
+// `settled` is how many columns the release before this one wrote: past that,
+// anything in the way is the person's own and is made room for.
 const TABS = [
-  { title: 'Expenses', headers: EXPENSE_HEADERS, required: 8 },
-  { title: 'Mileage', headers: MILEAGE_HEADERS, required: 9 },
+  { title: 'Expenses', headers: EXPENSE_HEADERS, required: 8, settled: 12 },
+  { title: 'Mileage', headers: MILEAGE_HEADERS, required: 9, settled: 12 },
+  // Added later and made on first use in a Sheet that predates it (see
+  // ensureVehiclesTab); a new business has it from the start.
+  {
+    title: 'Vehicles',
+    headers: VEHICLE_HEADERS,
+    required: VEHICLE_HEADERS.length,
+    settled: VEHICLE_HEADERS.length,
+  },
 ]
 
 // How long a tab's header row, once found right, is taken to still be right.
@@ -214,9 +238,37 @@ export function ensureColumns(spreadsheetId, tabName) {
 
   const run = (async () => {
     const [first = []] = await getValues(spreadsheetId, `${tabName}!1:1`)
-    const result = checkHeaders(first, tab.headers, tab.required)
+    const result = checkHeaders(first, tab.headers, tab.required, tab.settled)
     if (result.status === 'mismatch') throw new SheetColumnsError(tabName, result.problems)
     if (result.status === 'upgrade') {
+      // The person's own columns are where the new ones go: open up room first,
+      // so theirs move right with their data intact. If this is cut short, the
+      // next check finds blank cells there and just writes the headers.
+      if (result.insert) {
+        const sheetId = (await getTabSheetIds(spreadsheetId))[tabName]
+        await apiFetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              requests: [
+                {
+                  insertDimension: {
+                    range: {
+                      sheetId,
+                      dimension: 'COLUMNS',
+                      startIndex: result.from,
+                      endIndex: result.from + result.add.length,
+                    },
+                    inheritFromBefore: false,
+                  },
+                },
+              ],
+            }),
+          },
+        )
+      }
       const range = `${tabName}!${colLetter(result.from + 1)}1:${colLetter(result.from + result.add.length)}1`
       await apiFetch(
         `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
@@ -248,9 +300,11 @@ function writeTabHeaders(spreadsheetId, tab) {
 // Puts back any of the standard tabs a Sheet has lost (someone deleted the
 // Mileage tab, say), headers and all. Returns the titles it added. A tab
 // that exists is left alone, whatever's in it.
-export async function ensureTabs(spreadsheetId) {
+export async function ensureTabs(spreadsheetId, titles = null) {
   const have = Object.keys(await getTabSheetIds(spreadsheetId))
-  const missing = TABS.filter((tab) => !have.includes(tab.title))
+  const missing = TABS.filter(
+    (tab) => !have.includes(tab.title) && (!titles || titles.includes(tab.title)),
+  )
   if (missing.length === 0) return []
   await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
     method: 'POST',
@@ -261,6 +315,27 @@ export async function ensureTabs(spreadsheetId) {
   })
   await Promise.all(missing.map((tab) => writeTabHeaders(spreadsheetId, tab)))
   return missing.map((tab) => tab.title)
+}
+
+//
+// Makes sure a Sheet has its Vehicles tab, with headers, before it's used: a
+// Sheet made before the tab existed gets it the first time a vehicle record is
+// read or written. Safe to call every time, and when another device is adding
+// it at the same moment: a tab that turns up in the meantime is used as it is,
+// and one that exists with an empty first row gets its headers.
+//
+export async function ensureVehiclesTab(spreadsheetId) {
+  const vehicles = TABS.find((tab) => tab.title === 'Vehicles')
+  try {
+    await ensureTabs(spreadsheetId, ['Vehicles'])
+  } catch (err) {
+    const have = Object.keys(await getTabSheetIds(spreadsheetId))
+    if (!have.includes('Vehicles')) throw err
+  }
+  const [first = []] = await getValues(spreadsheetId, 'Vehicles!1:1')
+  if (first.every((cell) => String(cell ?? '').trim() === '')) {
+    await writeTabHeaders(spreadsheetId, vehicles)
+  }
 }
 
 //

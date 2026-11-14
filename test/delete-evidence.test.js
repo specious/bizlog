@@ -50,7 +50,7 @@ function fakeGoogle(items, { failOn, at = 5 } = {}) {
       const range = decodeURIComponent(url.split('/values/')[1].split('?')[0])
       // Bizlog looks at the header row before it reads or writes by position.
       if (range === 'Expenses!1:1') return reply({ values: [EXPENSE_HEADERS] })
-      const one = /^Expenses!A(\d+):L\d+$/.exec(range)
+      const one = /^Expenses!A(\d+):[A-Z]+\d+$/.exec(range)
       if (one) {
         // Asked for formulas, the Receipt cell is the HYPERLINK that holds its link.
         const formulas = url.includes('valueRenderOption=FORMULA')

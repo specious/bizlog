@@ -9,7 +9,8 @@ import InfoHint from './InfoHint.jsx'
 import DuplicateDialog from './DuplicateDialog.jsx'
 import DraftNotice from './DraftNotice.jsx'
 import NoReceiptReason from './NoReceiptReason.jsx'
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from '../lib/categories.js'
+import Icon from './Icon.jsx'
+import { EXPENSE_CATEGORIES, PAYMENT_METHODS, categoryTip } from '../lib/categories.js'
 import { formatMoney, todayISO } from '../lib/format.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { localFilesOf } from '../lib/entry-files.js'
@@ -21,6 +22,16 @@ import { createDraftSaver, isEmptyDraft } from '../lib/drafts.js'
 import { checkForDuplicates } from '../lib/known-entries.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
 import { reasonFrom, receiptRule, stateFrom } from '../lib/receipts.js'
+import {
+  MEAL_TYPES,
+  MEAL_WITH_ASSOCIATE,
+  detailGaps,
+  isGift,
+  isMeal,
+  tidyDetails,
+  travelApplies,
+  travelDatesBackwards,
+} from '../lib/expense-details.js'
 
 const LAST_PAYMENT_KEY = 'bizlog.lastPaymentMethod'
 
@@ -82,6 +93,17 @@ export default function ExpenseForm(props) {
   const [date, setDate] = createSignal(initial?.date || (d?.dateTouched ? d.date : todayISO()))
   const [description, setDescription] = createSignal(initial?.description || d?.description || '')
   const [notes, setNotes] = createSignal(initial?.notes || d?.notes || '')
+  // What the IRS asks about a meal and about a trip (see expense-details.js): which kind
+  // of meal, who it was with, and where and when the trip was.
+  const [mealType, setMealType] = createSignal(initial?.mealType || d?.mealType || '')
+  const [associates, setAssociates] = createSignal(
+    initial?.businessAssociates || d?.businessAssociates || '',
+  )
+  const [destination, setDestination] = createSignal(
+    initial?.travelDestination || d?.travelDestination || '',
+  )
+  const [travelStart, setTravelStart] = createSignal(initial?.travelStart || d?.travelStart || '')
+  const [travelEnd, setTravelEnd] = createSignal(initial?.travelEnd || d?.travelEnd || '')
   // Why there's no receipt, when the person says so (see NoReceiptReason).
   const initialReason = stateFrom(initial?.noReceiptReason)
   const [excusing, setExcusing] = createSignal(Boolean(initial?.noReceiptReason || d?.excusing))
@@ -113,7 +135,28 @@ export default function ExpenseForm(props) {
   // The person opened "I don't have a receipt" but hasn't said why yet.
   const reasonIncomplete = () => receiptNeeded() && excusing() && noReceiptReason() === ''
 
-  const valid = () => Number(amount()) > 0 && vendor().trim().length > 0 && !reasonIncomplete()
+  // The expense as the IRS-facing questions see it: only what applies to its
+  // category is kept (see tidyDetails), and what's still unanswered is listed.
+  const details = () =>
+    tidyDetails({
+      category: category(),
+      mealType: mealType(),
+      businessAssociates: associates(),
+      travelDestination: destination(),
+      travelStart: travelStart(),
+      travelEnd: travelEnd(),
+    })
+  const gaps = () => detailGaps(details())
+  // A sentence about the category worth knowing, when there is one (Meals and
+  // Travel ask their own questions instead).
+  const tip = () => (isMeal(category()) ? null : categoryTip(category(), date().slice(0, 4)))
+  const datesBackwards = () => travelDatesBackwards(travelStart(), travelEnd())
+
+  const valid = () =>
+    Number(amount()) > 0 &&
+    vendor().trim().length > 0 &&
+    !reasonIncomplete() &&
+    !(travelApplies(details()) && datesBackwards())
 
   // Whether there's anything here that closing would throw away: something
   // typed or attached, or, when editing, anything changed. Not while saving or
@@ -126,7 +169,12 @@ export default function ExpenseForm(props) {
       vendor() !== (initial?.vendor || '') ||
       description() !== (initial?.description || '') ||
       notes() !== (initial?.notes || '') ||
-      noReceiptReason() !== (initial?.noReceiptReason || '')
+      noReceiptReason() !== (initial?.noReceiptReason || '') ||
+      details().mealType !== (initial?.mealType || '') ||
+      details().businessAssociates !== (initial?.businessAssociates || '') ||
+      details().travelDestination !== (initial?.travelDestination || '') ||
+      details().travelStart !== (initial?.travelStart || '') ||
+      details().travelEnd !== (initial?.travelEnd || '')
     return (
       typed ||
       (isEdit &&
@@ -162,6 +210,11 @@ export default function ExpenseForm(props) {
       dateTouched: dateTouched(),
       description: description(),
       notes: notes(),
+      mealType: mealType(),
+      businessAssociates: associates(),
+      travelDestination: destination(),
+      travelStart: travelStart(),
+      travelEnd: travelEnd(),
       excusing: excusing(),
       reasonChoice: reasonChoice(),
       otherReason: otherReason(),
@@ -209,6 +262,11 @@ export default function ExpenseForm(props) {
     setDate(todayISO())
     setDescription('')
     setNotes('')
+    setMealType('')
+    setAssociates('')
+    setDestination('')
+    setTravelStart('')
+    setTravelEnd('')
     setExcusing(false)
     setReasonChoice('')
     setOtherReason('')
@@ -268,6 +326,7 @@ export default function ExpenseForm(props) {
       description: description().trim(),
       notes: notes().trim(),
       noReceiptReason: noReceiptReason(),
+      ...details(),
     }
 
     if (await askAboutDuplicates(fields)) {
@@ -392,10 +451,30 @@ export default function ExpenseForm(props) {
         value={amount()}
         onInput={setAmount}
         autofocus={!isEdit}
+        hint={
+          <InfoHint
+            title="what to enter as the amount"
+            href="https://www.irs.gov/businesses/small-businesses-self-employed/recordkeeping"
+          >
+            Enter the business part. If an expense is partly personal — a phone plan, a trip with
+            family — log only the business share and say in Notes how you worked it out. Tax, tip
+            and shipping are part of the cost.
+          </InfoHint>
+        }
       />
 
       <div class="field">
-        <FieldLabel for="expense-vendor">Vendor / payee</FieldLabel>
+        <FieldLabel
+          for="expense-vendor"
+          hint={
+            <InfoHint title="vendor or payee" href="https://www.irs.gov/publications/p463">
+              The IRS asks for where an expense was: the name of the place or seller. For a private
+              sale, the person’s name or the marketplace is enough.
+            </InfoHint>
+          }
+        >
+          Vendor / payee
+        </FieldLabel>
         <input
           id="expense-vendor"
           type="text"
@@ -417,15 +496,183 @@ export default function ExpenseForm(props) {
           </InfoHint>
         }
       />
+      <Show when={tip()}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>
+            {tip().text}{' '}
+            <a href={tip().href} target="_blank" rel="noopener noreferrer">
+              Learn more
+            </a>
+          </span>
+        </p>
+      </Show>
+
+      <Show when={isGift(category())}>
+        <div class="detail-group">
+          <div class="field">
+            <FieldLabel
+              for="expense-gift-recipient"
+              hint={
+                <InfoHint title="records for gifts" href="https://www.irs.gov/publications/p463">
+                  For a business gift the IRS asks for what it cost, the date, what it was, why you
+                  gave it, and who it was for. Only $25 per person per year is deductible, so who
+                  matters: Bizlog adds up each person’s gifts and counts the first $25.
+                </InfoHint>
+              }
+            >
+              Who was it for, and what was it?
+            </FieldLabel>
+            <input
+              id="expense-gift-recipient"
+              type="text"
+              placeholder="e.g. Jane Park, a client — a gift basket"
+              value={associates()}
+              onInput={(e) => setAssociates(e.target.value)}
+            />
+          </div>
+        </div>
+      </Show>
+
+      <Show when={isMeal(category())}>
+        <div class="detail-group">
+          <ChipGroup
+            label="What kind of meal?"
+            options={MEAL_TYPES}
+            value={mealType()}
+            onChange={setMealType}
+            hint={
+              <InfoHint title="deductible meals" href="https://www.irs.gov/publications/p463">
+                A business meal is deductible at 50% (tax and tip included) in two situations: you
+                (or someone who works for you) were there with a business associate — a customer,
+                client, supplier, employee, partner or adviser, current or prospective — or it was
+                your own meal on a business trip that took you away from home overnight. A meal you
+                eat alone near home isn’t deductible, however long the day, and neither is
+                entertainment (tickets, golf, a night out). Lavish meals aren’t either.
+              </InfoHint>
+            }
+          />
+          <Show when={mealType() === MEAL_WITH_ASSOCIATE}>
+            <div class="field">
+              <FieldLabel
+                for="expense-associates"
+                hint={
+                  <InfoHint
+                    title="who the meal was with"
+                    href="https://www.law.cornell.edu/cfr/text/26/1.274-12"
+                  >
+                    To deduct a business meal you must be able to show it was with a business
+                    associate: someone you could reasonably expect to do business with, now or
+                    later. Their name and how they relate to your business is enough. A restaurant
+                    receipt should also show the number of people served.
+                  </InfoHint>
+                }
+              >
+                Who was it with?
+              </FieldLabel>
+              <input
+                id="expense-associates"
+                type="text"
+                placeholder="e.g. Jane Park, a client"
+                value={associates()}
+                onInput={(e) => setAssociates(e.target.value)}
+              />
+            </div>
+          </Show>
+          <Show when={!mealType()}>
+            <p class="form-note" role="note">
+              <Icon name="info" />
+              <span>A meal you eat alone near home isn’t deductible, even in a work day.</span>
+            </p>
+          </Show>
+        </div>
+      </Show>
+
+      <Show when={travelApplies(details())}>
+        <div class="detail-group">
+          <div class="field">
+            <FieldLabel
+              for="expense-destination"
+              hint={
+                <InfoHint
+                  title="records for travel away from home"
+                  href="https://www.irs.gov/publications/p463"
+                >
+                  For travel, keep where you went (a city or area), the dates you left and returned,
+                  and why. “Away from home” means overnight, in a place that isn’t your regular
+                  place of business; a trip that lasts more than a year isn’t deductible. Lodging
+                  needs a receipt whatever it cost.
+                </InfoHint>
+              }
+            >
+              Trip to
+            </FieldLabel>
+            <input
+              id="expense-destination"
+              type="text"
+              placeholder="e.g. Denver, CO"
+              value={destination()}
+              onInput={(e) => setDestination(e.target.value)}
+            />
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <FieldLabel for="expense-travel-start">Left</FieldLabel>
+              <input
+                id="expense-travel-start"
+                type="date"
+                value={travelStart()}
+                onInput={(e) => setTravelStart(e.target.value)}
+              />
+            </div>
+            <div class="field">
+              <FieldLabel for="expense-travel-end">Returned</FieldLabel>
+              <input
+                id="expense-travel-end"
+                type="date"
+                value={travelEnd()}
+                onInput={(e) => setTravelEnd(e.target.value)}
+              />
+            </div>
+          </div>
+          <Show when={datesBackwards()}>
+            <p class="field-error" role="alert">
+              The return date can’t be before the date you left.
+            </p>
+          </Show>
+        </div>
+      </Show>
+
       <ChipGroup
         label="Paid with"
         options={PAYMENT_METHODS}
         value={paymentMethod()}
         onChange={setPaymentMethod}
+        hint={
+          <InfoHint
+            title="paying for the business"
+            href="https://www.irs.gov/businesses/small-businesses-self-employed/recordkeeping"
+          >
+            The IRS suggests keeping business and personal spending apart. A card or account used
+            only for the business is the easiest way: its statements back up your records and show
+            what was business. A statement alone doesn’t prove an expense’s purpose, so keep the
+            receipt too.
+          </InfoHint>
+        }
       />
 
       <div class="field">
-        <FieldLabel for="expense-date">Date</FieldLabel>
+        <FieldLabel
+          for="expense-date"
+          hint={
+            <InfoHint title="the date" href="https://www.irs.gov/publications/p463">
+              The day the expense happened. When you logged it is stamped separately, because the
+              IRS wants records made at or near the time, not reconstructed later.
+            </InfoHint>
+          }
+        >
+          Date
+        </FieldLabel>
         <input
           id="expense-date"
           type="date"
@@ -515,6 +762,18 @@ export default function ExpenseForm(props) {
           onInput={(e) => setNotes(e.target.value)}
         />
       </div>
+
+      <Show when={gaps().length > 0}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>
+            You can save without it, but the record is stronger with it.{' '}
+            {gaps()
+              .map((g) => g.message)
+              .join(' ')}
+          </span>
+        </p>
+      </Show>
 
       <button
         class="btn btn-primary btn-block"

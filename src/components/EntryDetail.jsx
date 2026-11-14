@@ -37,6 +37,22 @@ const ACTION_LABEL = {
   review: 'Review',
 }
 
+// "Sep 16 – Sep 18" for a trip's dates, or what's there if only one is.
+function tripDates(f) {
+  if (f.travelStart && f.travelEnd) {
+    return `${formatDateShort(f.travelStart)} – ${formatDateShort(f.travelEnd)}`
+  }
+  return f.travelStart || f.travelEnd ? formatDateShort(f.travelStart || f.travelEnd) : ''
+}
+
+// "48,210.5 → 48,222.9" when both readings were logged; just the one otherwise.
+function odometerRange(f) {
+  const show = (v) => (v === '' || v === undefined ? '' : Number(v).toLocaleString())
+  const a = show(f.odometerStart)
+  const b = show(f.odometerEnd)
+  return a && b ? `${a} → ${b}` : a || b
+}
+
 // The facts of an entry as label/value pairs, in the order a bookkeeper
 // would read them. Empty ones are left out.
 function fieldRows(item) {
@@ -48,6 +64,10 @@ function fieldRows(item) {
           ['Category', f.category],
           ['Paid with', f.paymentMethod],
           ['Purpose', f.description],
+          ['Kind of meal', f.mealType === 'Travel' ? 'Away from home overnight' : f.mealType],
+          ['With', f.businessAssociates],
+          ['Trip to', f.travelDestination],
+          ['Trip dates', tripDates(f)],
           ['No receipt', f.noReceiptReason],
           ['Notes', f.notes],
         ]
@@ -59,6 +79,8 @@ function fieldRows(item) {
           ['Distance', formatMiles(f.miles)],
           ['Rate', formatRatePerMile(f.rate)],
           ['Deduction', formatMoney(tripCents(f) / 100)],
+          ['Vehicle', f.vehicle],
+          ['Odometer', odometerRange(f)],
           ['Notes', f.notes],
         ]
   return rows.filter(([, value]) => value)

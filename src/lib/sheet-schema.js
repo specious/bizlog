@@ -11,7 +11,10 @@
 //                the right are the person's own and are left alone.
 //   - upgrade  — the row is an older Bizlog's: the first columns match and the
 //                newer ones are simply not there yet. Their headers are added;
-//                nothing existing changes.
+//                nothing existing changes. When the person has put columns of
+//                their own where the new ones go, `insert` says so: the new
+//                columns are inserted ahead of theirs (which move right, with
+//                their data and formulas), never written over them.
 //   - mismatch — something is in the wrong place or missing from the middle.
 //                Nothing is written, and the person is told which column.
 //
@@ -28,8 +31,17 @@ const isBlank = (cell) => String(cell ?? '').trim() === ''
 
 // `actual` is the tab's first row; `expected` the headers Bizlog writes;
 // `required` how many of them every version has always had — a row shorter than
-// that isn't an older Bizlog's but something else.
-export function checkHeaders(actual, expected, required = expected.length) {
+// that isn't an older Bizlog's but something else; `settled` how many the
+// release before this one wrote. From there on the columns are ones no earlier
+// Bizlog ever wrote, so whatever sits in those cells can only be the person's
+// own, and is made room for rather than treated as a Bizlog column that moved.
+// (When a release adds columns, set `settled` to the previous header count.)
+export function checkHeaders(
+  actual,
+  expected,
+  required = expected.length,
+  settled = expected.length,
+) {
   const wrong = []
   expected.forEach((name, column) => {
     if (!same(actual[column], name)) wrong.push({ column, expected: name, found: actual[column] })
@@ -37,11 +49,12 @@ export function checkHeaders(actual, expected, required = expected.length) {
   if (wrong.length === 0) return { status: 'ok' }
 
   const firstWrong = wrong[0].column
-  const onlyMissingAtTheEnd =
-    firstWrong >= required &&
-    expected.slice(firstWrong).every((_, i) => isBlank(actual[firstWrong + i]))
-  if (onlyMissingAtTheEnd) {
-    return { status: 'upgrade', from: firstWrong, add: expected.slice(firstWrong) }
+  const add = expected.slice(firstWrong)
+  if (firstWrong >= required) {
+    if (add.every((_, i) => isBlank(actual[firstWrong + i]))) {
+      return { status: 'upgrade', from: firstWrong, add, insert: false }
+    }
+    if (firstWrong >= settled) return { status: 'upgrade', from: firstWrong, add, insert: true }
   }
   return {
     status: 'mismatch',

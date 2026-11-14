@@ -62,6 +62,11 @@ const FIELD_LABELS = {
     ['paymentMethod', 'Paid with'],
     ['description', 'Purpose'],
     ['noReceiptReason', 'No receipt'],
+    ['mealType', 'Kind of meal'],
+    ['businessAssociates', 'With'],
+    ['travelDestination', 'Trip to'],
+    ['travelStart', 'Left'],
+    ['travelEnd', 'Returned'],
     ['notes', 'Notes'],
   ],
   mileage: [
@@ -71,6 +76,9 @@ const FIELD_LABELS = {
     ['purpose', 'Purpose'],
     ['miles', 'Miles', (v) => formatNumber(v, 3)],
     ['rate', 'Rate', formatRatePerMile],
+    ['vehicle', 'Vehicle'],
+    ['odometerStart', 'Odometer start'],
+    ['odometerEnd', 'Odometer end'],
     ['notes', 'Notes'],
   ],
 }

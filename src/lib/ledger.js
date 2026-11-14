@@ -46,6 +46,11 @@ const EXPENSE_COL = columns(EXPENSE_HEADERS, {
   entryId: 'Entry ID',
   editedAt: 'Edited At',
   noReceiptReason: 'No Receipt Reason',
+  mealType: 'Meal Type',
+  businessAssociates: 'Business Associates',
+  travelDestination: 'Travel Destination',
+  travelStart: 'Travel Start',
+  travelEnd: 'Travel End',
 })
 
 const MILEAGE_COL = columns(MILEAGE_HEADERS, {
@@ -60,6 +65,9 @@ const MILEAGE_COL = columns(MILEAGE_HEADERS, {
   loggedAt: 'Logged At',
   entryId: 'Entry ID',
   editedAt: 'Edited At',
+  vehicle: 'Vehicle',
+  odometerStart: 'Odometer Start',
+  odometerEnd: 'Odometer End',
 })
 
 const EXPENSE_COLUMNS = EXPENSE_HEADERS.length
@@ -95,6 +103,11 @@ function idOf(cell) {
   return String(cell)
 }
 
+// An odometer cell: the number, or '' when the cell is empty (a reading of 0
+// is a reading; an empty cell is none).
+const reading = (cell) =>
+  cell === '' || cell === undefined || cell === null ? '' : Number(cell) || 0
+
 // Both parsers take the same row twice — `mainRow` as read with
 // UNFORMATTED_VALUE (plain values) and `formulaRow` as read with FORMULA
 // (the only way to recover a HYPERLINK's URL; pass [] when only the values
@@ -123,6 +136,11 @@ export function parseExpenseRow(mainRow, formulaRow, rowNumber) {
       description: String(m[c.description] || ''),
       notes: String(m[c.notes] || ''),
       noReceiptReason: String(m[c.noReceiptReason] || ''),
+      mealType: String(m[c.mealType] || ''),
+      businessAssociates: String(m[c.businessAssociates] || ''),
+      travelDestination: String(m[c.travelDestination] || ''),
+      travelStart: String(m[c.travelStart] || ''),
+      travelEnd: String(m[c.travelEnd] || ''),
     },
   }
 }
@@ -147,6 +165,9 @@ export function parseMileageRow(mainRow, formulaRow, rowNumber) {
       miles: Number(m[c.miles]) || 0,
       rate: Number(m[c.rate]) || 0,
       notes: String(m[c.notes] || ''),
+      vehicle: String(m[c.vehicle] || ''),
+      odometerStart: reading(m[c.odometerStart]),
+      odometerEnd: reading(m[c.odometerEnd]),
     },
   }
 }
@@ -289,9 +310,32 @@ export function sameFields(type, a, b) {
   const numeric = type === 'expense' ? ['amount'] : ['miles', 'rate']
   const text =
     type === 'expense'
-      ? ['date', 'vendor', 'category', 'paymentMethod', 'description', 'notes', 'noReceiptReason']
-      : ['date', 'from', 'to', 'purpose', 'notes']
-  return numeric.every((k) => isNumber(a?.[k], b?.[k])) && text.every((k) => isText(a?.[k], b?.[k]))
+      ? [
+          'date',
+          'vendor',
+          'category',
+          'paymentMethod',
+          'description',
+          'notes',
+          'noReceiptReason',
+          'mealType',
+          'businessAssociates',
+          'travelDestination',
+          'travelStart',
+          'travelEnd',
+        ]
+      : ['date', 'from', 'to', 'purpose', 'notes', 'vehicle']
+  // A reading that's empty on both sides is the same; otherwise 123 and "123.0" are.
+  const readings = type === 'expense' ? [] : ['odometerStart', 'odometerEnd']
+  const isReading = (a, b) => {
+    const blank = (v) => String(v ?? '').trim() === ''
+    return blank(a) || blank(b) ? blank(a) && blank(b) : isNumber(a, b)
+  }
+  return (
+    numeric.every((k) => isNumber(a?.[k], b?.[k])) &&
+    text.every((k) => isText(a?.[k], b?.[k])) &&
+    readings.every((k) => isReading(a?.[k], b?.[k]))
+  )
 }
 
 export class RowGoneError extends Error {

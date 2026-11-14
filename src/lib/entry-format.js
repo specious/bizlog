@@ -24,6 +24,9 @@ import { sheetAmount, toCents, tripCents } from './money.js'
 // be found again. Forced to text like the dates are.
 const entryCell = (entryId) => (entryId ? `'${entryId}` : '')
 
+// The same, for the other tabs that give a row an ID (see vehicle-records.js).
+export const entryCellText = entryCell
+
 //
 // Amounts, miles and rates go in as numbers, never as text. Under
 // USER_ENTERED, Sheets reads a text "1234.50" in the spreadsheet's own locale,
@@ -33,6 +36,16 @@ const entryCell = (entryId) => (entryId ? `'${entryId}` : '')
 // the way (see money.js), the same way the Ledger and the summary round them.
 //
 const number = (value) => Number(value) || 0
+
+// A date that may not apply: forced text like the others, or an empty cell.
+const dateCell = (date) => (date ? `'${date}` : '')
+
+// An odometer reading is a real number when given and an empty cell when not —
+// not a 0, which would read as a car that has never moved.
+const odometerCell = (value) => {
+  const n = Number(value)
+  return value === '' || value === undefined || value === null || !Number.isFinite(n) ? '' : n
+}
 
 // (fields, receiptUrl, entryId, loggedAt, editedAt?) -> row for the Expenses tab.
 export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt = '') {
@@ -51,6 +64,11 @@ export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt 
     // Only an expense that has no receipt can say why; one that has a receipt
     // links it instead, so the two never contradict each other in the Sheet.
     receiptUrl ? '' : fields.noReceiptReason || '',
+    fields.mealType || '',
+    fields.businessAssociates || '',
+    fields.travelDestination || '',
+    dateCell(fields.travelStart),
+    dateCell(fields.travelEnd),
   ]
 }
 
@@ -69,6 +87,9 @@ export function buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt
     `'${loggedAt}`,
     entryCell(entryId),
     editedAt ? `'${editedAt}` : '',
+    fields.vehicle || '',
+    odometerCell(fields.odometerStart),
+    odometerCell(fields.odometerEnd),
   ]
 }
 

@@ -145,3 +145,218 @@ test('expenses set aside with a reason are counted apart from the ones still mis
   assert.deepEqual(s.excusedReceipts, { count: 1, cents: 15000 })
   assert.equal(s.expenseCents, 25000, 'both are still expenses')
 })
+
+test('meals are counted by kind, with the deductible half', () => {
+  const s = summarize(
+    [
+      expense('2026-02-01', 'Meals (50%)', 40, {
+        fields: {
+          date: '2026-02-01',
+          category: 'Meals (50%)',
+          amount: 40,
+          mealType: 'Business associate',
+          businessAssociates: 'Jane Park',
+        },
+      }),
+      expense('2026-02-02', 'Meals (50%)', 25, {
+        fields: {
+          date: '2026-02-02',
+          category: 'Meals (50%)',
+          amount: 25,
+          mealType: 'Travel',
+          travelDestination: 'Denver',
+          travelStart: '2026-02-01',
+          travelEnd: '2026-02-03',
+        },
+      }),
+      expense('2026-02-03', 'Supplies', 10),
+    ],
+    2026,
+  )
+  assert.deepEqual(s.meals, {
+    count: 2,
+    cents: 6500,
+    withAssociate: 1,
+    onTravel: 1,
+    deductibleCents: 3250,
+  })
+  assert.equal(s.gaps.total, 0)
+})
+
+test('what is missing from meals and trips is counted by kind, so it can be asked for', () => {
+  const s = summarize(
+    [
+      expense('2026-02-01', 'Meals (50%)', 40),
+      expense('2026-02-02', 'Meals (50%)', 40, {
+        fields: {
+          date: '2026-02-02',
+          category: 'Meals (50%)',
+          amount: 40,
+          mealType: 'Business associate',
+        },
+      }),
+      expense('2026-02-03', 'Travel', 300),
+      expense('2026-02-04', 'Supplies', 10),
+    ],
+    2026,
+  )
+  assert.deepEqual(s.gaps, {
+    'meal-type': 1,
+    associates: 1,
+    destination: 1,
+    'travel-dates': 1,
+    'vehicle-info': 0,
+    'gift-recipient': 0,
+    total: 4,
+  })
+})
+
+test('mileage is broken out by vehicle, with what the odometer covers', () => {
+  const t = (date, miles, extra) => ({
+    ...trip(date, miles, 0.7),
+    fields: { date, from: 'a', to: 'b', miles, rate: 0.7, ...extra },
+  })
+  const s = summarize(
+    [
+      t('2026-01-02', 10, { vehicle: 'Civic', odometerStart: 1000, odometerEnd: 1010 }),
+      t('2026-02-02', 20, { vehicle: 'Civic', odometerStart: 1100, odometerEnd: 1120 }),
+    ],
+    2026,
+  )
+  assert.equal(s.vehicles.length, 1)
+  assert.equal(s.vehicles[0].miles, 30)
+  assert.equal(s.vehicles[0].odometer.span, 120)
+})
+
+test('each vehicle carries its Part IV record, with the business miles taken from its trips', () => {
+  const t = (date, miles, vehicle) => ({
+    ...trip(date, miles, 0.7),
+    fields: { date, from: 'a', to: 'b', miles, rate: 0.7, vehicle },
+  })
+  const record = (year, vehicle, over = {}) => ({
+    id: 'r1',
+    fields: {
+      year,
+      vehicle,
+      placedInService: '2024-05-01',
+      odometerStart: 1000,
+      odometerEnd: 2000,
+      commutingMiles: 100,
+      availableOffDuty: 'Yes',
+      otherVehicle: 'No',
+      hasEvidence: 'Yes',
+      evidenceWritten: 'Yes',
+      ...over,
+    },
+  })
+  const s = summarize([t('2026-01-02', 300, 'Civic'), t('2026-02-02', 200, 'civic')], 2026, [
+    record(2026, 'CIVIC'),
+    record(2025, 'Civic', { odometerEnd: 999 }),
+  ])
+  assert.equal(s.vehicles.length, 1, 'names match ignoring case; another year is not this one')
+  assert.equal(s.vehicles[0].partIV.businessMiles, 500)
+  assert.equal(s.vehicles[0].partIV.otherMiles, 400)
+  assert.equal(s.gaps['vehicle-info'], 0)
+})
+
+test('a vehicle with trips and no record, or an unfinished one, is something to finish', () => {
+  const t = (date, miles, vehicle) => ({
+    ...trip(date, miles, 0.7),
+    fields: { date, from: 'a', to: 'b', miles, rate: 0.7, vehicle },
+  })
+  const none = summarize([t('2026-01-02', 10, 'Civic')], 2026, [])
+  assert.equal(none.vehicles[0].record, null)
+  assert.equal(none.gaps['vehicle-info'], 1)
+  const unfinished = summarize([t('2026-01-02', 10, 'Civic')], 2026, [
+    { id: 'r1', fields: { year: 2026, vehicle: 'Civic' } },
+  ])
+  assert.equal(unfinished.gaps['vehicle-info'], 1)
+})
+
+test('a record for a vehicle with no trips this year is still listed, and asks for nothing', () => {
+  const s = summarize([expense('2026-01-01', 'Supplies', 1)], 2026, [
+    { id: 'r1', fields: { year: 2026, vehicle: 'Truck' } },
+  ])
+  assert.equal(s.vehicles.length, 1)
+  assert.equal(s.vehicles[0].trips, 0)
+  assert.equal(s.gaps['vehicle-info'], 0)
+})
+
+test('gifts count at $25 a person: more to one person is not deductible, to several is', () => {
+  const gift = (date, amount, who) =>
+    expense(date, 'Business gifts', amount, {
+      fields: { date, vendor: 'Shop', category: 'Business gifts', amount, businessAssociates: who },
+    })
+  const s = summarize(
+    [
+      gift('2026-03-01', 20, 'Jane Park'),
+      gift('2026-06-01', 30, 'jane park'),
+      gift('2026-07-01', 100, 'Tom Lee'),
+      gift('2026-08-01', 10, 'Ann Wu'),
+    ],
+    2026,
+  )
+  // Jane: $50 -> $25. Tom: $100 -> $25. Ann: $10.
+  assert.equal(s.gifts.deductibleCents, 6000)
+  assert.equal(s.gifts.cents, 16000)
+  assert.deepEqual(
+    s.gifts.over.map((g) => g.recipient),
+    ['Jane Park', 'Tom Lee'],
+  )
+  const row = s.byCategory.find((r) => r.category === 'Business gifts')
+  assert.equal(row.deductibleCents, 6000)
+  assert.equal(s.deductibleExpenseCents, 6000)
+})
+
+test('a gift with nobody named is asked about, and each one stands alone for the limit', () => {
+  const s = summarize(
+    [expense('2026-03-01', 'Business gifts', 40), expense('2026-03-02', 'Business gifts', 40)],
+    2026,
+  )
+  assert.equal(s.gaps['gift-recipient'], 2)
+  assert.equal(s.gifts.deductibleCents, 5000)
+  assert.deepEqual(s.gifts.over, [])
+})
+
+test('contractors paid the 1099-NEC amount are marked, by the year’s threshold', () => {
+  const pay = (date, amount, vendor) =>
+    expense(date, 'Contract labor', amount, {
+      fields: { date, vendor, category: 'Contract labor', amount },
+    })
+  const entries = [
+    pay('2026-02-01', 1500, 'Dana Reyes'),
+    pay('2026-05-01', 600, 'dana reyes'),
+    pay('2026-05-02', 1999.99, 'Lee Co'),
+  ]
+  const s2026 = summarize(entries, 2026)
+  assert.equal(s2026.contractors.thresholdCents, 200000)
+  assert.deepEqual(
+    s2026.contractors.payees.map((p) => [p.payee, p.cents, p.reportable]),
+    [
+      ['Dana Reyes', 210000, true],
+      ['Lee Co', 199999, false],
+    ],
+  )
+  const old = entries.map((e) => ({
+    ...e,
+    fields: { ...e.fields, date: e.fields.date.replace('2026', '2025') },
+  }))
+  const s2025 = summarize(old, 2025)
+  assert.equal(s2025.contractors.thresholdCents, 60000)
+  assert.ok(s2025.contractors.payees.every((p) => p.reportable))
+})
+
+test('equipment bought for more than the safe-harbor amount is pointed out', () => {
+  const buy = (date, amount) =>
+    expense(date, 'Equipment & tools', amount, {
+      fields: { date, vendor: 'Dell', category: 'Equipment & tools', amount },
+    })
+  const s = summarize(
+    [buy('2026-02-01', 2500), buy('2026-03-01', 2500.01), buy('2026-04-01', 4000)],
+    2026,
+  )
+  assert.deepEqual(
+    s.bigPurchases.map((p) => p.cents),
+    [250001, 400000],
+  )
+})
