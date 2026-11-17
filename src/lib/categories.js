@@ -1,3 +1,5 @@
+import { RULES, contractorThresholdCents, usd } from './rules.js'
+
 //
 // Mirrors the expense categories on IRS Schedule C (Form 1040), Part II,
 // trimmed to the ones a small service business actually uses day to day.
@@ -88,7 +90,7 @@ export const VEHICLE_CATEGORY = 'Vehicle & gas'
 export const TRAVEL_CATEGORY = 'Travel'
 // Deductible up to $25 per person per year (see expense-details.js and summary.js).
 export const GIFTS_CATEGORY = 'Business gifts'
-export const GIFT_LIMIT_CENTS = 2500
+export const GIFT_LIMIT_CENTS = RULES.giftLimitCents.value
 // Contract labor and equipment, which the summary watches for the IRS's thresholds.
 export const CONTRACT_LABOR_CATEGORY = 'Contract labor'
 export const EQUIPMENT_CATEGORY = 'Equipment & tools'
@@ -107,7 +109,10 @@ const TANGIBLE =
 
 // `year` is the expense's year: the 1099-NEC threshold changed for 2026.
 export function categoryTip(category, year = new Date().getFullYear()) {
-  const threshold = Number(year) >= 2026 ? '$2,000' : '$600'
+  const threshold = usd(contractorThresholdCents(year))
+  const gift = usd(RULES.giftLimitCents.value)
+  const safeHarbor = usd(RULES.deMinimisSafeHarborCents.value)
+  const rate = usd(RULES.homeOfficeSimplifiedRateCents.value)
   return (
     {
       Supplies: {
@@ -115,7 +120,7 @@ export function categoryTip(category, year = new Date().getFullYear()) {
         href: TANGIBLE,
       },
       'Equipment & tools': {
-        text: 'Equipment you’ll use for more than a year is usually depreciated over several years. Purchases of $2,500 or less per item or invoice can generally be deducted in full under the de minimis safe harbor election, and Section 179 can allow more in the first year. Which applies is for you and your tax preparer.',
+        text: `Equipment you’ll use for more than a year is usually depreciated over several years. Purchases of ${safeHarbor} or less per item or invoice can generally be deducted in full under the de minimis safe harbor election, and Section 179 can allow more in the first year. Which applies is for you and your tax preparer.`,
         href: TANGIBLE,
       },
       'Vehicle & gas': {
@@ -147,7 +152,7 @@ export function categoryTip(category, year = new Date().getFullYear()) {
         href: TANGIBLE,
       },
       'Rent or lease': {
-        text: 'Rent for business space or equipment. Rent or utilities for a space in your home is the home-office deduction instead, which has its own rules: the space must be used regularly and exclusively for business, and the simplified method is $5 a square foot, up to 300 square feet.',
+        text: `Rent for business space or equipment. Rent or utilities for a space in your home is the home-office deduction instead, which has its own rules: the space must be used regularly and exclusively for business, and the simplified method is ${rate} a square foot, up to ${RULES.homeOfficeSimplifiedMaxSquareFeet.value} square feet.`,
         href: 'https://www.irs.gov/businesses/small-businesses-self-employed/simplified-option-for-home-office-deduction',
       },
       'Taxes & licenses': {
@@ -155,7 +160,7 @@ export function categoryTip(category, year = new Date().getFullYear()) {
         href: SCHEDULE_C,
       },
       'Business gifts': {
-        text: 'Gifts to customers and clients are deductible up to $25 per person per year; anything above that isn’t. Note who it was for and what it was. A gift that could also be entertainment (tickets, say) is treated as entertainment and isn’t deductible.',
+        text: `Gifts to customers and clients are deductible up to ${gift} per person per year; anything above that isn’t. Note who it was for and what it was. A gift that could also be entertainment (tickets, say) is treated as entertainment and isn’t deductible.`,
         href: P463,
       },
       'Phone & internet': {

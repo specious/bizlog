@@ -13,7 +13,6 @@ import { provisionBusiness, verifySpreadsheet, verifyFolder } from '../lib/googl
 import { exportConfigBlob, parseConfigImport } from '../lib/config.js'
 import { businessSyncStatus, syncBusinessList } from '../lib/business-sync.js'
 import { formatAgo } from '../lib/sync-status.js'
-import { listEntries } from '../lib/outbox.js'
 import {
   backupStats,
   backupsEnabled,
@@ -27,6 +26,15 @@ import { initials } from '../lib/format.js'
 import FieldLabel from './FieldLabel.jsx'
 import RemoveBusiness from './RemoveBusiness.jsx'
 import ShareBusiness from './ShareBusiness.jsx'
+import ModulePicker from './ModulePicker.jsx'
+import ModulesSheet from './ModulesSheet.jsx'
+import {
+  DEFAULT_MODULES,
+  NEW_BUSINESS_MODULES,
+  describeModules,
+  enabledModules,
+  normalizeModules,
+} from '../lib/modules.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
 
@@ -41,6 +49,10 @@ const EMPTY_MANUAL = {
 export default function Configuration() {
   const [newName, setNewName] = createSignal('')
   const [creating, setCreating] = createSignal(false)
+  // What a business being created will track, and the business whose setting is
+  // being changed (see modules.js).
+  const [newModules, setNewModules] = createSignal([...NEW_BUSINESS_MODULES])
+  const [modulesId, setModulesId] = createSignal(null)
   const [createStep, setCreateStep] = createSignal('')
   const [manual, setManual] = createSignal({ ...EMPTY_MANUAL })
   const [verifying, setVerifying] = createSignal(false)
@@ -107,6 +119,7 @@ export default function Configuration() {
         name: newName().trim(),
         emoji: '',
         createdAt: new Date().toISOString(),
+        modules: normalizeModules(newModules()) ?? [...DEFAULT_MODULES],
         ...provisioned,
       })
       showToast(`Created "${newName().trim()}" in Drive`)
@@ -335,6 +348,12 @@ export default function Configuration() {
                           <Icon name="alert" /> {storageHealth()[b.id].diagnosis.title} — fix this
                         </button>
                       </Show>
+                      <p class="business-tracks">
+                        Tracks {describeModules(enabledModules(b)).toLowerCase()} ·{' '}
+                        <button type="button" class="text-btn" onClick={() => setModulesId(b.id)}>
+                          Change
+                        </button>
+                      </p>
                       <div class="business-links">
                         <a
                           href={`https://docs.google.com/spreadsheets/d/${b.spreadsheetId}/edit`}
@@ -401,10 +420,11 @@ export default function Configuration() {
                 onInput={(e) => setNewName(e.target.value)}
               />
             </div>
+            <ModulePicker value={newModules()} onChange={setNewModules} disabled={creating()} />
             <button
               class="btn btn-primary btn-block"
               type="button"
-              disabled={creating() || !newName().trim()}
+              disabled={creating() || !newName().trim() || newModules().length === 0}
               onClick={handleCreate}
             >
               {creating() ? 'Creating in Drive…' : 'Create business'}
@@ -636,6 +656,13 @@ export default function Configuration() {
 
       <Show when={removingId()}>
         <RemoveBusiness businessId={removingId()} onClose={() => setRemovingId(null)} />
+      </Show>
+
+      <Show when={modulesId()}>
+        <ModulesSheet
+          business={state.businesses.find((b) => b.id === modulesId())}
+          onClose={() => setModulesId(null)}
+        />
       </Show>
       <Show when={sharingId() && state.businesses.find((b) => b.id === sharingId())}>
         <ShareBusiness

@@ -1,3 +1,4 @@
+import { tabOf, titleOf } from './entry-types.js'
 import { get, set, del, entries, createStore } from 'idb-keyval'
 import { shortId } from './id.js'
 import {
@@ -39,8 +40,7 @@ import { dueForRetry, failureRecord } from './retry.js'
 const store = createStore('bizlog-edits', 'edits')
 
 const keyOf = (businessId, entryId) => `${businessId}:${entryId}`
-const labelOf = (type, fields) =>
-  type === 'expense' ? fields.vendor : `${fields.from} → ${fields.to}`
+const labelOf = (type, fields) => titleOf({ type, fields })
 
 export async function listPendingEdits(businessId = null) {
   const all = (await entries(store)).map(([, value]) => value)
@@ -211,7 +211,7 @@ async function settleLocal(record, saved) {
 async function applyOne(record, business) {
   const entry = {
     type: record.type,
-    tab: record.type === 'expense' ? 'Expenses' : 'Mileage',
+    tab: tabOf(record.type),
     id: record.entryId,
     rowNumber: null, // found again by its ID
     loggedAt: record.baseline.loggedAt,

@@ -11,13 +11,14 @@ import { formatMoney, formatEntryDetail, formatMiles } from '../lib/format.js'
 import { storageBlocker } from '../lib/sync-status.js'
 import Icon from './Icon.jsx'
 import TypeFilter from './TypeFilter.jsx'
+import { iconClassOf, iconOf, titleOf } from '../lib/entry-types.js'
+import { enabledModules, visibleTypes } from '../lib/modules.js'
 import EntryFiles from './EntryFiles.jsx'
 import EntryFilesViewer from './EntryFilesViewer.jsx'
 import EntryDetail from './EntryDetail.jsx'
 import ConfirmDelete from './ConfirmDelete.jsx'
 import PendingChange from './PendingChange.jsx'
-import ExpenseForm from './ExpenseForm.jsx'
-import TripForm from './TripForm.jsx'
+import { formFor } from './entry-forms.js'
 
 const STATUS_ICON = { pending: 'clock', syncing: 'sync', synced: 'check', error: 'alert' }
 const STATUS_TEXT = { pending: 'Waiting to sync', syncing: 'Syncing…' }
@@ -27,7 +28,7 @@ const EMPTY_FOR = { expense: 'expenses', mileage: 'trips' }
 
 // What an entry is called to someone who can't see its row: for a button's
 // accessible name.
-const rowName = (item) => (item.type === 'expense' ? item.fields.vendor : 'trip')
+const rowName = (item) => (item.type === 'mileage' ? 'trip' : titleOf(item))
 
 function loadFilter() {
   try {
@@ -114,10 +115,22 @@ export default function RecentEntries(props) {
     refresh(business)
   })
 
+  // What to tap, in words, for the modules this business tracks.
+  const addActions = () => {
+    const on = enabledModules(activeBusiness())
+    const names = [
+      on.includes('expenses') && 'Add expense',
+      on.includes('mileage') && 'Add mileage trip',
+      on.includes('income') && 'Add income',
+    ].filter(Boolean)
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]
+  }
+
   const counts = createMemo(() => ({
     all: items.length,
     expense: items.filter((i) => i.type === 'expense').length,
     mileage: items.filter((i) => i.type === 'mileage').length,
+    income: items.filter((i) => i.type === 'income').length,
   }))
   const visible = createMemo(() =>
     filter() === 'all' ? items : items.filter((i) => i.type === filter()),
@@ -321,12 +334,20 @@ export default function RecentEntries(props) {
         when={items.length > 0}
         fallback={
           <p class="empty-hint">
-            Nothing logged from this device recently — tap Add expense or Add mileage trip below, or
-            check the Ledger for your full history.
+            Nothing logged from this device recently — tap {addActions()} below, or check the Ledger
+            for your full history.
           </p>
         }
       >
-        <TypeFilter value={filter()} onChange={setFilter} counts={counts()} />
+        <TypeFilter
+          value={filter()}
+          onChange={setFilter}
+          counts={counts()}
+          types={visibleTypes(
+            activeBusiness(),
+            items.map((i) => i.type),
+          )}
+        />
 
         <Show
           when={visible().length > 0}
@@ -343,21 +364,13 @@ export default function RecentEntries(props) {
                       type="button"
                       class="entry-open"
                       onClick={() => open(item.id)}
-                      aria-label={`Open ${
-                        item.type === 'expense' ? item.fields.vendor : 'trip'
-                      }, ${item.status}`}
+                      aria-label={`Open ${rowName(item)}, ${item.status}`}
                     >
-                      <span
-                        class={`entry-icon ${item.type === 'expense' ? '' : 'entry-icon-trip'}`}
-                      >
-                        <Icon name={item.type === 'expense' ? 'expense' : 'trip'} />
+                      <span class={`entry-icon ${iconClassOf(item.type)}`}>
+                        <Icon name={iconOf(item.type)} />
                       </span>
                       <div class="entry-main">
-                        <span class="entry-title">
-                          {item.type === 'expense'
-                            ? item.fields.vendor
-                            : `${item.fields.from} → ${item.fields.to}`}
-                        </span>
+                        <span class="entry-title">{titleOf(item)}</span>
                         <span class="entry-sub">
                           {formatEntryDetail(item)}
                           {item.status === 'error'
@@ -369,9 +382,9 @@ export default function RecentEntries(props) {
                         </span>
                       </div>
                       <span class="entry-amount">
-                        {item.type === 'expense'
-                          ? formatMoney(item.fields.amount)
-                          : formatMiles(item.fields.miles)}
+                        {item.type === 'mileage'
+                          ? formatMiles(item.fields.miles)
+                          : formatMoney(item.fields.amount)}
                       </span>
                       <span class="entry-status" role="img" aria-label={item.status}>
                         <Icon name={STATUS_ICON[item.status]} />
@@ -490,7 +503,7 @@ export default function RecentEntries(props) {
 
       <Show when={edit()} keyed>
         {(target) => {
-          const Form = target.entry.type === 'expense' ? ExpenseForm : TripForm
+          const Form = formFor(target.entry.type)
           return (
             <Form
               business={activeBusiness()}

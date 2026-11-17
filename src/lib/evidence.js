@@ -1,3 +1,4 @@
+import { folderOf, nounOf } from './entry-types.js'
 import {
   createDriveFolder,
   uploadEvidence,
@@ -34,11 +35,11 @@ import { driveRefFromUrl } from './attachments.js'
 // undefined parent and surfacing its error.
 //
 export function evidenceFolderId(business, type) {
-  const id = type === 'expense' ? business.expensesFolderId : business.tripsFolderId
+  const folder = folderOf(type)
+  if (!folder) throw new Error(`A ${nounOf(type)} has no files to put in a folder`)
+  const id = folder === 'Expenses' ? business.expensesFolderId : business.tripsFolderId
   if (!id) {
-    throw new Error(
-      `"${business.name}" has no ${type === 'expense' ? 'Expenses' : 'Trips'} folder set — add it in Configuration`,
-    )
+    throw new Error(`"${business.name}" has no ${folder} folder set — add it in Configuration`)
   }
   return id
 }
@@ -198,7 +199,7 @@ export async function inspectEvidence(business, { type, evidenceUrl }) {
   if (!item.parents?.includes(root)) {
     return {
       state: 'foreign',
-      reason: `it isn’t inside this business’s ${type === 'expense' ? 'Expenses' : 'Trips'} folder`,
+      reason: `it isn’t inside this business’s ${folderOf(type)} folder`,
     }
   }
   const files = ref.kind === 'folder' ? await listFolderFiles(ref.id) : [item]

@@ -4,7 +4,8 @@ import { appendRow } from './google-api.js'
 import { findLedgerEntry } from './ledger.js'
 import { evidenceFolderId, uploadEvidenceSet } from './evidence.js'
 import { describeAttachments } from './thumbnails.js'
-import { buildExpenseRow, buildMileageRow } from './entry-format.js'
+import { buildRow } from './entry-format.js'
+import { tabOf, titleOf } from './entry-types.js'
 import { logActivity } from './activity.js'
 import { lowerFirst } from './sync-status.js'
 import {
@@ -46,7 +47,7 @@ function keyFor(id) {
 //
 // Queues a new expense or trip for syncing. Returns immediately — the
 // network call happens later, in syncOutbox. entry is { businessId,
-// type: 'expense' | 'mileage', fields, files }, where files is an array of
+// type: see entry-types.js, fields, files }, where files is an array of
 // File (possibly empty).
 //
 export async function enqueueEntry(entry) {
@@ -74,7 +75,7 @@ export async function enqueueEntry(entry) {
 
 // What an entry is called in the activity log.
 function entryLabel(item) {
-  return item.type === 'expense' ? item.fields.vendor : `${item.fields.from} → ${item.fields.to}`
+  return titleOf(item)
 }
 
 function fileNote(item) {
@@ -348,10 +349,7 @@ async function syncOne(item, business, note) {
   // in a parking garage with no signal gets recorded as if it were typed
   // in hours later, undermining the exact thing this timestamp exists to
   // show.
-  const row =
-    item.type === 'expense'
-      ? buildExpenseRow(item.fields, evidenceUrl, shortId(item.id), item.createdAt)
-      : buildMileageRow(item.fields, evidenceUrl, shortId(item.id), item.createdAt)
+  const row = buildRow(item.type, item.fields, evidenceUrl, shortId(item.id), item.createdAt)
   // Sending is at-least-once: an attempt can reach the Sheet and still look
   // like a failure (the response was lost, or the page died before the
   // entry was marked synced), and the next attempt would then add the row a
@@ -365,7 +363,7 @@ async function syncOne(item, business, note) {
     }
   }
   await note('Adding the row to your Sheet')
-  await appendRow(business.spreadsheetId, item.type === 'expense' ? 'Expenses' : 'Mileage', row)
+  await appendRow(business.spreadsheetId, tabOf(item.type), row)
 }
 
 //

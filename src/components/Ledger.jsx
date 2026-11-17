@@ -16,8 +16,9 @@ import { formatMoney, formatEntryDetail, formatMiles } from '../lib/format.js'
 import { tripCents } from '../lib/money.js'
 import { formatAgo } from '../lib/sync-status.js'
 import TypeFilter from './TypeFilter.jsx'
-import ExpenseForm from './ExpenseForm.jsx'
-import TripForm from './TripForm.jsx'
+import { visibleTypes } from '../lib/modules.js'
+import { formFor } from './entry-forms.js'
+import { iconClassOf, iconOf, titleOf } from '../lib/entry-types.js'
 import PendingChange from './PendingChange.jsx'
 import StorageNotice from './StorageNotice.jsx'
 import Icon from './Icon.jsx'
@@ -143,10 +144,12 @@ export default function Ledger(props) {
 
   function matchesSearch(e, q) {
     if (!q) return true
-    const haystack =
-      e.type === 'expense'
-        ? `${e.fields.vendor} ${e.fields.category} ${e.fields.description} ${e.fields.notes} ${e.fields.noReceiptReason ?? ''} ${e.fields.businessAssociates ?? ''} ${e.fields.travelDestination ?? ''}`
-        : `${e.fields.from} ${e.fields.to} ${e.fields.purpose} ${e.fields.notes} ${e.fields.vehicle ?? ''}`
+    const f = e.fields
+    const haystack = {
+      expense: `${f.vendor} ${f.category} ${f.description} ${f.notes} ${f.noReceiptReason ?? ''} ${f.businessAssociates ?? ''} ${f.travelDestination ?? ''}`,
+      mileage: `${f.from} ${f.to} ${f.purpose} ${f.notes} ${f.vehicle ?? ''}`,
+      income: `${f.payer} ${f.kind} ${f.receivedVia} ${f.form} ${f.description} ${f.notes}`,
+    }[e.type]
     return haystack.toLowerCase().includes(q)
   }
 
@@ -175,6 +178,7 @@ export default function Ledger(props) {
       all: matching.length,
       expense: matching.filter((e) => e.type === 'expense').length,
       mileage: matching.filter((e) => e.type === 'mileage').length,
+      income: matching.filter((e) => e.type === 'income').length,
     }
   })
 
@@ -310,8 +314,7 @@ export default function Ledger(props) {
         ? 'Multiple attachments'
         : 'Attachments'
 
-  const title = (e) =>
-    e.type === 'expense' ? e.fields.vendor : `${e.fields.from} → ${e.fields.to}`
+  const title = (e) => titleOf(e)
 
   return (
     <main class="ledger">
@@ -353,7 +356,15 @@ export default function Ledger(props) {
             onInput={(e) => setSearch(e.target.value)}
             aria-label="Search entries"
           />
-          <TypeFilter value={typeFilter()} onChange={setTypeFilter} counts={typeCounts()} />
+          <TypeFilter
+            value={typeFilter()}
+            onChange={setTypeFilter}
+            counts={typeCounts()}
+            types={visibleTypes(
+              activeBusiness(),
+              shown().map((e) => e.type),
+            )}
+          />
           <div class="filter-row">
             <button
               type="button"
@@ -443,6 +454,8 @@ export default function Ledger(props) {
                 <span class="month-header-totals">
                   {group.totalAmount > 0 && formatMoney(group.totalAmount)}
                   {group.totalMiles > 0 && ` · ${formatMiles(group.totalMiles)}`}
+                  {group.incomeAmount !== 0 &&
+                    `${group.totalAmount > 0 || group.totalMiles > 0 ? ' · ' : ''}${formatMoney(group.incomeAmount)} in`}
                 </span>
               </button>
 
@@ -459,10 +472,8 @@ export default function Ledger(props) {
                           disabled={opening() !== null && opening() !== entry}
                           onClick={() => openEntry(entry)}
                         >
-                          <span
-                            class={`entry-icon ${entry.type === 'expense' ? '' : 'entry-icon-trip'}`}
-                          >
-                            <Icon name={entry.type === 'expense' ? 'expense' : 'trip'} />
+                          <span class={`entry-icon ${iconClassOf(entry.type)}`}>
+                            <Icon name={iconOf(entry.type)} />
                           </span>
                           <div class="entry-main">
                             <span class="entry-title">{title(entry)}</span>
@@ -475,7 +486,12 @@ export default function Ledger(props) {
                                 </span>
                               </Show>
                             </span>
-                            <Show when={entry.type === 'expense' && entry.fields.description}>
+                            <Show
+                              when={
+                                (entry.type === 'expense' || entry.type === 'income') &&
+                                entry.fields.description
+                              }
+                            >
                               <span class="entry-note">{entry.fields.description}</span>
                             </Show>
                             <Show when={entry.pending || needsReceipt(entry)}>
@@ -511,9 +527,9 @@ export default function Ledger(props) {
                           </div>
                           <span class="entry-figures">
                             <span class="entry-amount">
-                              {entry.type === 'expense'
-                                ? formatMoney(entry.fields.amount)
-                                : formatMiles(entry.fields.miles)}
+                              {entry.type === 'mileage'
+                                ? formatMiles(entry.fields.miles)
+                                : formatMoney(entry.fields.amount)}
                             </span>
                             <Show when={entry.type === 'mileage' && tripCents(entry.fields) > 0}>
                               <span class="entry-sub">
@@ -555,23 +571,19 @@ export default function Ledger(props) {
         </Show>
       </Show>
 
-      <Show when={editingEntry()?.type === 'expense'}>
-        <ExpenseForm
-          business={activeBusiness()}
-          entry={editingEntry()}
-          onClose={handleClosedEdit}
-          onSaved={handleSavedEdit}
-          onDeleted={handleDeleted}
-        />
-      </Show>
-      <Show when={editingEntry()?.type === 'mileage'}>
-        <TripForm
-          business={activeBusiness()}
-          entry={editingEntry()}
-          onClose={handleClosedEdit}
-          onSaved={handleSavedEdit}
-          onDeleted={handleDeleted}
-        />
+      <Show when={editingEntry()} keyed>
+        {(entry) => {
+          const Form = formFor(entry.type)
+          return (
+            <Form
+              business={activeBusiness()}
+              entry={entry}
+              onClose={handleClosedEdit}
+              onSaved={handleSavedEdit}
+              onDeleted={handleDeleted}
+            />
+          )
+        }}
       </Show>
       <Show when={pendingView()}>
         <PendingChange

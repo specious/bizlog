@@ -1,3 +1,5 @@
+import { RULES } from './rules.js'
+
 //
 // Which expenses the IRS expects a receipt for, and which of those don't have
 // one. Pure, so it's tested.
@@ -19,7 +21,7 @@
 // so an accountant sees every expense that went without, and why. It stops
 // the entry nagging, and no more.
 //
-export const RECEIPT_THRESHOLD = 75
+export const RECEIPT_THRESHOLD = RULES.receiptThresholdCents.value / 100
 
 // The reasons offered, most common first. Anything else is written out.
 // Publication 463 allows other adequate evidence where a receipt can't be had

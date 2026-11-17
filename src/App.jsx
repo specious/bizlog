@@ -25,6 +25,8 @@ import {
   setLastAttempt,
   toast,
   showToast,
+  clockSkew,
+  setClockSkew,
   storageHealth,
   repairBusinessId,
   setRepairBusinessId,
@@ -53,6 +55,7 @@ import { goHome, navigate, route } from './lib/router.js'
 import { titleOf, visibleRoute } from './lib/routes.js'
 import { refreshHealth, setRecoveryHandler } from './lib/storage-repair.js'
 import { logActivity } from './lib/activity.js'
+import { describeSkew, subscribeClock } from './lib/clock.js'
 import { describeSync } from './lib/sync-status.js'
 import { latestDraft, loadDraft } from './lib/drafts.js'
 import { nextRetryTime } from './lib/retry.js'
@@ -64,10 +67,13 @@ import ActivityPanel from './components/ActivityPanel.jsx'
 import RecentEntries from './components/RecentEntries.jsx'
 import ExpenseForm from './components/ExpenseForm.jsx'
 import TripForm from './components/TripForm.jsx'
+import IncomeForm from './components/IncomeForm.jsx'
 import CrashNotice from './components/CrashNotice.jsx'
 import UpdateBanner from './components/UpdateBanner.jsx'
 import Sheet from './components/Sheet.jsx'
 import Toast from './components/Toast.jsx'
+import ClockNotice from './components/ClockNotice.jsx'
+import { enabledModules } from './lib/modules.js'
 import { lazyScreen } from './components/LazyScreen.jsx'
 
 // Not needed to show the home screen, so each comes in its own file when first opened.
@@ -361,6 +367,21 @@ export default function App() {
   }
 
   onMount(() => {
+    // Google's responses tell us the time; a clock that's well off is said so
+    // (see ClockNotice) and noted once in the activity log.
+    let noted = false
+    const stopClock = subscribeClock((skew) => {
+      setClockSkew(skew)
+      const off = describeSkew(skew)
+      if (off && !noted) {
+        noted = true
+        logActivity(
+          'warn',
+          `This device's clock is about ${off.amount} ${off.slow ? 'slow' : 'fast'}`,
+        )
+      }
+    })
+    onCleanup(stopClock)
     refreshQueue()
     syncSession()
 
@@ -570,6 +591,7 @@ export default function App() {
         <Show when={mode() === 'home'}>
           <ErrorBoundary fallback={screenCrashed}>
             <main class="home">
+              <ClockNotice skew={clockSkew()} />
               <Show when={activeBusiness()}>
                 <SyncStatus
                   info={syncInfo()}
@@ -578,9 +600,11 @@ export default function App() {
                 />
               </Show>
               <QuickActions
+                modules={enabledModules(activeBusiness())}
                 disabled={!activeBusiness()}
                 onExpense={() => openForm('expense')}
                 onTrip={() => openForm('trip')}
+                onIncome={() => openForm('income')}
               />
               <Show
                 when={activeBusiness()}
@@ -635,6 +659,14 @@ export default function App() {
           </Show>
           <Show when={openSheet() === 'trip' && activeBusiness()}>
             <TripForm
+              business={activeBusiness()}
+              draft={formDraft()}
+              onClose={() => setOpenSheet(null)}
+              onLogged={handleLogged}
+            />
+          </Show>
+          <Show when={openSheet() === 'income' && activeBusiness()}>
+            <IncomeForm
               business={activeBusiness()}
               draft={formDraft()}
               onClose={() => setOpenSheet(null)}

@@ -195,7 +195,6 @@ export function createEntryEvidence(entry, options = {}) {
         : [{ id: 'listing', name: UNKNOWN_META.name, meta: UNKNOWN_META, status: 'loading' }],
     )
     // Its reads of `items` happen after an await, outside any tracking scope — on purpose.
-    // eslint-disable-next-line solid/reactivity
     listFromDrive()
   } else {
     setItems([])

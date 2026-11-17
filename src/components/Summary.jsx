@@ -17,6 +17,9 @@ import { saveBlob, safeFilename } from '../lib/download.js'
 import ReceiptBundle from './ReceiptBundle.jsx'
 import VehicleForm from './VehicleForm.jsx'
 import Icon from './Icon.jsx'
+import { RULES, usd } from '../lib/rules.js'
+import { isEnabled } from '../lib/modules.js'
+import { incomeLine } from '../lib/income.js'
 import SignInLink from './SignInLink.jsx'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -137,6 +140,58 @@ export default function Summary(props) {
     untrack(load)
   })
 
+  // What to show: a part the business tracks, or one that has entries anyway
+  // (turning a module off hides nothing that was logged).
+  const show = () => ({
+    expenses: isEnabled(activeBusiness(), 'expenses') || (summary()?.expenseCount ?? 0) > 0,
+    mileage: isEnabled(activeBusiness(), 'mileage') || (summary()?.mileage.trips ?? 0) > 0,
+    income: isEnabled(activeBusiness(), 'income') || (summary()?.income.count ?? 0) > 0,
+  })
+  // The headline figures: whatever parts the business tracks (or has entries for).
+  // With income and something to take from it, a profit figure; with only
+  // spending and driving, the two together.
+  const tiles = () => {
+    const x = summary()
+    const list = []
+    if (show().income) {
+      list.push({
+        label: 'Income',
+        value: money(x.income.grossIncomeCents),
+        note: `${x.income.count} ${x.income.count === 1 ? 'entry' : 'entries'}`,
+      })
+    }
+    if (show().expenses) {
+      list.push({
+        label: 'Expenses',
+        value: money(x.expenseCents),
+        note: `${x.expenseCount} entries`,
+      })
+    }
+    if (show().mileage) {
+      list.push({
+        label: 'Mileage',
+        value: money(x.mileage.cents),
+        note: `${formatMiles(x.mileage.miles)} · ${x.mileage.trips} ${x.mileage.trips === 1 ? 'trip' : 'trips'}`,
+      })
+    }
+    if (show().income && (show().expenses || show().mileage)) {
+      list.push({
+        label: x.profitCents < 0 ? 'Loss' : 'Profit',
+        value: money(Math.abs(x.profitCents)),
+        note: 'income less deductible expenses and mileage',
+      })
+    } else if (show().expenses && show().mileage) {
+      list.push({
+        label: 'Together',
+        value: money(x.expenseCents + x.mileage.cents),
+        note:
+          x.deductibleExpenseCents !== x.expenseCents
+            ? `${money(x.deductibleExpenseCents + x.mileage.cents)} after the meals limit`
+            : 'as recorded',
+      })
+    }
+    return list
+  }
   const reportablePayees = () => summary()?.contractors.payees.filter((p) => p.reportable) ?? []
   const years = createMemo(() => yearsWithEntries(entries()))
   // The newest year with entries, until one is picked — and if the picked one
@@ -158,6 +213,7 @@ export default function Summary(props) {
         business: activeBusiness(),
         summary: summary(),
         items: itemize(entries(), chosen()),
+        show: show(),
       })
       saveBlob(
         new Blob([bytes], { type: 'application/pdf' }),
@@ -214,29 +270,16 @@ export default function Summary(props) {
           </button>
         </div>
 
-        <div class="summary-tiles">
-          <div class="summary-tile">
-            <span class="summary-tile-label">Expenses</span>
-            <strong>{money(summary().expenseCents)}</strong>
-            <span>{summary().expenseCount} entries</span>
-          </div>
-          <div class="summary-tile">
-            <span class="summary-tile-label">Mileage</span>
-            <strong>{money(summary().mileage.cents)}</strong>
-            <span>
-              {formatMiles(summary().mileage.miles)} · {summary().mileage.trips}{' '}
-              {summary().mileage.trips === 1 ? 'trip' : 'trips'}
-            </span>
-          </div>
-          <div class="summary-tile">
-            <span class="summary-tile-label">Together</span>
-            <strong>{money(summary().expenseCents + summary().mileage.cents)}</strong>
-            <span>
-              {summary().deductibleExpenseCents !== summary().expenseCents
-                ? `${money(summary().deductibleExpenseCents + summary().mileage.cents)} after the meals limit`
-                : 'as recorded'}
-            </span>
-          </div>
+        <div class="summary-tiles" style={{ '--tiles': tiles().length }}>
+          <For each={tiles()}>
+            {(tile) => (
+              <div class="summary-tile">
+                <span class="summary-tile-label">{tile.label}</span>
+                <strong>{tile.value}</strong>
+                <span>{tile.note}</span>
+              </div>
+            )}
+          </For>
         </div>
 
         <Show
@@ -260,7 +303,8 @@ export default function Summary(props) {
                   {summary().missingReceipts.count === 1 ? 'expense' : 'expenses'} (
                   {money(summary().missingReceipts.cents)}){' '}
                   {summary().missingReceipts.count === 1 ? 'has' : 'have'} no receipt, though the
-                  IRS asks for one on lodging and on expenses of $75 or more.{' '}
+                  IRS asks for one on lodging and on expenses of{' '}
+                  {usd(RULES.receiptThresholdCents.value)} or more.{' '}
                   <button type="button" class="text-btn" onClick={() => props.onOpenLedger?.()}>
                     Find them in the Ledger
                   </button>
@@ -323,10 +367,11 @@ export default function Summary(props) {
                   {summary().bigPurchases.length === 1
                     ? 'equipment purchase is'
                     : 'equipment purchases are'}{' '}
-                  over $2,500 ({money(summary().bigPurchases.reduce((n, p) => n + p.cents, 0))}).
-                  Larger purchases are often depreciated over several years, or expensed in the
-                  first year under Section 179, rather than deducted outright. Worth asking your tax
-                  preparer which applies.
+                  over {usd(RULES.deMinimisSafeHarborCents.value)} (
+                  {money(summary().bigPurchases.reduce((n, p) => n + p.cents, 0))}). Larger
+                  purchases are often depreciated over several years, or expensed in the first year
+                  under Section 179, rather than deducted outright. Worth asking your tax preparer
+                  which applies.
                 </span>
               </p>
             </Show>
@@ -334,11 +379,13 @@ export default function Summary(props) {
               <p class="receipt-note">
                 <Icon name="info" />
                 <span>
-                  Only $25 per person per year is deductible for business gifts, and you gave{' '}
+                  Only {usd(RULES.giftLimitCents.value)} per person per year is deductible for
+                  business gifts, and you gave{' '}
                   {summary()
                     .gifts.over.map((g) => `${g.recipient} (${money(g.cents)})`)
                     .join(', ')}{' '}
-                  more than that. The Deductible column below counts the first $25 each.
+                  more than that. The Deductible column below counts the first{' '}
+                  {usd(RULES.giftLimitCents.value)} each.
                 </span>
               </p>
             </Show>
@@ -356,57 +403,137 @@ export default function Summary(props) {
           </section>
         </Show>
 
-        <section class="card summary-card" aria-labelledby="cat-title">
-          <h2 id="cat-title">By category</h2>
-          <table class="summary-table">
-            <thead>
-              <tr>
-                <th scope="col">Category</th>
-                <th scope="col" class="num">
-                  Spent
-                </th>
-                <th scope="col" class="num hide-narrow">
-                  Deductible
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={summary().byCategory}>
-                {(row) => (
-                  <tr>
-                    <th scope="row">
-                      {row.category}
-                      <span class="summary-sub">
-                        {row.count} {row.count === 1 ? 'entry' : 'entries'}
-                        {row.line ? ` · Sched. C line ${row.line}` : ''}
-                      </span>
-                    </th>
-                    <td class="num">{money(row.cents)}</td>
-                    <td class="num hide-narrow">{money(row.deductibleCents)}</td>
-                  </tr>
-                )}
-              </For>
-              <Show when={summary().byCategory.length === 0}>
+        <Show when={show().income}>
+          <section class="card summary-card" aria-labelledby="income-title">
+            <h2 id="income-title">Income</h2>
+            <table class="summary-table">
+              <thead>
                 <tr>
-                  <td colspan="3" class="summary-empty">
-                    No expenses this year.
-                  </td>
+                  <th scope="col">Kind</th>
+                  <th scope="col" class="num">
+                    Received
+                  </th>
                 </tr>
-              </Show>
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">Total</th>
-                <td class="num">{money(summary().expenseCents)}</td>
-                <td class="num hide-narrow">{money(summary().deductibleExpenseCents)}</td>
-              </tr>
-            </tfoot>
-          </table>
-          <p class="hint">
-            The Schedule C lines are where each category usually goes — a pointer for your tax
-            professional, not a filing position. Meals count at half.
-          </p>
-        </section>
+              </thead>
+              <tbody>
+                <For each={summary().income.byKind}>
+                  {(row) => (
+                    <tr>
+                      <th scope="row">
+                        {row.kind}
+                        <span class="summary-sub">
+                          {row.count} {row.count === 1 ? 'entry' : 'entries'}
+                          {incomeLine(row.kind) ? ` · Sched. C line ${incomeLine(row.kind)}` : ''}
+                        </span>
+                      </th>
+                      <td class="num">{money(row.cents)}</td>
+                    </tr>
+                  )}
+                </For>
+                <Show when={summary().income.byKind.length === 0}>
+                  <tr>
+                    <td colspan="2" class="summary-empty">
+                      No income logged this year.
+                    </td>
+                  </tr>
+                </Show>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">Gross income</th>
+                  <td class="num">{money(summary().income.grossIncomeCents)}</td>
+                </tr>
+              </tfoot>
+            </table>
+            <p class="hint">
+              Sales and tips are gross receipts (line 1), less any refunds you gave (line 2), plus
+              other business income (line 6). No cost of goods sold is taken off.
+            </p>
+            <Show when={summary().income.byPayer.length > 0}>
+              <h3 class="summary-subhead">Who paid you</h3>
+              <ul class="summary-list">
+                <For each={summary().income.byPayer.slice(0, 8)}>
+                  {(p) => (
+                    <li>
+                      <strong>{p.payer || 'Unnamed'}</strong> — {money(p.cents)}
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+            <Show when={summary().income.byForm.length > 0}>
+              <h3 class="summary-subhead">What you expect on Forms 1099</h3>
+              <ul class="summary-list">
+                <For each={summary().income.byForm}>
+                  {(f) => (
+                    <li>
+                      <strong>{f.form}</strong> — {money(f.cents)} logged as expected on it
+                    </li>
+                  )}
+                </For>
+              </ul>
+              <p class="hint">
+                When the forms arrive in January, compare each with what you logged. If the Forms
+                1099-NEC you receive total more than the gross receipts you report, the IRS asks you
+                to attach a statement explaining the difference.
+              </p>
+            </Show>
+          </section>
+        </Show>
+
+        <Show when={show().expenses}>
+          <section class="card summary-card" aria-labelledby="cat-title">
+            <h2 id="cat-title">By category</h2>
+            <table class="summary-table">
+              <thead>
+                <tr>
+                  <th scope="col">Category</th>
+                  <th scope="col" class="num">
+                    Spent
+                  </th>
+                  <th scope="col" class="num hide-narrow">
+                    Deductible
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={summary().byCategory}>
+                  {(row) => (
+                    <tr>
+                      <th scope="row">
+                        {row.category}
+                        <span class="summary-sub">
+                          {row.count} {row.count === 1 ? 'entry' : 'entries'}
+                          {row.line ? ` · Sched. C line ${row.line}` : ''}
+                        </span>
+                      </th>
+                      <td class="num">{money(row.cents)}</td>
+                      <td class="num hide-narrow">{money(row.deductibleCents)}</td>
+                    </tr>
+                  )}
+                </For>
+                <Show when={summary().byCategory.length === 0}>
+                  <tr>
+                    <td colspan="3" class="summary-empty">
+                      No expenses this year.
+                    </td>
+                  </tr>
+                </Show>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">Total</th>
+                  <td class="num">{money(summary().expenseCents)}</td>
+                  <td class="num hide-narrow">{money(summary().deductibleExpenseCents)}</td>
+                </tr>
+              </tfoot>
+            </table>
+            <p class="hint">
+              The Schedule C lines are where each category usually goes — a pointer for your tax
+              professional, not a filing position. Meals count at half.
+            </p>
+          </section>
+        </Show>
 
         <Show when={summary().meals.count > 0}>
           <section class="card summary-card" aria-labelledby="meals-title">
@@ -487,6 +614,9 @@ export default function Summary(props) {
                   </span>
                   <span class="summary-month-total">
                     {m.count === 0 ? '—' : money(m.expenseCents + m.mileageCents)}
+                    <Show when={m.incomeCents !== 0}>
+                      <span class="summary-sub"> {money(m.incomeCents)} in</span>
+                    </Show>
                   </span>
                 </li>
               )}
@@ -509,15 +639,16 @@ export default function Summary(props) {
               </a>
             </li>
             <li>
-              <strong>Self-employment tax.</strong> If you net $400 or more from self-employment,
-              you generally owe self-employment tax (Social Security and Medicare) as well as income
+              <strong>Self-employment tax.</strong> If you net{' '}
+              {usd(RULES.selfEmploymentTaxThresholdCents.value)} or more from self-employment, you
+              generally owe self-employment tax (Social Security and Medicare) as well as income
               tax.
             </li>
             <li>
               <strong>Estimated tax.</strong> Nothing is withheld from self-employment income, so
               payments are generally due four times a year — April 15, June 15, September 15 and
-              January 15 — if you expect to owe $1,000 or more. A date that lands on a weekend or
-              holiday moves to the next business day.{' '}
+              January 15 — if you expect to owe {usd(RULES.estimatedTaxThresholdCents.value)} or
+              more. A date that lands on a weekend or holiday moves to the next business day.{' '}
               <a
                 href="https://www.irs.gov/faqs/estimated-tax"
                 target="_blank"
@@ -544,11 +675,13 @@ export default function Summary(props) {
           </ul>
         </details>
 
-        <ReceiptBundle
-          business={activeBusiness()}
-          year={chosen()}
-          entries={entriesOfYear(entries(), chosen())}
-        />
+        <Show when={show().expenses}>
+          <ReceiptBundle
+            business={activeBusiness()}
+            year={chosen()}
+            entries={entriesOfYear(entries(), chosen())}
+          />
+        </Show>
 
         <Show when={editingVehicle()}>
           <VehicleForm

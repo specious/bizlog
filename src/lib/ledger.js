@@ -1,10 +1,14 @@
 import { ENTRY_ID_LENGTH, makeId, shortId } from './id.js'
-import { buildExpenseRow, buildMileageRow } from './entry-format.js'
+import { buildRow } from './entry-format.js'
+import { takesFiles } from './entry-types.js'
+import { isEnabled } from './modules.js'
 import { addEvidence, evidenceFolderId, trashEvidence } from './evidence.js'
 import { driveRefFromUrl } from './attachments.js'
 import {
   EXPENSE_HEADERS,
+  INCOME_HEADERS,
   MILEAGE_HEADERS,
+  tabExists,
   fetchColumn,
   fetchRow,
   fetchTabValues,
@@ -70,8 +74,23 @@ const MILEAGE_COL = columns(MILEAGE_HEADERS, {
   odometerEnd: 'Odometer End',
 })
 
+const INCOME_COL = columns(INCOME_HEADERS, {
+  date: 'Date',
+  payer: 'Payer',
+  amount: 'Amount',
+  kind: 'Kind',
+  receivedVia: 'Received Via',
+  form: 'Form Expected',
+  description: 'Description',
+  notes: 'Notes',
+  loggedAt: 'Logged At',
+  entryId: 'Entry ID',
+  editedAt: 'Edited At',
+})
+
 const EXPENSE_COLUMNS = EXPENSE_HEADERS.length
 const MILEAGE_COLUMNS = MILEAGE_HEADERS.length
+const INCOME_COLUMNS = INCOME_HEADERS.length
 
 function extractHyperlinkUrl(formulaCell) {
   if (!formulaCell) return null
@@ -172,6 +191,32 @@ export function parseMileageRow(mainRow, formulaRow, rowNumber) {
   }
 }
 
+export function parseIncomeRow(mainRow, _formulaRow, rowNumber) {
+  const m = pad(mainRow, INCOME_COLUMNS)
+  const c = INCOME_COL
+  return {
+    type: 'income',
+    tab: 'Income',
+    rowNumber,
+    id: idOf(m[c.entryId]),
+    loggedAt: String(m[c.loggedAt] || ''),
+    editedAt: String(m[c.editedAt] || ''),
+    // Income takes no files.
+    hasEvidence: false,
+    evidenceUrl: null,
+    fields: {
+      date: String(m[c.date] || ''),
+      payer: String(m[c.payer] || ''),
+      amount: Number(m[c.amount]) || 0,
+      kind: String(m[c.kind] || ''),
+      receivedVia: String(m[c.receivedVia] || ''),
+      form: String(m[c.form] || ''),
+      description: String(m[c.description] || ''),
+      notes: String(m[c.notes] || ''),
+    },
+  }
+}
+
 //
 // Every entry that's actually landed in the Sheet — this is the full
 // history, not the local device's recent-activity queue (outbox.js), which
@@ -183,18 +228,31 @@ export function parseMileageRow(mainRow, formulaRow, rowNumber) {
 // `evidenceUrl` null.
 //
 export async function fetchLedger(business) {
-  const [expenses, mileage] = await Promise.all([
+  const [expenses, mileage, income] = await Promise.all([
     fetchTabValues(business.spreadsheetId, 'Expenses', EXPENSE_COLUMNS),
     fetchTabValues(business.spreadsheetId, 'Mileage', MILEAGE_COLUMNS),
+    readIncome(business),
   ])
   const entries = [
     ...expenses.map((row, i) => parseExpenseRow(row, [], i + 2)),
     ...mileage.map((row, i) => parseMileageRow(row, [], i + 2)),
+    ...income.map((row, i) => parseIncomeRow(row, [], i + 2)),
   ]
     // A blank row in the middle of a tab (someone cleared one in the Sheet)
     // isn't an entry.
     .filter((e) => e.fields.date || e.id || e.loggedAt)
   return sortNewestFirst(entries)
+}
+
+// The Income tab's rows. A business that tracks income has the tab (made if it's
+// missing); one that doesn't is only read if the tab is there, so entries
+// logged before income was switched off still show, and a business that never
+// used income never gets the tab just because its Ledger was opened.
+async function readIncome(business) {
+  if (!isEnabled(business, 'income') && !(await tabExists(business.spreadsheetId, 'Income'))) {
+    return []
+  }
+  return fetchTabValues(business.spreadsheetId, 'Income', INCOME_COLUMNS)
 }
 
 // Date, newest first; entries on the same date by when they were logged.
@@ -251,10 +309,13 @@ export function withAttachmentKinds(entries, links) {
 
 export const evidenceKey = (type, id, rowNumber) => `${type}:${id ?? `row:${rowNumber}`}`
 
-const TAB_OF = { expense: 'Expenses', mileage: 'Mileage' }
-const columnCountOf = (type) => (type === 'expense' ? EXPENSE_COLUMNS : MILEAGE_COLUMNS)
-const idColumnOf = (type) => (type === 'expense' ? EXPENSE_COL.entryId : MILEAGE_COL.entryId)
-const parserOf = (type) => (type === 'expense' ? parseExpenseRow : parseMileageRow)
+const TAB_OF = { expense: 'Expenses', mileage: 'Mileage', income: 'Income' }
+const columnCountOf = (type) =>
+  ({ expense: EXPENSE_COLUMNS, mileage: MILEAGE_COLUMNS, income: INCOME_COLUMNS })[type]
+const idColumnOf = (type) =>
+  ({ expense: EXPENSE_COL.entryId, mileage: MILEAGE_COL.entryId, income: INCOME_COL.entryId })[type]
+const parserOf = (type) =>
+  ({ expense: parseExpenseRow, mileage: parseMileageRow, income: parseIncomeRow })[type]
 
 // The row at a position, in full — values and the hyperlink's URL. Null when
 // the row has nothing in it.
@@ -306,30 +367,45 @@ const isText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
 // Whether two sets of an entry's fields say the same thing. The Sheet hands
 // numbers back as numbers and a form holds them as typed ("12.50"), so those
 // are compared as numbers; text is compared as written, minus stray spaces.
+// What to compare for each kind of entry: numbers as numbers, text as written,
+// and odometer readings (empty on both sides is the same; otherwise 123 and
+// "123.0" are).
+const COMPARED = {
+  expense: {
+    numeric: ['amount'],
+    text: [
+      'date',
+      'vendor',
+      'category',
+      'paymentMethod',
+      'description',
+      'notes',
+      'noReceiptReason',
+      'mealType',
+      'businessAssociates',
+      'travelDestination',
+      'travelStart',
+      'travelEnd',
+    ],
+    readings: [],
+  },
+  mileage: {
+    numeric: ['miles', 'rate'],
+    text: ['date', 'from', 'to', 'purpose', 'notes', 'vehicle'],
+    readings: ['odometerStart', 'odometerEnd'],
+  },
+  income: {
+    numeric: ['amount'],
+    text: ['date', 'payer', 'kind', 'receivedVia', 'form', 'description', 'notes'],
+    readings: [],
+  },
+}
+
 export function sameFields(type, a, b) {
-  const numeric = type === 'expense' ? ['amount'] : ['miles', 'rate']
-  const text =
-    type === 'expense'
-      ? [
-          'date',
-          'vendor',
-          'category',
-          'paymentMethod',
-          'description',
-          'notes',
-          'noReceiptReason',
-          'mealType',
-          'businessAssociates',
-          'travelDestination',
-          'travelStart',
-          'travelEnd',
-        ]
-      : ['date', 'from', 'to', 'purpose', 'notes', 'vehicle']
-  // A reading that's empty on both sides is the same; otherwise 123 and "123.0" are.
-  const readings = type === 'expense' ? [] : ['odometerStart', 'odometerEnd']
-  const isReading = (a, b) => {
+  const { numeric, text, readings } = COMPARED[type]
+  const isReading = (x, y) => {
     const blank = (v) => String(v ?? '').trim() === ''
-    return blank(a) || blank(b) ? blank(a) && blank(b) : isNumber(a, b)
+    return blank(x) || blank(y) ? blank(x) && blank(y) : isNumber(x, y)
   }
   return (
     numeric.every((k) => isNumber(a?.[k], b?.[k])) &&
@@ -421,18 +497,18 @@ export async function updateLedgerEntry(business, entry, newFields, newFiles = [
   // buildEvidenceFilename shortens whatever id it's given regardless).
   const entryId = current.id || shortId(makeId())
 
-  const evidenceUrl = await addEvidence(
-    evidenceFolderId(business, current.type),
-    { id: entryId, type: current.type, fields: newFields },
-    current.evidenceUrl,
-    newFiles,
-  )
+  // Income takes no files; the others add theirs to what's already linked.
+  const evidenceUrl = takesFiles(current.type)
+    ? await addEvidence(
+        evidenceFolderId(business, current.type),
+        { id: entryId, type: current.type, fields: newFields },
+        current.evidenceUrl,
+        newFiles,
+      )
+    : null
 
   const editedAt = new Date().toISOString()
-  const row =
-    current.type === 'expense'
-      ? buildExpenseRow(newFields, evidenceUrl, entryId, current.loggedAt, editedAt)
-      : buildMileageRow(newFields, evidenceUrl, entryId, current.loggedAt, editedAt)
+  const row = buildRow(current.type, newFields, evidenceUrl, entryId, current.loggedAt, editedAt)
   await updateTabRow(business.spreadsheetId, current.tab, current.rowNumber, row)
   return { evidenceUrl, rowNumber: current.rowNumber, editedAt }
 }

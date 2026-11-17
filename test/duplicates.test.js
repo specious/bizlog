@@ -133,3 +133,45 @@ test('identical files are found by content, and only files of the same size are 
   assert.deepEqual([...matches], ['same'])
   assert.equal((await findDuplicateFiles([], pool)).size, 0)
 })
+
+// --- income ------------------------------------------------------------------
+
+const income = (id, over = {}) => ({
+  id,
+  type: 'income',
+  fields: {
+    date: '2026-03-10',
+    payer: 'Acme Corp',
+    amount: 1500,
+    kind: 'Client or customer payment',
+    description: 'March retainer',
+    ...over,
+  },
+})
+
+test('income from the same payer for the same amount on the same day is likely a double', () => {
+  const found = findDuplicates(income('new'), [income('old')])
+  assert.equal(found.length, 1)
+  assert.equal(found[0].level, 'likely')
+})
+
+test('a different payer, or a different amount, is not a double', () => {
+  assert.equal(findDuplicates(income('new'), [income('old', { payer: 'Globex' })]).length, 0)
+  assert.equal(findDuplicates(income('new'), [income('old', { amount: 1200 })]).length, 0)
+})
+
+test('income is only compared with income, never with an expense of the same amount', () => {
+  const expense = {
+    id: 'e1',
+    type: 'expense',
+    fields: { date: '2026-03-10', vendor: 'Acme Corp', amount: 1500, description: '' },
+  }
+  assert.equal(findDuplicates(income('new'), [expense]).length, 0)
+})
+
+test('a monthly retainer is not flagged each month', () => {
+  const known = ['2026-01-10', '2026-02-10', '2026-03-03', '2026-04-10'].map((date, i) =>
+    income(`m${i}`, { date }),
+  )
+  assert.equal(findDuplicates(income('new', { date: '2026-03-10' }), known).length, 0)
+})

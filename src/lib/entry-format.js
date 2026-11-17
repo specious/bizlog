@@ -1,5 +1,6 @@
 import { shortId } from './id.js'
 import { sheetAmount, toCents, tripCents } from './money.js'
+import { titleOf } from './entry-types.js'
 
 //
 // One place that defines how an entry becomes a spreadsheet row and how
@@ -28,6 +29,20 @@ const entryCell = (entryId) => (entryId ? `'${entryId}` : '')
 export const entryCellText = entryCell
 
 //
+// Free text is forced to literal text the same way, and for the same reason. A
+// Sheet written with USER_ENTERED reads what it's given as if it were typed:
+// a vendor called "7-11" would become a date, "=1+1" a formula, "+Cafe" or
+// "@home" an error, "1/2" a fraction, "1E5" a number — and what comes back from
+// the Sheet is no longer what was entered. An apostrophe in front makes the
+// cell hold exactly the text, and isn't stored as part of it (one the person
+// typed themselves is kept: "'tis" is written as "''tis").
+//
+export const textCell = (value) => {
+  const text = String(value ?? '')
+  return text === '' ? '' : `'${text}`
+}
+
+//
 // Amounts, miles and rates go in as numbers, never as text. Under
 // USER_ENTERED, Sheets reads a text "1234.50" in the spreadsheet's own locale,
 // where a German or French one takes the "." for a thousands mark or the start
@@ -51,24 +66,56 @@ const odometerCell = (value) => {
 export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt = '') {
   return [
     `'${fields.date}`,
-    fields.vendor,
+    textCell(fields.vendor),
     sheetAmount(toCents(fields.amount)),
-    fields.category,
-    fields.paymentMethod,
-    fields.description || '',
+    textCell(fields.category),
+    textCell(fields.paymentMethod),
+    textCell(fields.description),
     receiptUrl ? `=HYPERLINK("${receiptUrl}","Receipt")` : '',
-    fields.notes || '',
+    textCell(fields.notes),
     `'${loggedAt}`,
     entryCell(entryId),
     editedAt ? `'${editedAt}` : '',
     // Only an expense that has no receipt can say why; one that has a receipt
     // links it instead, so the two never contradict each other in the Sheet.
-    receiptUrl ? '' : fields.noReceiptReason || '',
-    fields.mealType || '',
-    fields.businessAssociates || '',
-    fields.travelDestination || '',
+    receiptUrl ? '' : textCell(fields.noReceiptReason),
+    textCell(fields.mealType),
+    textCell(fields.businessAssociates),
+    textCell(fields.travelDestination),
     dateCell(fields.travelStart),
     dateCell(fields.travelEnd),
+  ]
+}
+
+// The row for an entry of any type (see entry-types.js).
+export function buildRow(type, fields, evidenceUrl, entryId, loggedAt, editedAt = '') {
+  switch (type) {
+    case 'expense':
+      return buildExpenseRow(fields, evidenceUrl, entryId, loggedAt, editedAt)
+    case 'mileage':
+      return buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt)
+    case 'income':
+      return buildIncomeRow(fields, entryId, loggedAt, editedAt)
+    default:
+      throw new Error(`Unknown entry type "${type}"`)
+  }
+}
+
+// (fields, entryId, loggedAt, editedAt?) -> row for the Income tab. Income takes
+// no files, so there's no link to write.
+export function buildIncomeRow(fields, entryId, loggedAt, editedAt = '') {
+  return [
+    `'${fields.date}`,
+    textCell(fields.payer),
+    sheetAmount(toCents(fields.amount)),
+    textCell(fields.kind),
+    textCell(fields.receivedVia),
+    textCell(fields.form),
+    textCell(fields.description),
+    textCell(fields.notes),
+    `'${loggedAt}`,
+    entryCell(entryId),
+    editedAt ? `'${editedAt}` : '',
   ]
 }
 
@@ -76,18 +123,18 @@ export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt 
 export function buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt = '') {
   return [
     `'${fields.date}`,
-    fields.from,
-    fields.to,
-    fields.purpose || '',
+    textCell(fields.from),
+    textCell(fields.to),
+    textCell(fields.purpose),
     number(fields.miles),
     number(fields.rate),
     sheetAmount(tripCents(fields)),
     evidenceUrl ? `=HYPERLINK("${evidenceUrl}","Evidence")` : '',
-    fields.notes || '',
+    textCell(fields.notes),
     `'${loggedAt}`,
     entryCell(entryId),
     editedAt ? `'${editedAt}` : '',
-    fields.vehicle || '',
+    textCell(fields.vehicle),
     odometerCell(fields.odometerStart),
     odometerCell(fields.odometerEnd),
   ]
@@ -107,8 +154,7 @@ export function buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt
 //
 function evidenceBaseName(item) {
   const id = shortId(item.id)
-  const descriptor =
-    item.type === 'expense' ? item.fields.vendor : `${item.fields.from} to ${item.fields.to}`
+  const descriptor = titleOf(item, 'to')
   const safeDescriptor = String(descriptor || '')
     .replace(/[\\/:*?"<>|]/g, ' ')
     .replace(/\s+/g, ' ')

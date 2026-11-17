@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 // is found, checked and written to, not Google.
 let sheet
 let writes
+let incomeTabExists = false
 const url = (p) => new URL(`../src/lib/${p}`, import.meta.url).href
 mock.module(url('google-api.js'), {
   exports: {
@@ -27,6 +28,20 @@ mock.module(url('google-api.js'), {
       'Travel Start',
       'Travel End',
     ],
+    INCOME_HEADERS: [
+      'Date',
+      'Payer',
+      'Amount',
+      'Kind',
+      'Received Via',
+      'Form Expected',
+      'Description',
+      'Notes',
+      'Logged At',
+      'Entry ID',
+      'Edited At',
+    ],
+    tabExists: async () => incomeTabExists,
     MILEAGE_HEADERS: [
       'Date',
       'From',
@@ -102,6 +117,7 @@ function expense({
 
 beforeEach(() => {
   sheet = { Expenses: [], Mileage: [] }
+  incomeTabExists = false
   writes = []
   evidenceCalls = []
 })
@@ -168,7 +184,7 @@ test('an edit to a row that is where it was and unchanged goes straight to that 
     writes.map((w) => w.slice(0, 3)),
     [['update', 'Expenses', 2]],
   )
-  assert.equal(writes[0][3][1], 'Staples')
+  assert.equal(writes[0][3][1], "'Staples")
   assert.equal(writes[0][3][9], "'aaaaaaaa")
   assert.match(writes[0][3][10], /^'\d{4}-/, 'stamped as edited')
 })
@@ -347,4 +363,90 @@ test('sameFields sees a changed meal detail or trip detail, and ignores how a re
     ),
     'no reading either way',
   )
+})
+
+// --- the Income tab in the Ledger ----------------------------------------------
+
+test('a business that tracks income has its Income tab read, and its entries listed', async () => {
+  sheet.Expenses = []
+  sheet.Mileage = []
+  sheet.Income = [
+    {
+      main: [
+        '2026-03-10',
+        'Acme Corp',
+        1500,
+        'Client or customer payment',
+        'Bank transfer',
+        '1099-NEC',
+        'retainer',
+        '',
+        '2026-03-10T09:00:00.000Z',
+        'incaaaaa',
+        '',
+      ],
+      formulas: [],
+    },
+  ]
+  const entries = await ledger.fetchLedger({ spreadsheetId: 's', modules: ['expenses', 'income'] })
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0].type, 'income')
+  assert.equal(entries[0].fields.payer, 'Acme Corp')
+  assert.equal(entries[0].fields.amount, 1500)
+})
+
+test('a business that does not track income, and has no Income tab, never reads it', async () => {
+  sheet.Expenses = []
+  sheet.Mileage = []
+  sheet.Income = [{ main: ['2026-03-10', 'Should not be read'], formulas: [] }]
+  const entries = await ledger.fetchLedger({ spreadsheetId: 's' })
+  assert.deepEqual(entries, [])
+})
+
+test('a business that switched income off still lists what is already in its Income tab', async () => {
+  sheet.Expenses = []
+  sheet.Mileage = []
+  sheet.Income = [
+    {
+      main: ['2026-03-10', 'Acme Corp', 1500, 'Tips', '', '', '', '', 't', 'incbbbbb', ''],
+      formulas: [],
+    },
+  ]
+  incomeTabExists = true
+  const entries = await ledger.fetchLedger({ spreadsheetId: 's', modules: ['expenses'] })
+  assert.equal(entries.length, 1, 'records do not vanish because a setting changed')
+  assert.equal(entries[0].type, 'income')
+})
+
+test('an income entry is edited in its own tab, with no files touched', async () => {
+  sheet.Income = [
+    {
+      main: ['2026-03-10', 'Acme Corp', 1500, 'Tips', '', '', '', '', 't', 'incccccc', ''],
+      formulas: [],
+    },
+  ]
+  const entry = {
+    type: 'income',
+    tab: 'Income',
+    rowNumber: 2,
+    id: 'incccccc',
+    loggedAt: 't',
+    editedAt: '',
+    fields: {
+      date: '2026-03-10',
+      payer: 'Acme Corp',
+      amount: 1500,
+      kind: 'Tips',
+      receivedVia: '',
+      form: '',
+      description: '',
+      notes: '',
+    },
+  }
+  await ledger.updateLedgerEntry({ spreadsheetId: 's' }, entry, { ...entry.fields, amount: 1600 })
+  assert.equal(writes[0][0], 'update')
+  assert.equal(writes[0][1], 'Income')
+  assert.equal(writes[0][3][2], 1600)
+  assert.equal(writes[0][3][9], "'incccccc")
+  assert.equal(evidenceCalls.length, 0, 'income has no files to add')
 })

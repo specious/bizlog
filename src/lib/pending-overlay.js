@@ -1,3 +1,4 @@
+import { tabOf } from './entry-types.js'
 import { shortId } from './id.js'
 import { formatMoney, formatNumber, formatRatePerMile } from './format.js'
 
@@ -110,7 +111,7 @@ export function fieldChanges(type, before, after) {
 export function offlineEntryOf(item) {
   return {
     type: item.type,
-    tab: item.type === 'expense' ? 'Expenses' : 'Mileage',
+    tab: tabOf(item.type),
     rowNumber: null,
     id: shortId(item.id),
     loggedAt: item.createdAt,

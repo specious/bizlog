@@ -8,6 +8,9 @@ import {
 import { dollars, tripCents } from './money.js'
 import { getLocale } from './locale.js'
 import { excusedReceipt, receiptReason } from './receipts.js'
+import { RULES, usd } from './rules.js'
+import { titleOf } from './entry-types.js'
+import { incomeLine } from './income.js'
 import { isMeal, MEAL_ON_TRAVEL, MEAL_WITH_ASSOCIATE } from './expense-details.js'
 
 //
@@ -56,6 +59,7 @@ export async function buildSummaryPdf({
   items,
   generatedAt = new Date(),
   locale: preferredLocale = getLocale(),
+  show = { expenses: true, mileage: true },
 }) {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const doc = await PDFDocument.create()
@@ -152,22 +156,37 @@ export async function buildSummaryPdf({
   )
 
   y -= 30
+  // Only the parts the business tracks (or has entries for) get a tile.
+  const showIncome = show.income ?? summary.income.count > 0
+  const profit = summary.profitCents
   const tiles = [
-    ['Expenses', money(summary.expenseCents), `${summary.expenseCount} entries`],
-    [
+    showIncome && [
+      'Income',
+      money(summary.income.grossIncomeCents),
+      `${summary.income.count} ${summary.income.count === 1 ? 'entry' : 'entries'}`,
+    ],
+    show.expenses && ['Expenses', money(summary.expenseCents), `${summary.expenseCount} entries`],
+    show.mileage && [
       'Mileage',
       money(summary.mileage.cents),
       `${miles(summary.mileage.miles)} over ${summary.mileage.trips} ${summary.mileage.trips === 1 ? 'trip' : 'trips'}`,
     ],
-    [
-      'Together',
-      money(summary.expenseCents + summary.mileage.cents),
-      summary.deductibleExpenseCents !== summary.expenseCents
-        ? `${money(summary.deductibleExpenseCents + summary.mileage.cents)} after the meals limit`
-        : 'as recorded',
-    ],
-  ]
-  const tileW = (CONTENT_W - 24) / 3
+    showIncome && (show.expenses || show.mileage)
+      ? [
+          profit < 0 ? 'Loss' : 'Profit',
+          money(Math.abs(profit)),
+          'income less deductible expenses and mileage',
+        ]
+      : show.expenses &&
+        show.mileage && [
+          'Together',
+          money(summary.expenseCents + summary.mileage.cents),
+          summary.deductibleExpenseCents !== summary.expenseCents
+            ? `${money(summary.deductibleExpenseCents + summary.mileage.cents)} after the meals limit`
+            : 'as recorded',
+        ],
+  ].filter(Boolean)
+  const tileW = (CONTENT_W - 12 * (tiles.length - 1)) / tiles.length
   tiles.forEach(([label, value, note], i) => {
     const x = MARGIN + i * (tileW + 12)
     page.drawRectangle({
@@ -190,46 +209,110 @@ export async function buildSummaryPdf({
   })
   y -= 62
 
-  // --- By category ---------------------------------------------------------
-  heading('Expenses by category')
-  const catCols = {
-    line: MARGIN,
-    name: MARGIN + 74,
-    count: MARGIN + 300,
-    spent: MARGIN + 390,
-    ded: PAGE.w - MARGIN,
-  }
-  y -= 12
-  text('Sched. C line', catCols.line, 8, { f: bold, color: muted })
-  text('Category', catCols.name, 8, { f: bold, color: muted })
-  text('Entries', catCols.count, 8, { f: bold, color: muted, align: 'right' })
-  text('Spent', catCols.spent, 8, { f: bold, color: muted, align: 'right' })
-  text('Deductible', catCols.ded, 8, { f: bold, color: muted, align: 'right' })
-  y -= 5
-  rule()
-  summary.byCategory.forEach((row, i) => {
-    room(20)
-    y -= 15
-    if (i % 2 === 1) {
-      page.drawRectangle({ x: MARGIN, y: y - 4, width: CONTENT_W, height: 15, color: zebra })
+  // --- Income ----------------------------------------------------------------
+  if (showIncome) {
+    heading('Income')
+    const incCols = { name: MARGIN + 4, line: MARGIN + 300, amt: PAGE.w - MARGIN }
+    y -= 12
+    text('Kind', incCols.name, 8, { f: bold, color: muted })
+    text('Sched. C line', incCols.line, 8, { f: bold, color: muted })
+    text('Received', incCols.amt, 8, { f: bold, color: muted, align: 'right' })
+    y -= 5
+    rule()
+    summary.income.byKind.forEach((row, i) => {
+      room(20)
+      y -= 15
+      if (i % 2 === 1) {
+        page.drawRectangle({ x: MARGIN, y: y - 4, width: CONTENT_W, height: 15, color: zebra })
+      }
+      text(`${row.kind} (${row.count})`, incCols.name, 9.5, { maxW: 280 })
+      text(incomeLine(row.kind) ?? '—', incCols.line + 4, 9.5, { color: muted })
+      text(money(row.cents), incCols.amt, 9.5, { align: 'right' })
+    })
+    if (summary.income.byKind.length === 0) {
+      y -= 16
+      text('No income was logged this year.', MARGIN + 4, 9.5, { color: muted })
     }
-    text(row.line ?? '—', catCols.line + 4, 9.5, { color: muted })
-    text(row.category, catCols.name, 9.5, { maxW: 210 })
-    text(String(row.count), catCols.count, 9.5, { align: 'right' })
-    text(money(row.cents), catCols.spent, 9.5, { align: 'right' })
-    text(money(row.deductibleCents), catCols.ded, 9.5, { align: 'right' })
-  })
-  if (summary.byCategory.length === 0) {
-    y -= 16
-    text('No expenses were logged this year.', MARGIN + 4, 9.5, { color: muted })
+    y -= 7
+    rule(ink, 0.8)
+    y -= 14
+    text('Gross income', incCols.name, 9.5, { f: bold })
+    text(money(summary.income.grossIncomeCents), incCols.amt, 9.5, { f: bold, align: 'right' })
+    y -= 14
+    text(
+      'Sales and tips are line 1, less refunds given (line 2), plus other business income (line 6). No cost of goods sold is taken off.',
+      MARGIN + 4,
+      7.5,
+      { color: muted, maxW: CONTENT_W - 8 },
+    )
+    if (summary.income.byPayer.length > 0) {
+      y -= 18
+      text('Who paid', MARGIN + 4, 8, { f: bold, color: muted })
+      for (const p of summary.income.byPayer.slice(0, 10)) {
+        room(16)
+        y -= 13
+        text(p.payer || 'Unnamed', MARGIN + 4, 9, { maxW: 300 })
+        text(money(p.cents), incCols.amt, 9, { align: 'right' })
+      }
+    }
+    if (summary.income.byForm.length > 0) {
+      y -= 18
+      room(40)
+      text('Expected on Forms 1099 (to compare with the forms that arrive)', MARGIN + 4, 8, {
+        f: bold,
+        color: muted,
+      })
+      for (const f of summary.income.byForm) {
+        room(16)
+        y -= 13
+        text(f.form, MARGIN + 4, 9)
+        text(money(f.cents), incCols.amt, 9, { align: 'right' })
+      }
+    }
   }
-  y -= 7
-  rule(ink, 0.8)
-  y -= 14
-  text('Total', catCols.name, 9.5, { f: bold })
-  text(String(summary.expenseCount), catCols.count, 9.5, { f: bold, align: 'right' })
-  text(money(summary.expenseCents), catCols.spent, 9.5, { f: bold, align: 'right' })
-  text(money(summary.deductibleExpenseCents), catCols.ded, 9.5, { f: bold, align: 'right' })
+
+  // --- By category ---------------------------------------------------------
+  if (show.expenses) {
+    heading('Expenses by category')
+    const catCols = {
+      line: MARGIN,
+      name: MARGIN + 74,
+      count: MARGIN + 300,
+      spent: MARGIN + 390,
+      ded: PAGE.w - MARGIN,
+    }
+    y -= 12
+    text('Sched. C line', catCols.line, 8, { f: bold, color: muted })
+    text('Category', catCols.name, 8, { f: bold, color: muted })
+    text('Entries', catCols.count, 8, { f: bold, color: muted, align: 'right' })
+    text('Spent', catCols.spent, 8, { f: bold, color: muted, align: 'right' })
+    text('Deductible', catCols.ded, 8, { f: bold, color: muted, align: 'right' })
+    y -= 5
+    rule()
+    summary.byCategory.forEach((row, i) => {
+      room(20)
+      y -= 15
+      if (i % 2 === 1) {
+        page.drawRectangle({ x: MARGIN, y: y - 4, width: CONTENT_W, height: 15, color: zebra })
+      }
+      text(row.line ?? '—', catCols.line + 4, 9.5, { color: muted })
+      text(row.category, catCols.name, 9.5, { maxW: 210 })
+      text(String(row.count), catCols.count, 9.5, { align: 'right' })
+      text(money(row.cents), catCols.spent, 9.5, { align: 'right' })
+      text(money(row.deductibleCents), catCols.ded, 9.5, { align: 'right' })
+    })
+    if (summary.byCategory.length === 0) {
+      y -= 16
+      text('No expenses were logged this year.', MARGIN + 4, 9.5, { color: muted })
+    }
+    y -= 7
+    rule(ink, 0.8)
+    y -= 14
+    text('Total', catCols.name, 9.5, { f: bold })
+    text(String(summary.expenseCount), catCols.count, 9.5, { f: bold, align: 'right' })
+    text(money(summary.expenseCents), catCols.spent, 9.5, { f: bold, align: 'right' })
+    text(money(summary.deductibleExpenseCents), catCols.ded, 9.5, { f: bold, align: 'right' })
+  }
 
   // --- By month ------------------------------------------------------------
   heading('By month')
@@ -260,7 +343,7 @@ export async function buildSummaryPdf({
   if (summary.missingReceipts.count > 0) {
     const n = summary.missingReceipts.count
     notes.push(
-      `${n} ${n === 1 ? 'expense' : 'expenses'} (${money(summary.missingReceipts.cents)}) ${n === 1 ? 'has' : 'have'} no receipt attached, though the IRS asks for one on lodging and on expenses of $75 or more.`,
+      `${n} ${n === 1 ? 'expense' : 'expenses'} (${money(summary.missingReceipts.cents)}) ${n === 1 ? 'has' : 'have'} no receipt attached, though the IRS asks for one on lodging and on expenses of ${usd(RULES.receiptThresholdCents.value)} or more.`,
     )
   }
   if (summary.excusedReceipts.count > 0) {
@@ -283,12 +366,12 @@ export async function buildSummaryPdf({
   }
   if (summary.bigPurchases.length > 0) {
     notes.push(
-      `${summary.bigPurchases.length} equipment ${summary.bigPurchases.length === 1 ? 'purchase is' : 'purchases are'} over $2,500; larger purchases are often depreciated or expensed under Section 179 rather than deducted outright.`,
+      `${summary.bigPurchases.length} equipment ${summary.bigPurchases.length === 1 ? 'purchase is' : 'purchases are'} over ${usd(RULES.deMinimisSafeHarborCents.value)}; larger purchases are often depreciated or expensed under Section 179 rather than deducted outright.`,
     )
   }
   if (summary.gifts.over.length > 0) {
     notes.push(
-      `Business gifts are deductible up to $25 per person per year; more than that was given to ${summary.gifts.over.map((g) => g.recipient).join(', ')}. The deductible figures count the first $25 each.`,
+      `Business gifts are deductible up to ${usd(RULES.giftLimitCents.value)} per person per year; more than that was given to ${summary.gifts.over.map((g) => g.recipient).join(', ')}. The deductible figures count the first ${usd(RULES.giftLimitCents.value)} each.`,
     )
   }
   if (summary.vehicleOverlap) {
@@ -450,7 +533,7 @@ export async function buildSummaryPdf({
   const itemHeader = () => {
     y -= 12
     text('Date', cols.date, 8, { f: bold, color: muted })
-    text('Vendor / route', cols.what, 8, { f: bold, color: muted })
+    text('Vendor / route / payer', cols.what, 8, { f: bold, color: muted })
     text('Category', cols.cat, 8, { f: bold, color: muted })
     text('Amount', cols.amt, 8, { f: bold, color: muted, align: 'right' })
     text('Receipt', cols.rcpt, 8, { f: bold, color: muted })
@@ -477,12 +560,17 @@ export async function buildSummaryPdf({
       page.drawRectangle({ x: MARGIN, y: y - 4, width: CONTENT_W, height: 15, color: zebra })
     }
     const isTrip = e.type === 'mileage'
+    // Only an expense is asked for a receipt: a trip has no receipt to ask for,
+    // and income takes no files.
+    const needsNoReceipt = e.type !== 'expense'
     text(e.fields.date, cols.date, 8.5, { color: muted })
-    text(isTrip ? `${e.fields.from} to ${e.fields.to}` : e.fields.vendor, cols.what, 8.5, {
-      maxW: 194,
-    })
+    text(titleOf(e, 'to'), cols.what, 8.5, { maxW: 194 })
     text(
-      isTrip ? `Mileage, ${miles(e.fields.miles)}` : e.fields.category || 'Uncategorized',
+      isTrip
+        ? `Mileage, ${miles(e.fields.miles)}`
+        : e.type === 'income'
+          ? `Income, ${e.fields.kind || 'unspecified'}`
+          : e.fields.category || 'Uncategorized',
       cols.cat,
       8.5,
       { maxW: 156 },
@@ -496,9 +584,9 @@ export async function buildSummaryPdf({
       },
     )
     const has = e.hasEvidence || Boolean(e.evidenceUrl)
-    const excused = !has && !isTrip && Boolean(receiptReason(e))
-    text(has ? 'Yes' : isTrip ? '—' : excused ? 'Excused' : 'No', cols.rcpt, 8.5, {
-      color: has || isTrip || excused ? ink : warn,
+    const excused = !has && !needsNoReceipt && Boolean(receiptReason(e))
+    text(has ? 'Yes' : needsNoReceipt ? '—' : excused ? 'Excused' : 'No', cols.rcpt, 8.5, {
+      color: has || needsNoReceipt || excused ? ink : warn,
     })
     text(e.id ?? '', cols.id, 8, { color: muted, align: 'right' })
   })

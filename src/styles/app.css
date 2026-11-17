@@ -162,6 +162,20 @@ textarea {
   appearance: none;
 }
 
+/* The reset above strips every input's own drawing, which is right for text
+   fields and leaves a checkbox as nothing at all: 0 by 0, so its state can't be
+   seen. A plain checkbox gets the browser's own back. (A switch draws its own
+   track, see .switch-input.) */
+input[type='checkbox']:not(.switch-input) {
+  -webkit-appearance: checkbox;
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 a {
   color: var(--accent);
 }
@@ -751,6 +765,12 @@ a {
   color: var(--teal);
 }
 
+.entry-icon-income,
+.quick-btn-income .quick-icon {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
 .entry-main {
   display: flex;
   flex-direction: column;
@@ -1038,7 +1058,8 @@ a {
 
 .seg {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border);
@@ -4019,7 +4040,7 @@ button.att-preview:not(:disabled):active .att-tile {
 
 .summary-tiles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tiles, 3), minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -4442,4 +4463,60 @@ button.att-preview:not(:disabled):active .att-tile {
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-tertiary);
+}
+
+/* What a business tracks (see ModulePicker). */
+
+.module-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.module-picker legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.module-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.module-option input {
+  margin-top: 3px;
+}
+
+.module-option strong {
+  display: block;
+  font-size: 14px;
+}
+
+.module-blurb {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.business-tracks {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.summary-subhead {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
 }

@@ -1,8 +1,8 @@
 # Bizlog
 
-### Track business expenses and mileage on the go, in your own Google Sheet — and learn what the IRS asks for as you do.
+### A business activity tracker for tax time — log income, expenses and mileage on the go, in your own Google Sheet, and use as much or as little of it as you need.
 
-Bizlog is for the entrepreneur who runs a small business — a freelancer, a contractor, a shop owner, someone driving for DoorDash or Uber — and has the chops to set up their own tools and run their own process. Snap the receipt or log the drive, tap Save, and it lands in a Google Sheet and Drive folder that you own, with the details the IRS asks a proprietor to keep and a plain explanation of each one, so you learn the rules by using it instead of finding them out at tax time. **No backend, no database, no subscription — just Google Drive and Sheets**, which you can open, edit, or export whenever you like.
+Bizlog is for the entrepreneur who runs a small business — a freelancer, a contractor, a shop owner, someone driving for DoorDash or Uber — and has the chops to set up their own tools and run their own process. Log what you're paid, what you spend and where you drive, on the go: each lands in a Google Sheet and Drive folder that you own, with the details the IRS asks a proprietor to keep and a plain explanation of each one, so you learn the rules by using it instead of finding them out at tax time. **Use only the parts you need** — each business turns on what it tracks. **No backend, no database, no subscription — just Google Drive and Sheets**, which you can open, edit, or export whenever you like.
 
 ![Storage: Google Sheets + Drive](https://img.shields.io/badge/storage-Google%20Sheets%20%2B%20Drive-1a8754)
 ![Backend: none](https://img.shields.io/badge/backend-none-lightgrey)
@@ -21,26 +21,39 @@ Bizlog guarantees nothing. It isn't tax advice, it isn't an accountant, and **yo
 
 ## How it works
 
-1. **Tap Add expense.** Amount, vendor, category, business purpose, and a photo of the receipt — a few seconds, one-handed, works offline. For a meal it asks who it was with; for travel, where and when.
+1. **Tap Add expense, Add income or Add mileage trip.** Amount, who, what kind, and a photo of the receipt — a few seconds, one-handed, works offline. For a meal it asks who it was with; for travel, where and when; for income, what kind it is and what form to expect.
 2. **It lands in your Google account.** A new row in the business's Sheet, and the receipt in its Drive folder, named so the two are obviously the same record: `2026-09-15 Office Depot [a1b2c3d4].jpg` ↔ Entry ID `a1b2c3d4`.
 3. **Use it however you want.** Browse and edit in the app's Ledger, or open the Sheet directly — filter it, pivot it, download it as CSV or Excel, share it with your accountant. There's nothing to export _from_, because the Sheet is the data.
 
-Mileage trips work the same way, with the IRS's standard rate filled in for you, optional odometer readings, and a note on what counts as a business mile. A delivery or rideshare shift can be a single entry.
+Mileage trips work the same way, with the IRS's standard rate filled in for you, optional odometer readings, and a note on what counts as a business mile. A delivery or rideshare shift can be a single entry. The Summary then puts it together: income, expenses and mileage, and what's left.
+
+### Use as much or as little as you want
+
+A business turns on only what it uses, and everything else stays out of the way — no buttons, no summary sections, no hints about it:
+
+| Module                   | What it covers                                                               |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| **Expenses**             | Receipts, meals, travel, gifts and the other costs of doing business         |
+| **Mileage and vehicles** | Business trips at the IRS rate, and what your return asks about each vehicle |
+| **Income**               | What you're paid: client payments, platform earnings, tips                   |
+
+Pick them when you create a business, and change them any time from **Configuration → Change**. Turning one off only hides it: nothing in your Sheet or Drive is touched, and what you've already logged still shows. Someone who only wants a mileage log gets exactly that.
 
 ## What the IRS asks for
 
-Every entry captures what the IRS asks you to substantiate — as plain columns in your own Sheet, not a black box. The form explains each field where you fill it in, with a link to the source.
+Every entry captures what the IRS asks you to keep — as plain columns in your own Sheet, not a black box. The form explains each field where you fill it in, with a link to the source.
 
-| The IRS asks for…                                                                              | Bizlog records…                                                                                                                                                       |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Amount, date, and place                                                                        | `Amount`, `Date`, `Vendor / Payee` on every row                                                                                                                       |
-| Business purpose                                                                               | A dedicated `Business Purpose` field and column on every entry                                                                                                        |
-| A receipt (lodging at any amount, or $75 and up)                                               | The file in Drive, linked from the row's `Receipt` cell — attach one at any amount; flags the ones that need one, and records why when there isn't one                |
-| A record made at the time                                                                      | `Logged At`, stamped when you tap Save (even offline) and never overwritten, plus `Edited At` if you later change the entry                                           |
-| For a business meal: who it was with                                                           | `Meal Type` and `Business Associates`; a meal alone near home isn't deductible, and the form says so                                                                  |
-| For travel away from home: where, and when you left and returned                               | `Travel Destination`, `Travel Start`, `Travel End`, on travel and on the meals eaten on a trip                                                                        |
-| For car use: date, destination, purpose, miles                                                 | Date, From, To, Business Purpose, Miles, and the IRS rate in effect that day                                                                                          |
-| For the car's year: when it began business use, and total, business, commuting and other miles | A **Vehicles** tab, one row per vehicle per year, with the odometer readings and the yes-or-no questions Schedule C Part IV asks; business miles come from your trips |
+| The IRS asks for…                                                                              | Bizlog records…                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Amount, date, and place                                                                        | `Amount`, `Date`, `Vendor / Payee` on every row                                                                                                                                      |
+| Business purpose                                                                               | A dedicated `Business Purpose` field and column on every entry                                                                                                                       |
+| A receipt (lodging at any amount, or $75 and up)                                               | The file in Drive, linked from the row's `Receipt` cell — attach one at any amount; flags the ones that need one, and records why when there isn't one                               |
+| A record made at the time                                                                      | `Logged At`, stamped when you tap Save (even offline) and never overwritten, plus `Edited At` if you later change the entry                                                          |
+| For a business meal: who it was with                                                           | `Meal Type` and `Business Associates`; a meal alone near home isn't deductible, and the form says so                                                                                 |
+| For travel away from home: where, and when you left and returned                               | `Travel Destination`, `Travel Start`, `Travel End`, on travel and on the meals eaten on a trip                                                                                       |
+| For income: all of it, from every source                                                       | `Amount`, `Payer`, `Kind` (client payment, platform earnings, tips, other income, refunds given — each mapped to its Schedule C line), `Received Via`, and which Form 1099 to expect |
+| For car use: date, destination, purpose, miles                                                 | Date, From, To, Business Purpose, Miles, and the IRS rate in effect that day                                                                                                         |
+| For the car's year: when it began business use, and total, business, commuting and other miles | A **Vehicles** tab, one row per vehicle per year, with the odometer readings and the yes-or-no questions Schedule C Part IV asks; business miles come from your trips                |
 
 Bizlog is a logging tool, not tax advice — it's the capture layer, and it won't tell you what's deductible. See [What the IRS asks for, and what Bizlog does about it](#what-the-irs-asks-and-what-bizlog-does-about-it) for the limits, and [docs/irs-rules.md](docs/irs-rules.md) for every rule with its citation.
 
@@ -51,7 +64,7 @@ Each business is exactly this, in your own Google Drive:
 ```
 Bizlog/
 └── Acme Consulting/
-    ├── Bizlog — Acme Consulting   ← a Google Sheet with Expenses, Mileage and Vehicles tabs
+    ├── Bizlog — Acme Consulting   ← a Google Sheet: Expenses and Mileage tabs, and Income and Vehicles when you use them
     ├── Expenses/                  ← one file per receipt (a folder if an entry has several)
     └── Trips/                     ← evidence for mileage entries
 ```
@@ -201,7 +214,7 @@ What you'd keep from the design: no backend means no stored user data to breach,
 
 Open **Configuration** from the top bar, sign in, and either:
 
-- **Create business** — type a name and tap the button. Bizlog creates a Drive folder (`<name>`, inside a single `Bizlog` folder it makes the first time), `Expenses` and `Trips` subfolders inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. Takes a couple of seconds.
+- **Create business** — type a name and tap the button. Bizlog creates a Drive folder (`<name>`, inside a single `Bizlog` folder it makes the first time), `Expenses` and `Trips` subfolders inside it, and a Sheet with `Expenses` and `Mileage` tabs, headers already filled in. You choose what the business tracks (expenses, mileage, income) as you create it; tabs for the other parts are made the first time they're used. Takes a couple of seconds.
 - **Add it manually** — if you already have a Sheet and folder you want to reuse, expand "Already have a Sheet? Add it manually" and paste in the IDs (the long string in the Sheet's or folder's URL). Bizlog checks that both actually exist before saving, so a typo'd ID gets caught immediately instead of on the next sync.
 
 Prefer the files somewhere else? Drag a business's folder anywhere in Drive — into an existing folder, or one shared with your accountant. Bizlog tracks folders by ID, so it keeps working wherever they end up.
@@ -212,10 +225,16 @@ You can add as many businesses as you like. The top bar's dropdown switches betw
 
 ## Logging entries
 
-From the home screen, tap **Add expense** or **Add mileage trip** at the bottom. Both forms are built to be filled out one-handed in a few seconds, and each field has an **ⓘ** that explains what the IRS asks and why, with a link to the source:
+From the home screen, tap **Add expense**, **Add mileage trip** or **Add income** at the bottom (only what the business tracks is offered). Both forms are built to be filled out one-handed in a few seconds, and each field has an **ⓘ** that explains what the IRS asks and why, with a link to the source:
 
 - **Expense**: amount (numeric keypad opens automatically), vendor or payee, a category chip, how you paid, and optional attachments (see below). Works fine for a Home Depot receipt, an online order, or a cash purchase from someone on Facebook Marketplace — for the last one, a screenshot of the listing or chat is good enough evidence. The categories follow Schedule C and include the ones gig workers lean on: **Commissions & fees** (what a delivery or rideshare platform keeps), **Parking & tolls**, **Phone & internet**.
 - **Mileage trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js), kept current by a [weekly check against the IRS](#customizing)) and is editable if you need to override it. If the table doesn't have the IRS's rate for that year yet, the form says so instead of presenting a guess as the IRS's number. A collapsed **Odometer and vehicle** section takes optional start and end readings (the miles fill in from them, and a mismatch is pointed out) and a vehicle name if you use more than one car. A round trip or a whole delivery shift can be one entry; say what it was in the purpose.
+
+### Income
+
+**Add income** logs what you were paid, in a few seconds and with no signal needed, the same way an expense is: amount, who paid, what kind, how it reached you, and which Form 1099 to expect from them. The kinds follow Schedule C: **client or customer payments, platform earnings, tips and sales** are gross receipts (line 1); a **refund you gave a customer** comes off them (line 2); **other business income** (interest on a business account, scrap sales, prizes related to the business) is line 6. Each says so when you pick it.
+
+The form teaches as it goes. All income counts, from every source — cash and tips as well as checks and payment apps, with or without a Form 1099. A Form 1099-K shows payments before the platform's fees, so it's easiest to log what you earned before the fees and log the fees as an expense (Commissions & fees). The 1099 field notes who is likely to send you what, and the Summary adds up what you expected on each form so you can compare it with the forms that arrive in January. Income takes no attachments; keep invoices and statements where you already do.
 
 ### Vehicle details
 
@@ -260,6 +279,8 @@ Tap **Save** and you're done — the entry is queued immediately, even if you're
 
 A status strip at the top of the home screen always says whether your entries are getting sent — and if something is in the way, _why_, with the one button that fixes it: **Offline** (entries wait on the device and send by themselves), **Google session expired** or **Not signed in** (tap **Sign in**), **N failed to sync** (tap **Retry all**), or simply **All synced** with the time of the last sync. Google sign-ins last about an hour; the app renews them quietly whenever it can, and only asks you to tap when Google insists.
 
+If this device's clock is more than a few minutes off Google's, the home screen says so. Every entry is stamped with the device's time, and the IRS asks for records made at or near the time, so a clock that's hours or days out is worth fixing before more entries carry its stamp. (Setting it to update automatically in the device's Date & Time settings does it.)
+
 Tap the strip for **Sync & activity**: the state of the connection, your Google session and the queue; when the last sync was attempted, what triggered it and what happened; and a running log of everything the app has done (saved, uploaded, synced, skipped and why, failed and why). **Copy report** puts the same picture on the clipboard as plain text, for sending to whoever is helping you.
 
 The home screen's list has **All / Expenses / Trips** toggles (with counts) above it; the choice is remembered. Tap any entry to open its page:
@@ -291,7 +312,7 @@ With this, the Sheet and Drive folder are the storage layer — genuinely just p
 
 ## Year summary, PDF and receipts
 
-**Summary** in the top bar adds up a year: expenses by category (with the Schedule C line each usually lands on — a pointer for your accountant, not a filing position), month by month, the mileage deduction, meals at their 50% limit, and what's worth a second look (expenses missing a receipt; gas logged on top of the standard mileage rate, which is meant to replace it). It's worked out from the Ledger's saved copy, so it works offline.
+**Summary** in the top bar adds up a year: income, expenses and mileage, and what's left (income less deductible expenses and mileage — a worksheet figure for your preparer, not a tax calculation); expenses by category (with the Schedule C line each usually lands on — a pointer for your accountant, not a filing position), month by month, the mileage deduction, meals at their 50% limit, and what's worth a second look (expenses missing a receipt; gas logged on top of the standard mileage rate, which is meant to replace it). It's worked out from the Ledger's saved copy, so it works offline.
 
 - **Download PDF** — a report to hand over: the summary page, then every entry of the year, with receipt yes/no and Entry ID.
 - **Receipts for the year** — every file attached to that year's entries as ZIP files, named like they are in Drive, with an `index.csv` matching each file to its entry. It checks what's there and how big it is before downloading anything; a big year is split into several archives of whole entries (phones only allow a download from a tap, so each is saved with its own button). A file that can't be fetched, or arrives incomplete, is left out and listed in `MISSING.txt` rather than silently dropped.
@@ -380,7 +401,7 @@ What it doesn't do: it won't tell you whether something is deductible, handle de
 
 ## Sheet schema
 
-Each business's spreadsheet has three tabs (a Sheet from before the third gets it the first time vehicle details are read or saved):
+Each business's spreadsheet has an **Expenses** tab and a **Mileage** tab, and two more that are made the first time they're used — **Income** and **Vehicles** — so a business that never tracks income never has the tab:
 
 **Expenses**
 
@@ -391,6 +412,13 @@ Each business's spreadsheet has three tabs (a Sheet from before the third gets i
 
 | Date | From | To  | Business Purpose | Miles | Rate ($/mi) | Amount | Evidence | Notes | Logged At | Entry ID | Edited At | Vehicle | Odometer Start | Odometer End |
 | ---- | ---- | --- | ---------------- | ----- | ----------- | ------ | -------- | ----- | --------- | -------- | --------- | ------- | -------------- | ------------ |
+
+**Income** — one row per payment received:
+
+| Date | Payer | Amount | Kind | Received Via | Form Expected | Description | Notes | Logged At | Entry ID | Edited At |
+| ---- | ----- | ------ | ---- | ------------ | ------------- | ----------- | ----- | --------- | -------- | --------- |
+
+`Kind` is one of the kinds above; a refund given is entered as a positive amount and subtracted in the Summary. `Form Expected` is your note of which Form 1099 the payer is likely to send.
 
 **Vehicles** — one row per vehicle per year:
 
@@ -406,6 +434,8 @@ The columns map to Schedule C, Part IV (see [docs/irs-rules.md](docs/irs-rules.m
 The rest are empty unless they apply. `Meal Type` is `Business associate` or `Travel` and only on a meal; `Business Associates` says who a business meal was with. `Travel Destination`, `Travel Start` and `Travel End` (dates, as text like the others) are on travel and on meals eaten on a trip; changing an entry's category clears whatever no longer applies, so a stale associate or destination can't be left behind. `Vehicle` and the two odometer readings are on a trip only when you filled them in; a reading is a real number, and an empty cell means no reading (not 0). What each one is for is in [docs/irs-rules.md](docs/irs-rules.md).
 
 Dates and `Logged At`/`Edited At` are written as plain text (not Sheets' native date type) — deliberately, so the app can read its own data back byte-for-byte later regardless of your Sheets locale settings, rather than fighting Sheets' auto-formatting on every read. Amounts, miles and rates are the opposite: they are written as real numbers, never as text. Text like `1234.50` is read by Sheets in the spreadsheet's own locale, where a German or French Sheet takes the `.` for a thousands mark or the start of a date; a number means the same thing in every locale, and your Sheet shows it in its own format. Mileage amounts are rounded to the cent once per trip, and the Ledger's month totals and the year summary add up those same rounded cents, so all three always agree.
+
+Everything you type is written to the Sheet as literal text, too. Sheets reads what it's given as if it were typed, so a vendor called `7-11` would become a date, `=1+1` a formula, and `+Cafe` an error; an apostrophe in front (which Sheets doesn't store as part of the cell) makes it hold exactly what you entered.
 
 **Don't move the first columns.** Bizlog finds each value by its column position, so before it writes to a tab, or reads one for the Ledger, it checks the header row. Add your own columns to the right and sort or filter freely — those are fine. But if a Bizlog column has been moved, renamed or deleted, nothing is written or read, and the entry's page (or the Ledger) names the column that's wrong — better a clear message than an amount quietly landing under _Notes_. Put the header back (undo in the Sheet works) and tap **Retry now**. A Sheet from an earlier Bizlog that simply lacks the newest header cells (the meal, travel, vehicle and odometer columns, say) gets them added automatically the next time Bizlog writes to it; nothing in the rows changes. If you'd already put a column of your own in the place a new one goes, the new columns are inserted ahead of yours, which move one step right with their data and formulas — nothing of yours is written over. Editing older rows that predate `Entry ID` still works, just without the extra safety check described below.
 
@@ -457,6 +487,7 @@ pnpm dev               # http://localhost:5173/bizlog/
 | `pnpm lint` / `pnpm format`        | ESLint (with `eslint-plugin-solid`) / Prettier (`format:check` verifies without writing).                                                    |
 | `pnpm test`                        | Unit tests, using Node's built-in runner — no extra dependencies.                                                                            |
 | `pnpm size`                        | After a build: fails if the first load (what the home screen downloads before it appears) is over its 100 KB gzipped budget.                 |
+| `pnpm rules:check`                 | Lists any IRS figure in `src/lib/rules.js` not re-verified within a year (a yearly workflow runs it and opens one issue).                    |
 | `pnpm check`                       | Everything CI runs, in order: lint, format check, tests, build, size. Run it before pushing.                                                 |
 
 ### Testing on a phone while you iterate
@@ -519,6 +550,11 @@ src/
 │  ├─ CrashNotice.jsx      # What replaces a screen that threw, and what's still safe
 │  ├─ LazyScreen.jsx       # Loads a screen from its own file when first opened (retries, unlike Solid's lazy)
 │  ├─ VehicleForm.jsx      # A vehicle's Part IV details for a year, each question explained
+│  ├─ IncomeForm.jsx       # Logging and editing a payment received, each field explained
+│  ├─ ModulePicker.jsx     # Which parts of Bizlog a business uses, as checkboxes
+│  ├─ ModulesSheet.jsx     # Changing what a business tracks
+│  ├─ ClockNotice.jsx      # Says so when this device's clock is well off Google's
+│  ├─ entry-forms.js       # Which form edits which kind of entry
 │  ├─ UpdateBanner.jsx     # "A new version is ready", applied when the person chooses
 │  └─ Toast.jsx            # Toast notification host (persistent live region)
 ├─ lib/
@@ -537,6 +573,11 @@ src/
 │  ├─ receipts.js          # Which expenses need a receipt, and the "no receipt, here's why" exception
 │  ├─ expense-details.js   # What the IRS asks about a meal, a business gift and a trip away from home; what's still missing (pure, tested)
 │  ├─ mileage-log.js       # Odometer readings, vehicles, and the year's mileage records (pure, tested)
+│  ├─ entry-types.js       # The kinds of entry (expense, trip, income): tab, noun, icon, folder — one table, no "else it's a trip"
+│  ├─ income.js            # Income kinds on Schedule C's lines, and how each counts (pure, tested)
+│  ├─ modules.js           # What a business tracks, and what's offered because of it (pure, tested)
+│  ├─ rules.js             # The IRS thresholds and limits, each with its source and the date it was last verified
+│  ├─ clock.js             # Measures this device's clock against Google's from each response (pure, tested)
 │  ├─ vehicles.js          # The vehicle names used before, remembered on the device
 │  ├─ vehicle-records.js   # Schedule C, Part IV: one row per vehicle per year, and what's still missing (pure, tested)
 │  ├─ vehicle-store.js     # Reading and writing those rows, safe against a row moved or changed in the Sheet
@@ -568,7 +609,9 @@ src/
 
 `test/` holds unit tests for the pure logic — the cases where a mistake is silent rather than loud. The most important pin the **row builders, the header lists, and the Ledger's parsers to one column layout** (a drift among those three files would quietly shift data into the wrong column), plus the write-to-Sheets-and-read-back round trip, the evidence filename rules, the mileage-rate table's effective dates, numeric-input sanitizing, and the month totals. They were also checked the other way around: each of those bugs was deliberately re-introduced to confirm a test fails. Also covered: the retry and backoff policy (what is retried, what never is, and how long it waits), the header check, whole-cent money maths, locale formatting and decimal-comma input, drafts, the receipt exception, and the PDF report's text in several locales.
 
-The flows that need a browser and Google — offline sync, the Ledger's edit and delete path — aren't in the automated suite; they were exercised by hand against mocked API responses, and an end-to-end test of them is the main gap. GitHub Actions runs `pnpm check`'s steps on every pull request and branch push (`.github/workflows/ci.yml`), on the oldest Node the app supports (24) and the one it's developed on (26), and the deploy workflow runs lint and tests before building and checks the size budget after, so a failing commit can't be published. Nothing updates dependencies automatically: run `pnpm outdated` now and then and bump them yourself, and keep an eye on the action versions in `.github/workflows/`.
+The offline queue has end-to-end tests against an in-memory IndexedDB and a stand-in for Google (an entry going to the right tab, a failed send waiting and retrying, a lost response not adding a row twice), as do the lazily-made tabs and the vehicle records. What isn't covered is the browser itself and real Google: offline sync in a real browser, token expiry mid-upload, and the Ledger's edit and delete path against the real API. They were exercised by hand against mocked API responses, and an end-to-end browser suite is the main gap. GitHub Actions runs `pnpm check`'s steps on every pull request and branch push (`.github/workflows/ci.yml`), on the oldest Node the app supports (24) and the one it's developed on (26), and the deploy workflow runs lint and tests before building and checks the size budget after, so a failing commit can't be published. ESLint covers the `.jsx` components as well as the `.js` files (the config names both, because an unnamed file type is silently skipped). Nothing updates dependencies automatically: run `pnpm outdated` now and then and bump them yourself, and keep an eye on the action versions in `.github/workflows/`.
+
+A separate workflow (`.github/workflows/rules-review.yml`) runs once a year, in November when the IRS publishes the next year's adjustments, and opens a single issue listing any figure in `src/lib/rules.js` not re-verified in the last twelve months. It never opens a pull request.
 
 ---
 
@@ -577,6 +620,7 @@ The flows that need a browser and Google — offline sync, the Ledger's edit and
 Everything that's likely to differ between businesses or people lives in a few small files, not scattered through the UI code:
 
 - **Expense categories** — [`src/lib/categories.js`](src/lib/categories.js), with the Schedule C line each usually lands on. The meal and trip questions are in [`src/lib/expense-details.js`](src/lib/expense-details.js)
+- **IRS thresholds and limits** — [`src/lib/rules.js`](src/lib/rules.js): the $75 receipt line, the $25 gift limit, the 1099 thresholds and the rest, each with its source and the date it was last checked. Nothing else writes a number inline, so changing one changes the code and the text people read together.
 - **Mileage rate table** — [`src/lib/mileage-rate.js`](src/lib/mileage-rate.js). It's kept current by `pnpm update-mileage-rates`, which reads the IRS's published table (the IRS site can't be read from a browser, so it's done at build time), and by a scheduled workflow ([`mileage-rates.yml`](.github/workflows/mileage-rates.yml)) that runs it weekly and opens a pull request when the rates change — turn on _Allow GitHub Actions to create and approve pull requests_ in the repo's Actions settings for it. You can still add a `{ from, rate }` row by hand.
 - **Colors and layout tokens** — CSS custom properties at the top of [`src/styles/app.css`](src/styles/app.css)
 - **App name/icons** — `public/icons/`, `public/favicon.svg`, and the `manifest` block in [`vite.config.js`](vite.config.js)
@@ -607,7 +651,8 @@ Everything that's likely to differ between businesses or people lives in a few s
 - **The words are English; the formats are yours.** Dates, times and numbers follow the browser's language (German `1.234,50`, a 24-hour clock, and so on), and you can type a decimal comma where your keyboard has one. The labels and messages aren't translated, and amounts stay US dollars. The PDF report uses your formats where its built-in font can draw them (Western European languages) and US formats otherwise.
 - **Testing-status sign-in expires weekly.** Until the OAuth app is approved by Google, expect to sign in again about every 7 days (see [Getting your app approved by Google](#getting-your-app-approved-by-google)).
 - **One Google account at a time.** Sign out in Configuration to switch accounts.
-- **Not everything the IRS has a rule for.** Bizlog doesn't model actual-expense vehicle deductions (depreciation, a business-use percentage), the standard meal allowance, depreciation or Section 179 (it points out purchases they may apply to), the 80% rate for DOT hours-of-service workers, or the home-office deduction. It doesn't track income. [docs/irs-rules.md](docs/irs-rules.md) lists what's unsettled.
+- **Not everything the IRS has a rule for.** Bizlog doesn't model actual-expense vehicle deductions (depreciation, a business-use percentage), the standard meal allowance, cost of goods sold, or the home-office deduction; it points out purchases that depreciation or Section 179 may apply to, but doesn't depreciate them. The profit figure is income less deductible expenses and mileage, before any of those. [docs/irs-rules.md](docs/irs-rules.md) lists what's unsettled.
+- **Income has no attachments, and no stored totals.** Keep invoices and 1099s where you already do. What's logged is what the Summary adds up; Bizlog can't know about money it wasn't told of.
 - **Vehicle details live only in the Sheet.** Unlike receipts, they aren't backed up on the device: if a Sheet is lost for good and rebuilt, the entries come back but the Vehicles tab starts empty and the details are entered again. Version history in Google Sheets can restore an earlier copy.
 
 ---

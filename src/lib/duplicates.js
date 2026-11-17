@@ -109,14 +109,16 @@ const NEAR_DAYS = 3
 export function findDuplicates(candidate, known, { fileMatches = new Set(), excludeId } = {}) {
   const pool = known.filter((k) => k.type === candidate.type && k.id !== excludeId)
   const isTrip = candidate.type === 'mileage'
+  const isExpense = candidate.type === 'expense'
 
   // Entries that look like this one on the other fields, ignoring the date:
-  // a person who buys the same thing all the time has many.
+  // a person who buys the same thing all the time — or is paid the same
+  // retainer every month — has many. The name to compare is the vendor, or the
+  // payer.
   const alike = (a, b) =>
     isTrip
       ? routeMatch(a.fields, b.fields) >= MATCH && sameDistance(a.fields.miles, b.fields.miles)
-      : similarity(a.fields.vendor, b.fields.vendor) >= MATCH &&
-        sameAmount(a.fields.amount, b.fields.amount)
+      : similarity(nameOf(a), nameOf(b)) >= MATCH && sameAmount(a.fields.amount, b.fields.amount)
 
   const otherDays = new Set(
     pool
@@ -138,7 +140,7 @@ export function findDuplicates(candidate, known, { fileMatches = new Set(), excl
     } else if (
       // Same amount, same day, and a vendor that's plausibly the same place
       // written differently.
-      !isTrip &&
+      isExpense &&
       days === 0 &&
       sameAmount(candidate.fields.amount, k.fields.amount) &&
       similarity(candidate.fields.vendor, k.fields.vendor) >= SAME_PLACE
@@ -154,6 +156,10 @@ export function findDuplicates(candidate, known, { fileMatches = new Set(), excl
     (a, b) => a.days - b.days || String(b.entry.loggedAt).localeCompare(String(a.entry.loggedAt)),
   )
 }
+
+// Whose name an entry carries: the vendor an expense was paid to, or the payer
+// of income. (Trips have a route instead.)
+const nameOf = (entry) => (entry.type === 'income' ? entry.fields.payer : entry.fields.vendor)
 
 const samePurpose = (a, b) =>
   a.type === 'mileage'

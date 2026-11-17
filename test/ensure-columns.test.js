@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 mock.module(new URL('../src/lib/google-auth.js', import.meta.url).href, {
   exports: { getAccessToken: async () => 'token' },
 })
-const { EXPENSE_HEADERS, MILEAGE_HEADERS, fetchColumn } = await import('../src/lib/google-api.js')
+const { EXPENSE_HEADERS, INCOME_HEADERS, MILEAGE_HEADERS, fetchColumn } =
+  await import('../src/lib/google-api.js')
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -90,4 +91,93 @@ test('a column of an earlier release that has been moved still stops everything,
   await assert.rejects(() => fetchColumn('sheet-e', 'Expenses', 9), /columns don't match/)
   assert.equal(batches(calls).length, 0)
   assert.equal(headerWrites(calls).length, 0)
+})
+
+// --- tabs made the first time they're used (Income, Vehicles) ------------------
+
+// A Sheet that really keeps its tabs: reading a tab that isn't there fails the
+// way Google's does, and adding one makes it exist.
+function fakeSheetWithTabs(initial) {
+  const tabs = new Map(initial.map((t, i) => [t, { id: 10 + i, header: null }]))
+  const calls = []
+  const reply = (body, status = 200) => new Response(JSON.stringify(body), { status })
+  globalThis.fetch = async (url, opts = {}) => {
+    const method = opts.method || 'GET'
+    const body = opts.body ? JSON.parse(opts.body) : null
+    calls.push({ method, url, body })
+    if (url.includes('/values/')) {
+      const range = decodeURIComponent(url.split('/values/')[1].split('?')[0])
+      const tab = range.split('!')[0]
+      if (!tabs.has(tab)) {
+        return reply({ error: { message: `Unable to parse range: ${range}` } }, 400)
+      }
+      if (method === 'PUT') {
+        tabs.get(tab).header = body.values[0]
+        return reply({})
+      }
+      if (/^[A-Za-z]+!1:1$/.test(range)) {
+        const header = tabs.get(tab).header
+        return reply({ values: header ? [header] : [] })
+      }
+      return reply({ values: [] })
+    }
+    if (url.includes(':batchUpdate')) {
+      for (const r of body.requests) {
+        if (r.addSheet) {
+          tabs.set(r.addSheet.properties.title, { id: 99, header: null })
+        }
+      }
+      return reply({})
+    }
+    if (url.includes('sheets.googleapis.com')) {
+      return reply({
+        sheets: [...tabs].map(([title, t]) => ({ properties: { title, sheetId: t.id } })),
+      })
+    }
+    return reply({})
+  }
+  return { tabs, calls }
+}
+
+const addedTabs = (calls) =>
+  calls
+    .filter((c) => c.url.includes(':batchUpdate'))
+    .flatMap((c) => c.body.requests)
+    .filter((r) => r.addSheet)
+    .map((r) => r.addSheet.properties.title)
+
+test('the Income tab is made, with its headers, the first time it is used', async () => {
+  const { tabs, calls } = fakeSheetWithTabs(['Expenses', 'Mileage'])
+  await fetchColumn('sheet-f', 'Income', 9)
+  assert.deepEqual(addedTabs(calls), ['Income'])
+  assert.deepEqual(tabs.get('Income').header, INCOME_HEADERS)
+})
+
+test('using the Income tab again does not make it a second time', async () => {
+  const { calls } = fakeSheetWithTabs(['Expenses', 'Mileage'])
+  await fetchColumn('sheet-g', 'Income', 9)
+  await fetchColumn('sheet-g', 'Income', 9)
+  assert.deepEqual(addedTabs(calls), ['Income'])
+})
+
+test('an Income tab that someone else made a moment ago, with no headers yet, gets them', async () => {
+  const { tabs, calls } = fakeSheetWithTabs(['Expenses', 'Mileage', 'Income'])
+  await fetchColumn('sheet-h', 'Income', 9)
+  assert.deepEqual(addedTabs(calls), [], 'it is there, so it is not added')
+  assert.deepEqual(tabs.get('Income').header, INCOME_HEADERS)
+})
+
+test('an Income tab with headers is left exactly as it is', async () => {
+  const { tabs, calls } = fakeSheetWithTabs(['Expenses', 'Mileage', 'Income'])
+  tabs.get('Income').header = [...INCOME_HEADERS, 'My own column']
+  await fetchColumn('sheet-i', 'Income', 9)
+  assert.deepEqual(addedTabs(calls), [])
+  assert.equal(calls.filter((c) => c.method === 'PUT').length, 0)
+})
+
+test('reading a tab every business has adds nothing', async () => {
+  const { tabs, calls } = fakeSheetWithTabs(['Expenses', 'Mileage'])
+  tabs.get('Expenses').header = EXPENSE_HEADERS
+  await fetchColumn('sheet-j', 'Expenses', 9)
+  assert.deepEqual(addedTabs(calls), [])
 })

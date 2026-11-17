@@ -1,0 +1,45 @@
+name: Review IRS figures
+
+# The thresholds and limits Bizlog relies on (src/lib/rules.js) each carry the
+# date somebody last checked them against the IRS. The IRS reissues its
+# publications and adjusts figures every year, so once a year, in November when
+# the next year's adjustments are published, this lists any that haven't been
+# re-verified in the last twelve months and opens a single issue — never a
+# pull request. Run it by hand from the Actions tab at any time.
+on:
+  schedule:
+    - cron: '0 14 1 11 *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: List the figures that need checking
+        id: stale
+        run: |
+          set +e
+          node scripts/check-rules.js > stale.md
+          echo "stale=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Open an issue
+        if: steps.stale.outputs.stale == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Re-verify the IRS figures in src/lib/rules.js ($(date +%Y))"
+          if gh issue list --state open --search "$title in:title" --json number --jq 'length' | grep -qv '^0$'; then
+            echo "An issue for this year is already open."
+          else
+            gh issue create --title "$title" --body-file stale.md
+          fi

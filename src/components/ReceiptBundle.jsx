@@ -1,3 +1,4 @@
+import { titleOf } from '../lib/entry-types.js'
 import { createSignal, For, Show, onCleanup } from 'solid-js'
 import Icon from './Icon.jsx'
 import { online, state, showToast } from '../lib/store.js'
@@ -219,7 +220,7 @@ export default function ReceiptBundle(props) {
                   .missing.slice(0, 3)
                   .map(
                     (m) =>
-                      `${m.entry.type === 'expense' ? m.entry.fields.vendor : 'a trip'} (${m.reason})`,
+                      `${m.entry.type === 'mileage' ? 'a trip' : titleOf(m.entry)} (${m.reason})`,
                   )
                   .join('; ')}
                 {plan().missing.length > 3 ? '…' : ''}

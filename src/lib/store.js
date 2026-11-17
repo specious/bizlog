@@ -45,6 +45,9 @@ export const [syncRunning, setSyncRunning] = createSignal(false)
 // including the ones that stopped before sending anything (and why).
 export const [lastAttempt, setLastAttempt] = createSignal(null)
 export const [toast, setToast] = createSignal(null)
+// How far this device's clock is behind Google's, in ms, from the latest response
+// (negative when ahead), or null before any — see clock.js.
+export const [clockSkew, setClockSkew] = createSignal(null)
 // What the last look at each business's Drive files found, by business id:
 // { checkedAt, checks, tabs, diagnosis } — see storage-health.js. A business
 // with no entry hasn't been looked at yet this session.

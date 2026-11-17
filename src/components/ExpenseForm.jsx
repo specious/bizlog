@@ -11,6 +11,7 @@ import DraftNotice from './DraftNotice.jsx'
 import NoReceiptReason from './NoReceiptReason.jsx'
 import Icon from './Icon.jsx'
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, categoryTip } from '../lib/categories.js'
+import { RULES, usd } from '../lib/rules.js'
 import { formatMoney, todayISO } from '../lib/format.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { localFilesOf } from '../lib/entry-files.js'
@@ -516,8 +517,9 @@ export default function ExpenseForm(props) {
               hint={
                 <InfoHint title="records for gifts" href="https://www.irs.gov/publications/p463">
                   For a business gift the IRS asks for what it cost, the date, what it was, why you
-                  gave it, and who it was for. Only $25 per person per year is deductible, so who
-                  matters: Bizlog adds up each person’s gifts and counts the first $25.
+                  gave it, and who it was for. Only {usd(RULES.giftLimitCents.value)} per person per
+                  year is deductible, so who matters: Bizlog adds up each person’s gifts and counts
+                  the first {usd(RULES.giftLimitCents.value)}.
                 </InfoHint>
               }
             >
@@ -724,9 +726,9 @@ export default function ExpenseForm(props) {
               hint={
                 <InfoHint title="receipt requirements" href="https://www.irs.gov/publications/p463">
                   Documentary evidence (a receipt) is required for lodging of any amount, and for
-                  other expenses of $75 or more. Below that, a contemporaneous note is generally
-                  sufficient on its own — but a photo helps most exactly where a formal receipt is
-                  least likely: cash or private-party purchases.
+                  other expenses of {usd(RULES.receiptThresholdCents.value)} or more. Below that, a
+                  contemporaneous note is generally sufficient on its own — but a photo helps most
+                  exactly where a formal receipt is least likely: cash or private-party purchases.
                 </InfoHint>
               }
             />

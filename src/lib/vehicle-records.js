@@ -1,4 +1,4 @@
-import { entryCellText } from './entry-format.js'
+import { entryCellText, textCell } from './entry-format.js'
 
 //
 // What Schedule C, Part IV asks about a vehicle, kept one row per vehicle per
@@ -78,7 +78,7 @@ export const sameVehicleName = (a, b) => text(a).toLowerCase() === text(b).toLow
 export function buildVehicleRow(fields, entryId, loggedAt, editedAt = '') {
   const row = new Array(VEHICLE_COLUMNS).fill('')
   row[COL.year] = Number(fields.year)
-  row[COL.vehicle] = text(fields.vehicle)
+  row[COL.vehicle] = textCell(text(fields.vehicle))
   row[COL.placedInService] = fields.placedInService ? `'${fields.placedInService}` : ''
   row[COL.odometerStart] = numberOrBlank(fields.odometerStart)
   row[COL.odometerEnd] = numberOrBlank(fields.odometerEnd)
@@ -87,7 +87,7 @@ export function buildVehicleRow(fields, entryId, loggedAt, editedAt = '') {
   row[COL.otherVehicle] = fields.otherVehicle || ''
   row[COL.hasEvidence] = fields.hasEvidence || ''
   row[COL.evidenceWritten] = fields.hasEvidence === YES ? fields.evidenceWritten || '' : ''
-  row[COL.notes] = text(fields.notes)
+  row[COL.notes] = textCell(text(fields.notes))
   row[COL.loggedAt] = `'${loggedAt}`
   row[COL.entryId] = entryCellText(entryId)
   row[COL.editedAt] = editedAt ? `'${editedAt}` : ''

@@ -202,3 +202,66 @@ test('a vehicle with its Part IV record, and one with none, both make it into th
   })
   assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
 })
+
+test('a business that only tracks mileage gets a report without the expense sections', async () => {
+  const trip = {
+    type: 'mileage',
+    id: 'tripid05',
+    loggedAt: '2026-02-02T00:00:00Z',
+    fields: { date: '2026-02-02', from: 'a', to: 'b', miles: 100, rate: 0.7 },
+  }
+  const summary = summarize([trip], 2026)
+  const items = itemize([trip], 2026)
+  const generatedAt = new Date('2027-01-15T12:00:00Z')
+  const all = await buildSummaryPdf({ business: { name: 'Acme' }, summary, items, generatedAt })
+  const mileageOnly = await buildSummaryPdf({
+    business: { name: 'Acme' },
+    summary,
+    items,
+    generatedAt,
+    show: { expenses: false, mileage: true },
+  })
+  assert.equal(new TextDecoder().decode(mileageOnly.slice(0, 5)), '%PDF-')
+  const text = async (bytes) => {
+    const doc = await PDFDocument.load(bytes)
+    return doc.getPageCount()
+  }
+  assert.ok((await text(mileageOnly)) >= 2)
+  assert.ok(mileageOnly.length < all.length, 'the expense table and tiles are left out')
+})
+
+test('a year with income, and spending, makes a report with the income and profit', async () => {
+  const entries = [
+    {
+      type: 'income',
+      id: 'inc00001',
+      loggedAt: '2026-03-01T10:00:00Z',
+      fields: {
+        date: '2026-03-01',
+        payer: 'Acme Corp',
+        amount: 1500,
+        kind: 'Client or customer payment',
+        receivedVia: 'Bank transfer',
+        form: '1099-NEC',
+        description: 'March retainer',
+      },
+    },
+    {
+      type: 'income',
+      id: 'inc00002',
+      loggedAt: '2026-03-02T10:00:00Z',
+      fields: {
+        date: '2026-03-02',
+        payer: 'DoorDash',
+        amount: 200,
+        kind: 'Platform earnings',
+        form: '1099-K',
+      },
+    },
+    expense(1),
+  ]
+  const bytes = await build(entries)
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
+  const doc = await PDFDocument.load(bytes)
+  assert.ok(doc.getPageCount() >= 2)
+})

@@ -77,3 +77,32 @@ test('the month label follows the locale', async () => {
     setLocale('en-US')
   }
 })
+
+const income = (date, amount, kind = 'Client or customer payment') => ({
+  type: 'income',
+  fields: { date, amount, kind },
+})
+
+test('income is totalled apart from spending, and a refund given is taken off it', () => {
+  const [group] = groupByMonth([
+    expense('2026-11-04', 40),
+    income('2026-11-05', 500),
+    income('2026-11-06', 25, 'Other business income'),
+    income('2026-11-07', 100, 'Refund or return given'),
+  ])
+  assert.equal(group.totalAmount, 40, 'income is not spending')
+  assert.equal(group.incomeAmount, 425) // 500 + 25 - 100
+  assert.equal(group.totalMiles, 0)
+})
+
+test('income marked for deletion is left out, like any other entry', () => {
+  const [group] = groupByMonth([income('2026-11-05', 500)], () => true)
+  assert.equal(group.incomeAmount, 0)
+})
+
+test('an entry of a type nobody registered is refused, not counted as a trip', () => {
+  assert.throws(
+    () => groupByMonth([{ type: 'mystery', fields: { date: '2026-11-05' } }]),
+    /Unknown entry type/,
+  )
+})

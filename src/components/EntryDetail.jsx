@@ -1,3 +1,5 @@
+import { iconClassOf, iconOf, labelOf, tabOf, titleOf } from '../lib/entry-types.js'
+import { incomeLine } from '../lib/income.js'
 import { createSignal, createEffect, onCleanup, untrack, For, Show } from 'solid-js'
 import { unwrap } from 'solid-js/store'
 import Sheet from './Sheet.jsx'
@@ -58,31 +60,41 @@ function odometerRange(f) {
 function fieldRows(item) {
   const f = item.fields
   const rows =
-    item.type === 'expense'
+    item.type === 'income'
       ? [
           ['Date', formatDateShort(f.date)],
-          ['Category', f.category],
-          ['Paid with', f.paymentMethod],
-          ['Purpose', f.description],
-          ['Kind of meal', f.mealType === 'Travel' ? 'Away from home overnight' : f.mealType],
-          ['With', f.businessAssociates],
-          ['Trip to', f.travelDestination],
-          ['Trip dates', tripDates(f)],
-          ['No receipt', f.noReceiptReason],
+          ['Kind', f.kind],
+          ['Schedule C line', incomeLine(f.kind) ? `Line ${incomeLine(f.kind)}` : ''],
+          ['Received by', f.receivedVia],
+          ['Form expected', f.form],
+          ['For', f.description],
           ['Notes', f.notes],
         ]
-      : [
-          ['Date', formatDateShort(f.date)],
-          ['From', f.from],
-          ['To', f.to],
-          ['Purpose', f.purpose],
-          ['Distance', formatMiles(f.miles)],
-          ['Rate', formatRatePerMile(f.rate)],
-          ['Deduction', formatMoney(tripCents(f) / 100)],
-          ['Vehicle', f.vehicle],
-          ['Odometer', odometerRange(f)],
-          ['Notes', f.notes],
-        ]
+      : item.type === 'expense'
+        ? [
+            ['Date', formatDateShort(f.date)],
+            ['Category', f.category],
+            ['Paid with', f.paymentMethod],
+            ['Purpose', f.description],
+            ['Kind of meal', f.mealType === 'Travel' ? 'Away from home overnight' : f.mealType],
+            ['With', f.businessAssociates],
+            ['Trip to', f.travelDestination],
+            ['Trip dates', tripDates(f)],
+            ['No receipt', f.noReceiptReason],
+            ['Notes', f.notes],
+          ]
+        : [
+            ['Date', formatDateShort(f.date)],
+            ['From', f.from],
+            ['To', f.to],
+            ['Purpose', f.purpose],
+            ['Distance', formatMiles(f.miles)],
+            ['Rate', formatRatePerMile(f.rate)],
+            ['Deduction', formatMoney(tripCents(f) / 100)],
+            ['Vehicle', f.vehicle],
+            ['Odometer', odometerRange(f)],
+            ['Notes', f.notes],
+          ]
   return rows.filter(([, value]) => value)
 }
 
@@ -181,7 +193,7 @@ export default function EntryDetail(props) {
 
   const found = () => (lookup().phase === 'found' ? lookup() : null)
   const evidenceUrl = () => found()?.entry.evidenceUrl || item().evidenceUrl
-  const tabName = () => (item().type === 'expense' ? 'Expenses' : 'Mileage')
+  const tabName = () => tabOf(item().type)
   const rowHref = () =>
     sheetUrl(props.business.spreadsheetId, {
       gid: found()?.gid ?? cachedTabGid(props.business.spreadsheetId, tabName()),
@@ -288,23 +300,22 @@ export default function EntryDetail(props) {
     props.onDeleted({ queued: false })
   }
 
-  const title = () =>
-    item().type === 'expense' ? item().fields.vendor : `${item().fields.from} → ${item().fields.to}`
+  const title = () => titleOf(item())
 
   return (
-    <Sheet title={item().type === 'expense' ? 'Expense' : 'Mileage trip'} onClose={props.onClose}>
+    <Sheet title={labelOf(item().type)} onClose={props.onClose}>
       <header class="detail-hero">
-        <span class={`entry-icon ${item().type === 'expense' ? '' : 'entry-icon-trip'}`}>
-          <Icon name={item().type === 'expense' ? 'expense' : 'trip'} />
+        <span class={`entry-icon ${iconClassOf(item().type)}`}>
+          <Icon name={iconOf(item().type)} />
         </span>
         <div class="detail-hero-main">
           <strong>{title()}</strong>
           <span>{formatDateShort(item().fields.date)}</span>
         </div>
         <span class="detail-amount">
-          {item().type === 'expense'
-            ? formatMoney(item().fields.amount)
-            : formatMiles(item().fields.miles)}
+          {item().type === 'mileage'
+            ? formatMiles(item().fields.miles)
+            : formatMoney(item().fields.amount)}
         </span>
       </header>
 

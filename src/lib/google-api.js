@@ -1,6 +1,7 @@
 import { getAccessToken } from './google-auth.js'
 import { makeId } from './id.js'
 import { classifyFailure, fetchWithRetry } from './retry.js'
+import { noteServerDate } from './clock.js'
 import { checkHeaders, SheetColumnsError } from './sheet-schema.js'
 import { VEHICLE_HEADERS } from './vehicle-records.js'
 
@@ -49,6 +50,22 @@ export const MILEAGE_HEADERS = [
   'Odometer End',
 ]
 
+// What was received, from whom, and what the payer is expected to report it on
+// (see income.js). No Receipt/Evidence column: income takes no files.
+export const INCOME_HEADERS = [
+  'Date',
+  'Payer',
+  'Amount',
+  'Kind',
+  'Received Via',
+  'Form Expected',
+  'Description',
+  'Notes',
+  'Logged At',
+  'Entry ID',
+  'Edited At',
+]
+
 const REQUEST_TIMEOUT_MS = 30000
 const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder'
 export const EXPENSES_FOLDER_NAME = 'Expenses'
@@ -75,11 +92,15 @@ function attempt(url, fetchOptions, timeoutMs) {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
     try {
-      return await fetch(url, {
+      const sentAt = Date.now()
+      const response = await fetch(url, {
         ...fetchOptions,
         headers: { ...(fetchOptions.headers || {}), Authorization: `Bearer ${token}` },
         signal: controller.signal,
       })
+      // Google's time, from the response, against this device's (see clock.js).
+      noteServerDate(sentAt, Date.now(), response)
+      return response
     } catch (err) {
       if (err.name === 'AbortError') {
         throw Object.assign(
@@ -184,11 +205,11 @@ export async function createSpreadsheet(title) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       properties: { title },
-      sheets: TABS.map((tab) => ({ properties: { title: tab.title } })),
+      sheets: ALWAYS_TABS().map((tab) => ({ properties: { title: tab.title } })),
     }),
   })
   try {
-    await Promise.all(TABS.map((tab) => writeTabHeaders(data.spreadsheetId, tab)))
+    await Promise.all(ALWAYS_TABS().map((tab) => writeTabHeaders(data.spreadsheetId, tab)))
   } catch (err) {
     // The caller never gets the id of a Sheet that throws here, so nobody
     // else could remove it — it'd sit in the Drive root with empty tabs.
@@ -203,16 +224,28 @@ export async function createSpreadsheet(title) {
 // had (see sheet-schema.js): a Sheet with just those still gets the newer ones.
 // `settled` is how many columns the release before this one wrote: past that,
 // anything in the way is the person's own and is made room for.
+// The tabs every business has from the start; the lazy ones come later, if used.
+const ALWAYS_TABS = () => TABS.filter((tab) => !tab.lazy)
+
 const TABS = [
   { title: 'Expenses', headers: EXPENSE_HEADERS, required: 8, settled: 12 },
   { title: 'Mileage', headers: MILEAGE_HEADERS, required: 9, settled: 12 },
-  // Added later and made on first use in a Sheet that predates it (see
-  // ensureVehiclesTab); a new business has it from the start.
+  // Tabs for the parts of Bizlog a business turns on later (see modules.js): made
+  // the first time they're read or written, so a business that never uses one
+  // never has the tab (see ensureTabReady).
   {
     title: 'Vehicles',
     headers: VEHICLE_HEADERS,
     required: VEHICLE_HEADERS.length,
     settled: VEHICLE_HEADERS.length,
+    lazy: true,
+  },
+  {
+    title: 'Income',
+    headers: INCOME_HEADERS,
+    required: INCOME_HEADERS.length,
+    settled: INCOME_HEADERS.length,
+    lazy: true,
   },
 ]
 
@@ -237,6 +270,8 @@ export function ensureColumns(spreadsheetId, tabName) {
   if (columnsChecking.has(key)) return columnsChecking.get(key)
 
   const run = (async () => {
+    // A tab made on first use is made before its header is read.
+    if (tab.lazy) await ensureTabReady(spreadsheetId, tabName)
     const [first = []] = await getValues(spreadsheetId, `${tabName}!1:1`)
     const result = checkHeaders(first, tab.headers, tab.required, tab.settled)
     if (result.status === 'mismatch') throw new SheetColumnsError(tabName, result.problems)
@@ -302,8 +337,10 @@ function writeTabHeaders(spreadsheetId, tab) {
 // that exists is left alone, whatever's in it.
 export async function ensureTabs(spreadsheetId, titles = null) {
   const have = Object.keys(await getTabSheetIds(spreadsheetId))
+  // Asked for by name, any tab; otherwise just the ones every business has —
+  // putting back what was lost doesn't invent tabs for parts never used.
   const missing = TABS.filter(
-    (tab) => !have.includes(tab.title) && (!titles || titles.includes(tab.title)),
+    (tab) => !have.includes(tab.title) && (titles ? titles.includes(tab.title) : !tab.lazy),
   )
   if (missing.length === 0) return []
   await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
@@ -318,24 +355,32 @@ export async function ensureTabs(spreadsheetId, titles = null) {
 }
 
 //
-// Makes sure a Sheet has its Vehicles tab, with headers, before it's used: a
-// Sheet made before the tab existed gets it the first time a vehicle record is
-// read or written. Safe to call every time, and when another device is adding
+// Makes sure a Sheet has one of the tabs made on first use (Vehicles, Income),
+// with headers, before it's used: a Sheet made before the tab existed — or by
+// a business that hasn't used it yet — gets it the first time it's read or written. Safe to call every time, and when another device is adding
 // it at the same moment: a tab that turns up in the meantime is used as it is,
 // and one that exists with an empty first row gets its headers.
 //
-export async function ensureVehiclesTab(spreadsheetId) {
-  const vehicles = TABS.find((tab) => tab.title === 'Vehicles')
+export async function ensureTabReady(spreadsheetId, title) {
+  const tab = TABS.find((t) => t.title === title)
+  if (!tab) throw new Error(`Unknown tab "${title}"`)
   try {
-    await ensureTabs(spreadsheetId, ['Vehicles'])
+    await ensureTabs(spreadsheetId, [title])
   } catch (err) {
     const have = Object.keys(await getTabSheetIds(spreadsheetId))
-    if (!have.includes('Vehicles')) throw err
+    if (!have.includes(title)) throw err
   }
-  const [first = []] = await getValues(spreadsheetId, 'Vehicles!1:1')
+  const [first = []] = await getValues(spreadsheetId, `${title}!1:1`)
   if (first.every((cell) => String(cell ?? '').trim() === '')) {
-    await writeTabHeaders(spreadsheetId, vehicles)
+    await writeTabHeaders(spreadsheetId, tab)
   }
+}
+
+export const ensureVehiclesTab = (spreadsheetId) => ensureTabReady(spreadsheetId, 'Vehicles')
+
+// Whether a Sheet has a tab of this name, without making it.
+export async function tabExists(spreadsheetId, title) {
+  return title in (await getTabSheetIds(spreadsheetId))
 }
 
 //

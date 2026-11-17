@@ -2,7 +2,7 @@
 
 Bizlog is built around the records a US sole proprietor (Schedule C filer) is asked to keep for expenses, meals, travel and car use. This page is the working record of those rules: what each says, where it comes from, what Bizlog captures because of it, and what's still unsettled. It's here so anyone can check the app against the source and fix it.
 
-**This is not tax advice.** Bizlog guarantees nothing, and you are responsible for your own records and your own filing. A rule here can be out of date or misread; the sources are linked so you can check, and a tax professional can tell you how they apply to you.
+**This is not tax advice.** Bizlog guarantees nothing, and you are responsible for your own records and your own filing. A rule here can be out of date or misread. The figures the app itself relies on are in `src/lib/rules.js`, each with the date it was last checked, and a yearly workflow flags any that haven't been; the sources are linked so you can check, and a tax professional can tell you how they apply to you.
 
 _Last checked against the sources below: 12 November 2026._ The publications are reissued every year, so check the current edition. Corrections are welcome as issues or pull requests; a correction that cites a primary source is the most useful kind.
 
@@ -15,6 +15,7 @@ _Last checked against the sources below: 12 November 2026._ The publications are
 - [Contractors](#contractors)
 - [Equipment, repairs and large purchases](#equipment-repairs-and-large-purchases)
 - [Other categories worth a sentence](#other-categories-worth-a-sentence)
+- [Income](#income)
 - [Gig work](#gig-work)
 - [Income, self-employment tax and estimated tax](#income-self-employment-tax-and-estimated-tax)
 - [How long to keep records](#how-long-to-keep-records)
@@ -103,6 +104,17 @@ A sole proprietor or single-member LLC reporting on Schedule C (Form 1040): free
 | Amount, in general       | Log the business part of a partly personal expense, and tax and tip count as part of a meal's cost.                                                                                  | Pub. 463, ch. 2; IRS recordkeeping guidance |
 | Paid with                | The IRS suggests keeping business and personal spending apart; a statement alone doesn't prove a purpose.                                                                            | IRS recordkeeping guidance; Pub. 463, ch. 5 |
 
+## Income
+
+- **Schedule C, line 1, gross receipts or sales**, is "all income attributable to your trade or business from all sources": cash and tips as well as checks and payments through apps, with or without a Form 1099. Amounts properly shown on a Form 1099-NEC belong on line 1; if the box 1 total of your Forms 1099-NEC is more than line 1, a statement explaining the difference is attached. (Schedule C instructions, Part I and line 1.)
+- **Line 2, returns and allowances**, is what you gave back to customers who returned defective, damaged or unwanted products (or a reduction in price), entered as a positive number and subtracted. (Schedule C instructions, line 2.)
+- **Line 6, other business income**, is business income not reported elsewhere in Part I: interest on notes and accounts receivable, scrap sales, bad debts recovered, state fuel tax refunds, prizes and awards related to the business, and similar. (Schedule C instructions, line 6.)
+- **Form 1099-K** reports gross payments through a payment app or card processor. Box 1a isn't adjusted for fees, credits, refunds, shipping or discounts; the IRS says the person works out what's deductible from their own records. A 1099-K is required once gross payments exceed **$20,000** and there are more than **200 transactions** (the One Big Beautiful Bill Act reinstated that threshold), but the income is taxable whether or not you receive one. (IRS "What to do with Form 1099-K"; Instructions for Form 1099-K.)
+- **Tips** are income. The deduction for qualified tips, where it applies, is claimed on Schedule 1-A, not on Schedule C. (Schedule C instructions.)
+- **Line 3 and line 7.** Line 3 is line 1 less line 2; gross profit (line 5) takes cost of goods sold off line 3, and gross income (line 7) adds line 6. (Schedule C.)
+
+**In Bizlog.** **Add income** logs each payment: who paid, what kind, how it arrived, and which Form 1099 to expect. The kinds map onto the lines above (client payments, platform earnings, tips and sales to line 1; a refund given to line 2; other business income to line 6). The hint on the amount suggests logging earnings before a platform's fees, with the fees as an expense, because that is how a 1099-K is reported. The Summary shows income by kind and payer, totals what you expected on each form to compare with the forms that arrive, and works out gross income and a profit figure (income less deductible expenses and mileage). That figure is a worksheet number for a preparer: it takes off no cost of goods sold, depreciation or home office, and it isn't a tax calculation.
+
 ## Gig work
 
 - Gig income is taxable even if it's part-time, temporary or paid in cash, and even if you get no Form 1099. Ordinary and necessary business expenses are deductible, and business and personal costs have to be separated. Self-employed gig workers may need to make quarterly estimated payments and pay self-employment tax. (IRS Gig Economy Tax Center.)
@@ -112,7 +124,7 @@ A sole proprietor or single-member LLC reporting on Schedule C (Form 1040): free
 
 ## Income, self-employment tax and estimated tax
 
-Bizlog tracks what you spend, not what you earn, but the Summary's "What else the IRS expects" block reminds you of the rest of the picture:
+The Summary's "What else the IRS expects" block reminds you of the rest of the picture, beyond what Bizlog records:
 
 - **All income is reportable**, including part-time, cash and gig income with no Form 1099. (IRS Gig Economy Tax Center.)
 - **Self-employment tax** (Social Security and Medicare) generally applies when you net $400 or more from self-employment. (IRS gig-worker guidance.)
@@ -129,7 +141,7 @@ Generally **three years from the date you file** the return that uses them. Six 
 
 - It doesn't tell you what's deductible. It records what you tell it and says what the IRS asks for.
 - It doesn't compute or file anything. The Summary adds up what was logged, with the Schedule C line each category usually lands on, as a pointer for a tax professional.
-- It doesn't support actual-expense vehicle deductions (depreciation, a business-use percentage), the standard meal allowance, the 80% DOT rate, home-office deductions, or anything for employees or other entity types.
+- It doesn't support actual-expense vehicle deductions (depreciation, a business-use percentage), the standard meal allowance, the 80% DOT rate, cost of goods sold, home-office deductions, or anything for employees or other entity types.
 - It has no state-tax or non-US rules.
 
 ## Open questions
@@ -154,6 +166,7 @@ Things the sources don't settle, where Bizlog says what it can and leaves the re
 - [Am I required to file a Form 1099 or other information return?](https://www.irs.gov/businesses/small-businesses-self-employed/am-i-required-to-file-a-form-1099-or-other-information-return) and the [Form 1099-NEC FAQ](https://www.irs.gov/faqs/small-business-self-employed-other-business/form-1099-nec-independent-contractors/form-1099-nec-independent-contractors).
 - [Tangible property final regulations](https://www.irs.gov/businesses/small-businesses-self-employed/tangible-property-final-regulations) (the de minimis safe harbor) and [Publication 334](https://www.irs.gov/publications/p334).
 - [Simplified option for the home office deduction](https://www.irs.gov/businesses/small-businesses-self-employed/simplified-option-for-home-office-deduction) and [Publication 587](https://www.irs.gov/publications/p587).
+- [What to do with Form 1099-K](https://www.irs.gov/businesses/what-to-do-with-form-1099-k).
 - [Estimated tax](https://www.irs.gov/faqs/estimated-tax), [Underpayment of estimated tax by individuals penalty](https://www.irs.gov/payments/underpayment-of-estimated-tax-by-individuals-penalty), [Manage taxes for your gig work](https://www.irs.gov/businesses/small-businesses-self-employed/manage-taxes-for-your-gig-work), [Recordkeeping](https://www.irs.gov/businesses/small-businesses-self-employed/recordkeeping) and [How long should I keep records?](https://www.irs.gov/businesses/small-businesses-self-employed/how-long-should-i-keep-records).
 
 These were read on the IRS and Cornell LII sites on 12 November 2026 (the estimated-tax safe harbors on 13 November). Where a page was too long to read in one piece, the relevant sections were checked individually; anything that couldn't be confirmed from a primary source is listed under _Open questions_ rather than stated as fact.

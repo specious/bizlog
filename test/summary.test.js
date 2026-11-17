@@ -360,3 +360,105 @@ test('equipment bought for more than the safe-harbor amount is pointed out', () 
     [250001, 400000],
   )
 })
+
+// --- income -------------------------------------------------------------------
+
+const earned = (date, amount, over = {}) => ({
+  type: 'income',
+  loggedAt: `${date}T10:00:00Z`,
+  fields: {
+    date,
+    payer: 'Acme Corp',
+    amount,
+    kind: 'Client or customer payment',
+    receivedVia: 'Bank transfer',
+    form: '1099-NEC',
+    ...over,
+  },
+})
+
+test('income is split across Schedule C’s lines: sales, minus refunds given, plus other income', () => {
+  const s = summarize(
+    [
+      earned('2026-03-01', 1000),
+      earned('2026-03-02', 200, { kind: 'Platform earnings', payer: 'DoorDash', form: '1099-K' }),
+      earned('2026-03-03', 50, { kind: 'Tips', payer: 'Cash tips', form: '' }),
+      earned('2026-03-04', 30, { kind: 'Other business income', payer: 'Bank', form: '' }),
+      earned('2026-03-05', 80, { kind: 'Refund or return given', payer: 'A customer', form: '' }),
+    ],
+    2026,
+  )
+  assert.equal(s.income.line1Cents, 125000)
+  assert.equal(s.income.line2Cents, 8000)
+  assert.equal(s.income.line6Cents, 3000)
+  assert.equal(s.income.grossIncomeCents, 120000) // 1250 - 80 + 30
+  assert.equal(s.income.count, 5)
+})
+
+test('income is grouped by kind and by payer, biggest first, and the refund reduces its payer', () => {
+  const s = summarize(
+    [
+      earned('2026-03-01', 1000),
+      earned('2026-04-01', 500, { payer: 'acme corp' }),
+      earned('2026-03-02', 200, { kind: 'Platform earnings', payer: 'DoorDash' }),
+      earned('2026-03-05', 80, { kind: 'Refund or return given', payer: 'DoorDash' }),
+    ],
+    2026,
+  )
+  assert.deepEqual(s.income.byKind[0], {
+    kind: 'Client or customer payment',
+    cents: 150000,
+    count: 2,
+  })
+  assert.deepEqual(
+    s.income.byPayer.map((p) => [p.payer, p.cents, p.count]),
+    [
+      ['Acme Corp', 150000, 2],
+      ['DoorDash', 12000, 2],
+    ],
+  )
+})
+
+test('what was expected on each form is totalled, to compare with the forms that arrive', () => {
+  const s = summarize(
+    [
+      earned('2026-03-01', 1000),
+      earned('2026-03-02', 500),
+      earned('2026-03-03', 200, { form: '1099-K' }),
+      earned('2026-03-04', 70, { form: '' }),
+    ],
+    2026,
+  )
+  assert.deepEqual(s.income.byForm, [
+    { form: '1099-NEC', cents: 150000 },
+    { form: '1099-K', cents: 20000 },
+  ])
+})
+
+test('income lands in its month, and is not counted as spending or mileage', () => {
+  const s = summarize([earned('2026-03-01', 300), expense('2026-03-02', 'Supplies', 40)], 2026)
+  assert.equal(s.byMonth[2].incomeCents, 30000)
+  assert.equal(s.expenseCents, 4000)
+  assert.equal(s.mileage.trips, 0)
+  assert.equal(s.byMonth[2].count, 2)
+})
+
+test('profit is income less what is deductible, with meals at half, and the mileage deduction', () => {
+  const s = summarize(
+    [
+      earned('2026-03-01', 1000),
+      expense('2026-03-02', 'Supplies', 100),
+      expense('2026-03-03', 'Meals (50%)', 60),
+      trip('2026-03-04', 100, 0.7),
+    ],
+    2026,
+  )
+  // 1000 - 100 - 30 (half of 60) - 70 (100 mi at 70c)
+  assert.equal(s.profitCents, 80000)
+})
+
+test('a year with no income has a loss equal to what was deductible', () => {
+  const s = summarize([expense('2026-03-02', 'Supplies', 100)], 2026)
+  assert.equal(s.income.count, 0)
+  assert.equal(s.profitCents, -10000)
+})

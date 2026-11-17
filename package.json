@@ -1,7 +1,7 @@
 {
   "name": "bizlog",
   "version": "1.0.0",
-  "description": "Log business expenses and mileage on the go, in your own Google Sheet, built around what the IRS asks you to keep",
+  "description": "A business activity tracker for tax time: log income, expenses, mileage and more on the go, in your own Google Sheet and Drive. Use all of it or just the parts you need — built around what the IRS asks a small business to keep.",
   "scripts": {
     "dev": "vite",
     "dev:usb": "vite --host 127.0.0.1 --strictPort",
@@ -16,14 +16,23 @@
     "update-mileage-rates": "node scripts/update-mileage-rates.js",
     "test": "node --experimental-test-module-mocks --test",
     "size": "node scripts/check-bundle-size.js",
+    "rules:check": "node scripts/check-rules.js",
     "check": "pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm size"
   },
   "engines": {
     "node": ">=24"
   },
   "keywords": [
+    "business-tracker",
+    "income-tracker",
     "expense-tracker",
     "mileage-log",
+    "tax-records",
+    "schedule-c",
+    "gig-worker",
+    "self-employed",
+    "offline-first",
+    "pwa",
     "solid-js",
     "google-sheets"
   ],

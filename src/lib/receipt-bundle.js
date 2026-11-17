@@ -1,3 +1,4 @@
+import { folderOf, labelOf, titleOf } from './entry-types.js'
 import { downloadDriveFile, getDriveFileInfo, listFolderFilesAll } from './google-api.js'
 import { driveRefFromUrl } from './attachments.js'
 import { evidenceKey, fetchEvidenceLinks } from './ledger.js'
@@ -83,14 +84,17 @@ function indexRow(entry, files, status) {
   return [
     entry.id ?? '',
     f.date,
-    isTrip ? 'Mileage' : 'Expense',
-    isTrip ? `${f.from} to ${f.to}` : f.vendor,
-    isTrip ? '' : f.category,
+    INDEX_TYPE_NAME[entry.type] ?? labelOf(entry.type),
+    titleOf(entry, 'to'),
+    isTrip ? '' : (f.category ?? ''),
     ((isTrip ? tripCents(f) : toCents(f.amount)) / 100).toFixed(2),
     files.map((x) => x.name).join('; '),
     status,
   ]
 }
+// What the index calls each kind of entry (kept as it always was).
+const INDEX_TYPE_NAME = { expense: 'Expense', mileage: 'Mileage' }
+
 const INDEX_HEADER = [
   'Entry ID',
   'Date',
@@ -151,7 +155,7 @@ export async function planReceiptBundle(business, entries, { signal, onStatus } 
         : [item]
       return {
         entry,
-        root: entry.type === 'expense' ? 'Expenses' : 'Trips',
+        root: folderOf(entry.type),
         folderName: isFolder ? item.name : null,
         files,
       }
@@ -270,5 +274,4 @@ export async function buildBundlePart(
   return { blob: zip.finish(), filename: `${root}.zip`, failed }
 }
 
-const describe = (e) =>
-  `${e.fields.date} ${e.type === 'expense' ? e.fields.vendor : `${e.fields.from} to ${e.fields.to}`} [${e.id ?? 'no ID'}]`
+const describe = (e) => `${e.fields.date} ${titleOf(e, 'to')} [${e.id ?? 'no ID'}]`

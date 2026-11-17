@@ -13,6 +13,8 @@ import { detailGaps, isMeal, MEAL_ON_TRAVEL, MEAL_WITH_ASSOCIATE } from './expen
 import { vehicleYear } from './mileage-log.js'
 import { partIV, sameVehicleName } from './vehicle-records.js'
 import { toCents, tripCents } from './money.js'
+import { RULES, contractorThresholdCents } from './rules.js'
+import { incomeParts } from './income.js'
 
 //
 // The year-end rollup: what was spent by category and by month, the mileage
@@ -30,8 +32,7 @@ import { toCents, tripCents } from './money.js'
 // per-item amount up to which equipment can generally be deducted outright (the
 // de minimis safe harbor), and what paying one contractor in a year obliges the
 // payer to report on Form 1099-NEC — $600 until the end of 2025, $2,000 from 2026.
-const EQUIPMENT_SAFE_HARBOR_CENTS = 250000
-const contractorThresholdCents = (year) => (year >= 2026 ? 200000 : 60000)
+const EQUIPMENT_SAFE_HARBOR_CENTS = RULES.deMinimisSafeHarborCents.value
 
 const yearOf = (entry) => Number(String(entry.fields.date).slice(0, 4)) || null
 
@@ -49,6 +50,7 @@ export function summarize(entries, year, vehicleRecords = []) {
     month: i + 1,
     expenseCents: 0,
     mileageCents: 0,
+    incomeCents: 0,
     miles: 0,
     count: 0,
   }))
@@ -76,6 +78,11 @@ export function summarize(entries, year, vehicleRecords = []) {
   // as generous to the person as the IRS's $25-a-person limit lets us be, and is
   // flagged), what each contractor was paid, and the purchases big enough that
   // equipment rules may apply.
+  // Income, by kind, by payer, and by the form its payer is expected to send.
+  const income = { count: 0, line1Cents: 0, line2Cents: 0, line6Cents: 0 }
+  const incomeKinds = new Map()
+  const incomePayers = new Map()
+  const incomeForms = new Map()
   const giftBuckets = new Map()
   const payees = new Map()
   const bigPurchases = []
@@ -126,7 +133,31 @@ export function summarize(entries, year, vehicleRecords = []) {
         excused.count++
         excused.cents += c
       }
-    } else {
+    } else if (entry.type === 'income') {
+      const c = toCents(entry.fields.amount)
+      const parts = incomeParts(entry.fields, c)
+      // What it adds to income: sales and other income count, a refund given is
+      // taken off.
+      const signed = parts.line1 + parts.line6 - parts.line2
+      income.count++
+      income.line1Cents += parts.line1
+      income.line2Cents += parts.line2
+      income.line6Cents += parts.line6
+      month.incomeCents += signed
+      const kind = entry.fields.kind || 'Uncategorized'
+      const k = incomeKinds.get(kind) ?? { kind, cents: 0, count: 0 }
+      k.cents += c
+      k.count++
+      incomeKinds.set(kind, k)
+      const payer = String(entry.fields.payer ?? '').trim()
+      const p = incomePayers.get(payer.toLowerCase()) ?? { payer, cents: 0, count: 0 }
+      p.cents += signed
+      p.count++
+      incomePayers.set(payer.toLowerCase(), p)
+      if (entry.fields.form) {
+        incomeForms.set(entry.fields.form, (incomeForms.get(entry.fields.form) ?? 0) + signed)
+      }
+    } else if (entry.type === 'mileage') {
       const c = tripCents(entry.fields)
       mileageCents += c
       miles += Number(entry.fields.miles) || 0
@@ -200,6 +231,29 @@ export function summarize(entries, year, vehicleRecords = []) {
     expenseCents,
     deductibleExpenseCents: byCategory.reduce((sum, r) => sum + r.deductibleCents, 0),
     mileage: { trips, miles, cents: mileageCents },
+    income: {
+      ...income,
+      // Schedule C: line 3 is line 1 less returns (line 2); line 7, gross income,
+      // adds the other income (line 6). No cost of goods sold is subtracted yet.
+      grossIncomeCents: income.line1Cents - income.line2Cents + income.line6Cents,
+      byKind: [...incomeKinds.values()].sort((a, b) => b.cents - a.cents),
+      byPayer: [...incomePayers.values()].sort((a, b) => b.cents - a.cents),
+      // What the person expected each kind of Form 1099 to cover, to compare
+      // with the forms that actually arrive.
+      byForm: [...incomeForms.entries()]
+        .map(([form, cents]) => ({ form, cents }))
+        .sort((a, b) => b.cents - a.cents),
+    },
+    // Income less what was spent and driven, the deductible way (meals at half,
+    // gifts at the limit): roughly Schedule C's bottom line, before any
+    // depreciation, home office or other adjustment, which Bizlog doesn't yet
+    // include. A worksheet figure for a preparer, not a tax calculation.
+    profitCents:
+      income.line1Cents -
+      income.line2Cents +
+      income.line6Cents -
+      byCategory.reduce((sum, r) => sum + r.deductibleCents, 0) -
+      mileageCents,
     vehicles,
     gifts,
     // What each contractor was paid, and the amount at which paying one of them
