@@ -3,11 +3,34 @@ import solid from 'vite-plugin-solid'
 import { VitePWA } from 'vite-plugin-pwa'
 
 //
-// If you're deploying to https://<user>.github.io/<repo>/, set base to
-// '/<repo>/'. If this is a user/org page (https://<user>.github.io/) or
-// you're using a custom domain, set base to '/'.
+// The path the app is served under. The default, '/bizlog/', is right for
+// https://<user>.github.io/bizlog/. Anywhere else, set BIZLOG_BASE (in .env
+// for local runs; a repository variable for the deploy workflow) instead of
+// editing this file, so pulling updates never conflicts with your change:
 //
-const BASE = '/bizlog/'
+//   https://<user>.github.io/<repo>/        BIZLOG_BASE=/<repo>/
+//   https://<user>.github.io/ (user/org
+//   page) or a custom domain                BIZLOG_BASE=/
+//
+// A wrong value shows as a blank page after deploying, so a value that isn't
+// a plain path is an error here rather than a quiet guess. The slashes at
+// either end are optional ('repo', '/repo' and '/repo/' all mean '/repo/').
+//
+const DEFAULT_BASE = '/bizlog/'
+
+const resolveBase = (value) => {
+  const raw = (value || '').trim()
+  if (!raw) return DEFAULT_BASE
+  const segments = raw.split('/').filter(Boolean)
+  if (segments.some((segment) => !/^[\w~-]+(\.[\w~-]+)*$/.test(segment))) {
+    throw new Error(
+      `BIZLOG_BASE is "${raw}", which isn't a path like "/repo/" or "/". ` +
+        'Give only the part of the address after the host, with no ' +
+        'https://, query, "." or ".." segments.',
+    )
+  }
+  return segments.length ? `/${segments.join('/')}/` : '/'
+}
 
 //
 // Content Security Policy for the built app. The sign-in token sits in the
@@ -65,6 +88,7 @@ export default defineConfig(({ mode }) => {
   // hostnames in. Unset, this is an empty list, i.e. Vite's default.
   //
   const env = loadEnv(mode, '.', '')
+  const BASE = resolveBase(env.BIZLOG_BASE)
   const allowedHosts = (env.BIZLOG_ALLOWED_HOSTS || '')
     .split(',')
     .map((host) => host.trim())

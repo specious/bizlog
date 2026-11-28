@@ -173,7 +173,7 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 This is how most people will use it: an icon on your home screen that opens full-screen like any other app, and logs an expense or a trip in a few seconds, with or without a signal. There's no app store listing and no hosted copy, so you publish your own once. After that, every phone, tablet or computer you use just opens its address.
 
 1. **Set up Google sign-in** (about ten minutes, once — [why you do this yourself](#why-you-set-it-up-yourself)). Follow [Google Cloud setup](#google-cloud-setup) to get a Client ID. When it asks for **Authorized JavaScript origins**, add `https://<your-github-username>.github.io` — where your copy will live.
-2. **Publish your copy** (once). Put the code in a GitHub repository of your own and follow [Deploying your own copy](#deploying-your-own-copy): turn on Pages, add your Client ID as a secret, check the `BASE` setting, push. When the Actions run is green, your copy is at `https://<your-github-username>.github.io/<repo>/` — `/bizlog/` if you kept the name.
+2. **Publish your copy** (once). Put the code in a GitHub repository of your own and follow [Deploying your own copy](#deploying-your-own-copy): turn on Pages, add your Client ID as a secret, set `BIZLOG_BASE` if your address isn't `/bizlog/`, push. When the Actions run is green, your copy is at `https://<your-github-username>.github.io/<repo>/` — `/bizlog/` if you kept the name.
 3. **Open that address on your phone and add it to your home screen.**
    - **iPhone or iPad (Safari)**: tap the Share icon → **Add to Home Screen**.
    - **Android (Chrome)**: tap the ⋮ menu → **Install app** (or use the install banner if one appears).
@@ -557,9 +557,12 @@ This ships with a GitHub Actions workflow that builds and deploys to GitHub Page
 1. Push this repo to GitHub.
 2. In the repo, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
 3. In **Settings → Secrets and variables → Actions**, add a repository secret named `VITE_GOOGLE_CLIENT_ID` with your OAuth client ID from the setup above. If you set up the optional Drive picker, add `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` the same way.
-4. Open `vite.config.js` and set `BASE` to match your URL:
-   - `https://<user>.github.io/<repo>/` → `'/<repo>/'`
-   - `https://<user>.github.io/` (a user/org page) or a custom domain → `'/'`
+4. Tell the build where your site lives. If your URL is `https://<user>.github.io/bizlog/`, skip this step. Otherwise, in **Settings → Secrets and variables → Actions → Variables**, add a repository **variable** (not a secret) named `BIZLOG_BASE`:
+   - `https://<user>.github.io/<repo>/` → `/<repo>/`
+   - `https://<user>.github.io/` (a user/org page) or a custom domain → `/`
+
+   You never edit the code for this, so pulling updates from the original never conflicts with your setup. For local runs on a non-default path, put the same line in `.env`.
+
 5. Push to `main`. The Actions tab will show the build; once it's green, your site is live at the Pages URL.
 6. Go back to your OAuth client in Google Cloud Console and add that URL to **Authorized JavaScript origins** (step 6 in [Google Cloud setup](#google-cloud-setup)) — the app won't be able to sign in until this matches exactly.
 
@@ -785,7 +788,7 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 **"This app is blocked" instead of the expected warning screen.** Your Google account isn't in the Test users list yet — add it under OAuth consent screen → Audience → Test users.
 
-**Blank page after deploying to GitHub Pages.** Almost always a `base` mismatch in `vite.config.js` — see step 4 under [Deploying your own copy](#deploying-your-own-copy).
+**Blank page after deploying to GitHub Pages.** Almost always a base-path mismatch — the `BIZLOG_BASE` variable doesn't match your site's address; see step 4 under [Deploying your own copy](#deploying-your-own-copy).
 
 **An entry won't sync.** Look at the status strip at the top of the home screen — it names the reason. **Google session expired / Not signed in**: tap **Sign in**. **Offline**: nothing to do; it sends when you're back online. **Failed**: tap the entry to see the full error and the step it failed on (also in the activity log, behind the strip), then **Retry now**. Usually the cause is an expired sign-in; a deleted Drive folder or Sheet is caught and offered a fix (see [If something happens to your Drive files](#if-something-happens-to-your-drive-files)). If you're asking someone for help, **Copy report** in the activity panel gives them everything they'd need.
 
