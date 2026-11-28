@@ -1,5 +1,7 @@
 # Testing Bizlog on a real phone while you iterate
 
+This guide is for working on Bizlog's code. If you just want to use Bizlog on your phone, see [Put Bizlog on your phone](../README.md#put-bizlog-on-your-phone) instead.
+
 A desktop browser's device emulation gets layout roughly right and almost everything else wrong. The parts of Bizlog that matter most on a phone — the camera, the numeric keypad, safe-area insets under the gesture bar, the install flow, offline behavior, the Google sign-in popup — only behave truthfully on real hardware. This guide covers how to run the code you're editing on a phone with a fast feedback loop.
 
 - [Two constraints that decide everything](#two-constraints-that-decide-everything)
@@ -98,7 +100,7 @@ pnpm build --watch                                     # terminal 1
 pnpm preview --host 127.0.0.1 --strictPort             # terminal 2
 ```
 
-After a rebuild, reload the page on the phone. The service worker uses `registerType: 'autoUpdate'`, so the new one takes over on its own — but the page you already have open is still running the old JavaScript until it's reloaded, and the very first reload can be served by the outgoing worker. If you still see the old build after a second reload, unregister the worker (see [Troubleshooting](#troubleshooting)).
+After a rebuild, reload the page on the phone. The service worker uses `registerType: 'prompt'`: the new version is downloaded in the background but isn't swapped in under you, so the page keeps running the old build until you tap **Update now** on the "A new version of Bizlog is ready" banner (the app also looks for a new version every hour). If the banner doesn't appear after a reload, or you still see the old build after tapping it, unregister the worker (see [Troubleshooting](#troubleshooting)).
 
 ### Testing offline with the cable still plugged in
 
@@ -150,7 +152,7 @@ There's no `adb reverse` equivalent, so USB-only testing isn't available. Use th
 
 - **Debugging:** enable Settings → Safari → Advanced → Web Inspector on the phone (the exact path shifts between iOS versions), connect it to a Mac by cable, and use Safari's **Develop** menu on the Mac.
 - **Install:** Share → **Add to Home Screen**.
-- **Separate storage:** a home-screen web app on iOS keeps its own storage, separate from the same site in a Safari tab. Expect the installed app to start without your business list — use **Configuration → Backup → Export config** in one and **Import config** in the other.
+- **Separate storage:** a home-screen web app on iOS keeps its own storage, separate from the same site in a Safari tab. Expect the installed app to start signed out and without your business list; sign in there and the list comes back from the copy kept in your Drive (see the README's [Backup and multiple devices](../README.md#backup-and-multiple-devices)). Anything still waiting to send in the Safari tab stays in that tab's storage, so let it finish syncing before you switch.
 
 ---
 
@@ -160,7 +162,7 @@ On the Android setup, desktop Chrome (or Edge: `edge://inspect`) is a full DevTo
 
 Worth knowing for this app specifically, under the **Application** panel:
 
-- **IndexedDB → `bizlog-db` → `log`** is the offline queue: one record per entry, keyed `entry:<id>`, with a `status` of `pending`, `syncing`, `synced`, or `error`, plus the failure message and attempt count. This is the first place to look when an entry misbehaves.
+- **IndexedDB → `bizlog-db` → `log`** is the offline queue: one record per entry, keyed `entry:<id>`, with a `status` of `pending`, `syncing`, `synced`, or `error`, plus the failure message and attempt count. This is the first place to look when an entry misbehaves. Edits and deletes waiting to be sent for entries already in the Sheet are in `bizlog-edits`, and half-typed forms in `bizlog-drafts`.
 - **Local storage** holds `bizlog.businesses` (the business list) and `bizlog.activeBusinessId`.
 - **Service Workers** shows the registered worker (preview build only) and lets you unregister it.
 
@@ -173,7 +175,7 @@ The **Network** panel shows every call to Google's APIs with the real response b
 Most of these can't be verified in an emulator at all.
 
 - **Numeric keypad.** Tapping Amount or Miles should bring up a keypad with a decimal point, and letters or a second `.` should be ignored. Edit the middle of a number and confirm the caret doesn't jump to the end.
-- **Camera and gallery.** On a form's evidence field, **Take photo** should open the camera directly and **Choose existing** should open the gallery or file picker (that's why they're separate controls: a single input with `capture` skips the picker on most Android browsers, leaving no way to attach a screenshot). Afterward, check the uploaded file in Drive — it should be a few hundred KB rather than the multi-megabyte camera original, named `<date> <vendor> [<id>].jpg`.
+- **Camera and gallery.** On a form's attachment tray, **Camera** should open the camera directly and **Photos** should open the gallery, with **Browse files** for anything else (that's why camera and gallery are separate controls: a single input with `capture` skips the picker on most Android browsers, leaving no way to attach a screenshot). Afterward, check the uploaded file in Drive — it should be a few hundred KB rather than the multi-megabyte camera original, named `<date> <vendor> [<id>].jpg`.
 - **Layout at real widths.** Open both forms and the Ledger with the keyboard up and down. Nothing should scroll sideways; the Save button should stay reachable above the keyboard; the bottom action bar should clear the gesture bar or home indicator.
 - **Info popovers.** Tap each **i** — including Rate, which sits in the right-hand column. Each popover should stay fully on-screen with its IRS link tappable.
 - **Install.** The installed app should open standalone (no browser bar) with the correct icon and theme color, and the maskable icon shouldn't be clipped awkwardly by your launcher's icon shape.
@@ -195,6 +197,6 @@ Most of these can't be verified in an emulator at all.
 | Sign-in fails with `origin_mismatch`            | The exact origin isn't registered. Scheme, host, **and port** must match: add both `http://localhost:5173` and `http://localhost:4173`. Changes in the console can take a few minutes to apply.                                                                                               |
 | Sign-in never opens, or "access blocked"        | Your Google account isn't in the OAuth client's **Test users** list, or the page is on a LAN IP address, which Google can't accept — switch to the USB or tunnel setup.                                                                                                                       |
 | Tunnel URL returns 403                          | The hostname isn't in `BIZLOG_ALLOWED_HOSTS`. Restart the server after editing `.env`.                                                                                                                                                                                                        |
-| Old UI after a rebuild (preview build)          | Reload twice. If it persists, unregister the worker: remote DevTools → Application → Service Workers → **Unregister**. Prefer this over **Clear site data**, which also deletes the offline queue and your saved business list for that origin — if you do clear it, **Export config** first. |
+| Old UI after a rebuild (preview build)          | Reload and then tap **Update now** on the banner. If it never appears, unregister the worker: remote DevTools → Application → Service Workers → **Unregister**. Prefer this over **Clear site data**, which also deletes the offline queue (unsent entries) and the on-device receipt copies. |
 | Install option never appears                    | The install prompt only exists in the preview build, never under `pnpm dev`. Also confirm the page is served from `localhost` or HTTPS.                                                                                                                                                       |
 | Changes don't appear in the fast loop           | You're on the preview port (4173) rather than the dev port (5173), or the service worker from an earlier preview run is controlling the page — they're separate origins, so check the port in the address bar.                                                                                |

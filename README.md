@@ -9,11 +9,33 @@ Bizlog is for the entrepreneur who runs a small business — a freelancer, a con
 ![PWA](https://img.shields.io/badge/installable-PWA-5A0FC8)
 ![License: ISC](https://img.shields.io/badge/license-ISC-3178c6)
 
+> [!TIP]
+> **Want it on your phone? → [Put Bizlog on your phone](#put-bizlog-on-your-phone).** That's the whole path, from nothing to an icon on your home screen, in one place. It starts with about ten minutes in Google's console, and [here's why that's the simple way](#why-you-set-it-up-yourself).
+
 ## Who it's for
 
 Bizlog is built for people who are comfortable setting it up themselves: a one-time Google Cloud project (about ten minutes), a static site to host, and a Google Sheet you're happy to open and look at. There's no hosted version and no sign-up, because that's what keeps your records in your hands, and nothing about how it works is hidden.
 
 If that isn't you, it's not a failing of yours — plenty of commercial apps will do this for you. But the real answer to all of this being hard isn't a better app. The world deserves a tax system simple enough that none of this record-keeping is strictly necessary — or, better still, one that asks for nothing at all. Until then, tools like this exist to cope.
+
+## Why you set it up yourself
+
+**The short version:** Bizlog needs Google's permission to write to your Sheet and Drive folder. That permission comes either from an app Google has reviewed, which means someone running it and answering for it on everyone's behalf, or from a sign-in you create yourself, in your own Google account, in about ten minutes. Bizlog takes the second. It's the path with the fewest moving parts: no server, no one in the middle, and no review to wait for.
+
+|                                    | A copy run for everyone                                                                                                                          | Your own copy                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| **Google's permission**            | Reviewed and verified: a public home page and privacy policy on a domain you own, a recorded demo, and the whole review again if a scope changes | Yours as the developer: Google lets you, and the accounts you list, sign in with no review |
+| **Who is trusted with your Drive** | One codebase and one operator, for every user's account at once                                                                                  | Code you deployed (or trust whoever shared it with you), signed in to your account alone   |
+| **What has to keep running**       | A service with a shared quota, support, a privacy policy that stays true, and a legal footing                                                    | A static page that costs next to nothing to host and holds none of your data               |
+| **What it takes from you**         | Signing up                                                                                                                                       | About ten minutes in Google's console, once                                                |
+
+What you give up in exchange is some convenience, and it's worth knowing before you start:
+
+- **The one-time setup** — the part this section is about. The steps are in [Google Cloud setup](#google-cloud-setup), and a script covers the first two.
+- **A sign-in that lasts about a week** on each device, until you get your own app approved by Google ([how, and what it gives you](#getting-your-app-approved-by-google)).
+- **Google's "hasn't verified this app" screen**, which only means nobody has asked Google to review the app you're signing in to. You wrote it, or trust whoever shared it with you.
+
+If you stop using Bizlog tomorrow, nothing is stranded: your records are a Sheet and a folder in your own Drive, and there's no service to shut down or account to close. For everything a shared copy would take on, see [What hosting an instance for other people would take on](#what-hosting-an-instance-for-other-people-would-take-on).
 
 ## A community project, not a guarantee
 
@@ -77,14 +99,14 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 ## Also
 
 - **Works with no signal.** Entries queue on your phone and sync when you're back online.
-- **Installable.** Add it to your home screen and it opens like a native app.
+- **Installable.** Add it to your home screen and it opens like a native app — see [Put Bizlog on your phone](#put-bizlog-on-your-phone).
 - **Receipts of any kind.** Camera, photo library, PDFs and other files, or straight from Google Drive; preview them before you save.
 - **Lean.** The first load is under 100 KB of gzipped JavaScript; each screen comes in as it's opened, and the PDF tools only when you open a PDF or download the year's report. It's a static site to host.
 
 ## Things to know up front
 
 - **US only.** Categories mirror IRS Schedule C, the mileage rates are the IRS standard rates, and amounts are US dollars.
-- **You set it up yourself.** Bizlog is self-hosted against your own Google account, which is what keeps your data yours. The one-time Google Cloud setup takes about ten minutes — see [Quick start](#quick-start). There's no hosted instance, and none is planned.
+- **You set it up yourself.** Bizlog is self-hosted against your own Google account, which is what keeps your data yours ([why](#why-you-set-it-up-yourself)). The one-time Google Cloud setup takes about ten minutes — see [Put Bizlog on your phone](#put-bizlog-on-your-phone) for the whole path. There's no hosted instance, and none is planned.
 - **Sign-in lasts about a week** until the OAuth app is approved by Google — see [Getting your app approved by Google](#getting-your-app-approved-by-google).
 - **Entries are sent while the app is open and signed in.** They're safe on your phone until then.
 
@@ -92,10 +114,12 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 
 ## Contents
 
+- [Why you set it up yourself](#why-you-set-it-up-yourself)
 - [A community project, not a guarantee](#a-community-project-not-a-guarantee)
 - [How it works](#how-it-works)
 - [What the IRS asks for](#what-the-irs-asks-for)
-- [Quick start](#quick-start)
+- [Put Bizlog on your phone](#put-bizlog-on-your-phone)
+- [Quick start](#quick-start) (on your computer)
 - [Google Cloud setup](#google-cloud-setup)
 - [Adding a business](#adding-a-business)
 - [Renaming a business](#renaming-a-business)
@@ -120,7 +144,29 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 
 ---
 
+## Put Bizlog on your phone
+
+This is how most people will use it: an icon on your home screen that opens full-screen like any other app, and logs an expense or a trip in a few seconds, with or without a signal. There's no app store listing and no hosted copy, so you publish your own once. After that, every phone, tablet or computer you use just opens its address.
+
+1. **Set up Google sign-in** (about ten minutes, once — [why you do this yourself](#why-you-set-it-up-yourself)). Follow [Google Cloud setup](#google-cloud-setup) to get a Client ID. When it asks for **Authorized JavaScript origins**, add `https://<your-github-username>.github.io` — where your copy will live.
+2. **Publish your copy** (once). Put the code in a GitHub repository of your own and follow [Deploying your own copy](#deploying-your-own-copy): turn on Pages, add your Client ID as a secret, check the `BASE` setting, push. When the Actions run is green, your copy is at `https://<your-github-username>.github.io/<repo>/` — `/bizlog/` if you kept the name.
+3. **Open that address on your phone and add it to your home screen.**
+   - **iPhone or iPad (Safari)**: tap the Share icon → **Add to Home Screen**.
+   - **Android (Chrome)**: tap the ⋮ menu → **Install app** (or use the install banner if one appears).
+4. **Open Bizlog from its new icon.** Go to **Configuration**, tap **Sign in with Google**, then create your first business ([Adding a business](#adding-a-business)). Back on the home screen, **Add expense**, **Add income** and **Add mileage trip** are at the bottom, under your thumb.
+5. **Another phone, a tablet, a laptop?** Repeat steps 3 and 4 with the same address and the same Google account. Your businesses are already there, and everything logged on any device lands in the same Sheet ([Backup and multiple devices](#backup-and-multiple-devices)).
+
+> [!NOTE]
+> Use the published address, not `pnpm dev`. The dev server is for working on the code: it runs on your computer, so a home-screen icon pointing at it stops working whenever the computer is off, and Google won't sign you in from a LAN address (see [Troubleshooting](#troubleshooting)).
+
+> [!TIP]
+> Until Google approves your OAuth app, expect to tap **Sign in** about once a week on each device. Entries you log in the meantime wait safely on the phone. See [Getting your app approved by Google](#getting-your-app-approved-by-google).
+
+---
+
 ## Quick start
+
+> **This runs Bizlog on your computer**, to try it out or work on the code. To use it on your phone day to day, follow [Put Bizlog on your phone](#put-bizlog-on-your-phone) instead: it covers the same Google setup, then publishes your copy so the phone can reach it.
 
 Bizlog is self-hosted: you run your own copy against your own Google account, which is exactly what keeps your data yours. The one-time Google Cloud setup takes about ten minutes.
 
@@ -134,7 +180,7 @@ pnpm dev
 
 The dev server prints a `localhost` URL. Note that it ends in `/bizlog/` — that's the app's base path (see [Deploying your own copy](#deploying-your-own-copy)) — so open `http://localhost:5173/bizlog/`, not just the host and port. Sign in with Google and add your first business.
 
-To try it on a real phone as you work, see [Development](#development). When you're ready to ship it, see [Deploying your own copy](#deploying-your-own-copy).
+To use it on your phone, see [Put Bizlog on your phone](#put-bizlog-on-your-phone). To try it on a real phone while you work on the code, see [Development](#development).
 
 ---
 
@@ -288,7 +334,7 @@ Both forms have an attachment tray. Add several files (up to 10 per entry, each 
 
 - **Camera** opens the camera directly (phones and tablets).
 - **Photos** picks from your gallery — so a screenshot of an online order confirmation is as easy to attach as a snapshot of a paper receipt.
-- **Files** picks anything: PDFs, Word and Excel documents, CSVs, text files. On a computer you can also drag files straight onto the tray.
+- **Browse files** picks anything: PDFs, Word and Excel documents, CSVs, text files. On a computer you can also drag files straight onto the tray.
 - **Drive** picks from your Google Drive (when configured — see [Google Cloud setup](#google-cloud-setup)). Google Docs, Sheets and Slides are converted to PDF as they're attached.
 
 Every file shows up as a preview you can recognise at a glance — a photo's own picture, a PDF's first page (with a page count), a color-coded tile for everything else (red PDF, blue DOCX, green XLSX) — with its name and size underneath. **Tap any preview to see the whole thing**: images zoom, PDFs scroll page by page and zoom sharply, text files show their text, and anything else (a Word file, say) opens in whatever app your device has for it. It's meant for the last check before you save — is the total legible, is it the right invoice. Swipe or use the arrows to move between files; **Remove** drops one.
@@ -357,12 +403,12 @@ Dialogs fade out as they fade in. (With "reduce motion" set on the device, neith
 
 ## Installing to your home screen
 
-Once it's deployed (see [Deploying your own copy](#deploying-your-own-copy)), open the site in your phone's browser. (To try the install flow while you're still developing, without deploying, see [Development](#development).)
+The steps are in [Put Bizlog on your phone](#put-bizlog-on-your-phone) (step 3). What's worth knowing once it's installed:
 
-- **iOS (Safari)**: tap the Share icon → **Add to Home Screen**.
-- **Android (Chrome)**: tap the ⋮ menu → **Install app** (or you'll see an install banner automatically).
-
-It'll open full-screen, without browser chrome, and stay signed in between launches (subject to the 7-day re-auth note above).
+- It opens full-screen, without browser chrome, and stays signed in between launches (subject to the 7-day re-auth note above).
+- **Sign in inside the installed app.** On an iPhone or iPad, a home-screen app keeps its storage separate from Safari's, so it starts signed out even if you'd signed in in the browser. Sign in once there and your businesses come back from Drive ([Backup and multiple devices](#backup-and-multiple-devices)).
+- **Updates arrive by themselves.** When a new version has been downloaded, a banner offers **Update now** (see [Troubleshooting](#troubleshooting)).
+- To try the install flow while you're still developing, without deploying, see [Development](#development).
 
 ---
 
@@ -726,10 +772,10 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 **"This entry has moved in the Sheet" when saving an edit in the Ledger.** The row shifted position after the Ledger loaded it — someone (possibly you, in another tab) sorted, filtered, or inserted/deleted a row directly in the Sheet in the meantime. Nothing was overwritten; just reopen the Ledger (which re-fetches current row positions) and try the edit again.
 
-**Install prompt never shows up on Android / no "Add to Home Screen" on iOS.** PWA installability requires HTTPS — this works once deployed to GitHub Pages, but not from a plain `http://localhost` dev server on some browsers (Chrome allows it on localhost; Safari does not).
+**Install prompt never shows up on Android / no "Add to Home Screen" on iOS.** Installing needs the built app, served over HTTPS (or `localhost`): your published address, or `pnpm preview`. The dev server (`pnpm dev`) never offers it, since it doesn't generate the install manifest or the service worker at all.
 
 ---
 
 ## License
 
-ISC — see [LICENSE](LICENSE).
+[ISC](LICENSE)
