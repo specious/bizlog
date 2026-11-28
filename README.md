@@ -98,6 +98,7 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 - [Quick start](#quick-start)
 - [Google Cloud setup](#google-cloud-setup)
 - [Adding a business](#adding-a-business)
+- [Renaming a business](#renaming-a-business)
 - [Logging entries](#logging-entries)
 - [The Ledger — viewing and editing what you've already logged](#the-ledger--viewing-and-editing-what-youve-already-logged)
 - [Year summary, PDF and receipts](#year-summary-pdf-and-receipts)
@@ -123,7 +124,7 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 
 Bizlog is self-hosted: you run your own copy against your own Google account, which is exactly what keeps your data yours. The one-time Google Cloud setup takes about ten minutes.
 
-You'll need [Node.js](https://nodejs.org) 24 or newer (it's developed and deployed on 26) and a Google account. The repo pins its package manager version, so [corepack](https://nodejs.org/api/corepack.html) will pick the right `pnpm` automatically if you have it; otherwise any recent `pnpm` is fine.
+You'll need [Node.js](https://nodejs.org) 24 or newer (it's developed and deployed on 26), [pnpm](https://pnpm.io/installation), and a Google account. The repo pins an exact pnpm version in `package.json`, and pnpm switches to it by itself the first time you run it here, so any current pnpm (11.28.4 or newer) will do — there's nothing to match by hand. More in [Package manager and dependencies](#package-manager-and-dependencies).
 
 ```bash
 pnpm install
@@ -223,6 +224,12 @@ Open **Configuration** from the top bar, sign in, and either:
 Prefer the files somewhere else? Drag a business's folder anywhere in Drive — into an existing folder, or one shared with your accountant. Bizlog tracks folders by ID, so it keeps working wherever they end up.
 
 You can add as many businesses as you like. The top bar's dropdown switches between them, and whichever one is selected is where new entries go.
+
+### Renaming a business
+
+In **Configuration**, tap the pencil beside a business's name and type the new one; Enter or **Rename** saves it, Escape or **Cancel** backs out. Because the name is also what the business's folder and Sheet are called in Drive, renaming it renames them too — and the box shows exactly which, as you type: `Folder "Acme Consulting" → "Acme Co"`, `Sheet "Bizlog — Acme Consulting" → "Bizlog — Acme Co"`. Anyone you've shared the business with (your accountant, say) sees the new names. Nothing else is affected: the folder and Sheet keep their IDs, so every link, receipt and entry stays where it is, and your other devices pick the new name up the next time they sync.
+
+Bizlog only renames what it named. If you've already renamed the folder or the Sheet yourself in Drive — or you added files of your own by hand — they're shown as staying as they are, and only the name in Bizlog changes. It needs a connection and a sign-in, since Drive has to be looked at first (the box says so rather than offering a rename it can't finish). If Drive refuses part-way, whatever was renamed is put back and the business keeps its name, so the two never disagree; trying again is safe. A name another business already has is refused, since the two couldn't be told apart in the list.
 
 ---
 
@@ -515,6 +522,14 @@ pnpm dev               # http://localhost:5173/bizlog/
 | `pnpm rules:check`                 | Lists any IRS figure in `src/lib/rules.js` not re-verified within a year (a yearly workflow runs it and opens one issue).                    |
 | `pnpm check`                       | Everything CI runs, in order: lint, format check, tests, build, size. Run it before pushing.                                                 |
 
+### Package manager and dependencies
+
+Bizlog uses [pnpm](https://pnpm.io). `pnpm-lock.yaml` is the only lockfile, and CI installs from it (`pnpm install --frozen-lockfile`), so the dependency versions you test against are the ones that get deployed. The exact pnpm version is pinned in `package.json`; if yours differs, pnpm fetches the pinned one the first time you run it here.
+
+Other package managers (npm, bun) should work for installing and running the individual scripts — it's plain Vite and Node — but they ignore `pnpm-lock.yaml` and resolve their own, usually newer, versions, so you'd be testing something CI doesn't. `pnpm check` also calls `pnpm`. If you use another tool anyway, please don't commit its lockfile.
+
+To refresh dependencies, run `pnpm update --latest '!solid-js'`, then `pnpm check`. `solid-js` stays on 1.x for now: `vite-plugin-solid` doesn't support Solid 2 yet, and the production build fails with it. pnpm also holds back releases less than a day old, so the very newest version of a package can lag by a day.
+
 ### Testing on a phone while you iterate
 
 Layout can be emulated; the camera, numeric keypad, install flow, offline behavior, and Google sign-in popup can't. The short version — [the full guide](docs/mobile-testing.md) covers setup, the PWA build loop, offline testing, remote debugging, a real-device checklist, and troubleshooting:
@@ -534,7 +549,7 @@ Layout can be emulated; the camera, numeric keypad, install flow, offline behavi
 
 | Layer          | Choice                                                                                    | Why                                                                                                                             |
 | -------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| UI             | [Solid.js](https://www.solidjs.com/) + [Vite](https://vite.dev/)                          | Fine-grained reactivity, no virtual DOM — the first load is about 81 KB of gzipped JavaScript, held under 100 KB by `pnpm size` |
+| UI             | [Solid.js](https://www.solidjs.com/) + [Vite](https://vite.dev/)                          | Fine-grained reactivity, no virtual DOM — the first load is about 87 KB of gzipped JavaScript, held under 100 KB by `pnpm size` |
 | Styling        | Plain CSS, custom properties                                                              | No Tailwind/CSS-in-JS build step; one file, easy to reskin (see [Customizing](#customizing))                                    |
 | Auth           | [Google Identity Services](https://developers.google.com/identity/oauth2/web) token model | Pure client-side OAuth popup flow — no backend, no server ever sees your data                                                   |
 | Data           | Sheets API + Drive API via plain `fetch`                                                  | No `gapi` client library, no server-side proxy                                                                                  |
@@ -578,6 +593,7 @@ src/
 │  ├─ IncomeForm.jsx       # Logging and editing a payment received, each field explained
 │  ├─ ModulePicker.jsx     # Which parts of Bizlog a business uses, as checkboxes
 │  ├─ ModulesSheet.jsx     # Changing what a business tracks
+│  ├─ BusinessName.jsx     # A business's name in the list, renamed in place — with what happens to its Drive folder and Sheet shown first
 │  ├─ AssetForm.jsx        # An asset, with a live preview of what it deducts
 │  ├─ HomeOfficeForm.jsx   # A year's home office, with the deduction as you fill it in
 │  ├─ TaxPaymentForm.jsx   # An estimated tax payment
@@ -619,6 +635,7 @@ src/
 │  ├─ backups.js           # on-device copies of entries and receipt files
 │  ├─ resend.js            # which earlier entries a rebuilt Sheet gets back (pure, tested)
 │  ├─ storage-repair.js    # checks, restore from trash, rebuild, relink
+│  ├─ rename-business.js   # Renaming a business: what happens to its Drive folder and Sheet, and doing it with rollback (pure plan, tested)
 │  ├─ outbox.js            # IndexedDB-backed offline queue, sync + backoff logic
 │  ├─ ledger.js            # Fetch/update/delete already-synced rows, with row-shift safety
 │  ├─ entry-format.js      # Row/filename formatting shared by outbox.js and ledger.js

@@ -78,6 +78,12 @@ export const EXPENSES_FOLDER_NAME = 'Expenses'
 export const TRIPS_FOLDER_NAME = 'Trips'
 export const HOME_FOLDER_NAME = 'Bizlog'
 
+// What a business's folder and Sheet are called in Drive, from its name. One
+// place, because renaming a business (rename-business.js) has to recognise
+// the names that setting it up gave them.
+export const folderNameFor = (businessName) => businessName
+export const sheetTitleFor = (businessName) => `Bizlog — ${businessName}`
+
 async function extractErrorMessage(res) {
   const bodyText = await res.text().catch(() => '')
   try {
@@ -810,7 +816,7 @@ export async function provisionBusiness(name, onStep = () => {}) {
   onStep('Finding your Bizlog folder…')
   const home = await ensureHomeFolder()
   onStep('Creating the business folder…')
-  const folder = await createDriveFolder(name, home.id)
+  const folder = await createDriveFolder(folderNameFor(name), home.id)
   // The two subfolders and the Sheet don't depend on one another, so they
   // go out together. Nothing is rolled back until all three have settled:
   // if one fails the others are still in flight, and a Sheet that lands
@@ -819,7 +825,7 @@ export async function provisionBusiness(name, onStep = () => {}) {
   const [expenses, trips, sheet] = await Promise.allSettled([
     createDriveFolder(EXPENSES_FOLDER_NAME, folder.id),
     createDriveFolder(TRIPS_FOLDER_NAME, folder.id),
-    createSpreadsheet(`Bizlog — ${name}`),
+    createSpreadsheet(sheetTitleFor(name)),
   ])
   try {
     for (const r of [expenses, trips, sheet]) if (r.status === 'rejected') throw r.reason
@@ -952,6 +958,17 @@ export async function trashBusinessFiles(business) {
       { cause: failed[0].reason },
     )
   }
+}
+
+// Gives a Drive file or folder — a Sheet is one — a new name. The same call
+// sets a Sheet's title, so nothing needs asking of the Sheets API. Setting a
+// name is the same when done twice, so it's safe to repeat.
+export function renameFile(fileId, name) {
+  return apiFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
 }
 
 // Takes a file or folder back out of the Drive trash. A folder's contents

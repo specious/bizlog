@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 mock.module(new URL('../src/lib/google-auth.js', import.meta.url).href, {
   exports: { getAccessToken: async () => 'token' },
 })
-const { provisionBusiness, createSpreadsheet } = await import('../src/lib/google-api.js')
+const { provisionBusiness, createSpreadsheet, folderNameFor, sheetTitleFor } =
+  await import('../src/lib/google-api.js')
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -24,7 +25,7 @@ function fakeGoogle({ failOn, sheetDelayMs = 0 } = {}) {
   globalThis.fetch = async (url, opts = {}) => {
     const method = opts.method || 'GET'
     const body = opts.body ? JSON.parse(opts.body) : null
-    calls.push({ method, url })
+    calls.push({ method, url, body })
     if (failOn?.({ url, method, body })) return reply({ error: { message: 'boom' } }, 500)
     if (method === 'DELETE') return new Response(null, { status: 204 })
     if (method === 'GET' && url.includes('fields=parents')) return reply({ parents: ['root'] })
@@ -83,4 +84,17 @@ test('a Sheet whose headers fail to write is deleted rather than left behind', a
   const calls = fakeGoogle({ failOn: ({ url }) => url.includes('/values/') })
   await assert.rejects(createSpreadsheet('Bizlog — Acme'), /boom/)
   assert.deepEqual(deleted(calls), ['sheet'])
+})
+
+// Renaming a business (rename-business.js) recognises what setting it up named
+// things, so the two must agree.
+test('the folder and the Sheet are named the way renaming expects', async () => {
+  const calls = fakeGoogle()
+  await provisionBusiness('Acme')
+  const folderNames = calls
+    .filter((c) => c.method === 'POST' && c.body?.mimeType)
+    .map((c) => c.body.name)
+  assert.ok(folderNames.includes(folderNameFor('Acme')))
+  const sheet = calls.find(isSheetCreate)
+  assert.equal(sheet.body.properties.title, sheetTitleFor('Acme'))
 })

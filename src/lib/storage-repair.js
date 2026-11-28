@@ -6,8 +6,10 @@ import {
   createSpreadsheet,
   ensureHomeFolder,
   ensureTabs,
+  folderNameFor,
   getTabSheetIds,
   moveFileIntoFolder,
+  sheetTitleFor,
   untrashFile,
 } from './google-api.js'
 import { logActivity } from './activity.js'
@@ -138,7 +140,9 @@ export async function recreateMissing(business, result) {
   let folderId = business.driveFolderId
   if (missing.has('folder')) {
     const home = await ensureHomeFolder()
-    folderId = (await build('folder', () => createDriveFolder(business.name, home.id))).id
+    folderId = (
+      await build('folder', () => createDriveFolder(folderNameFor(business.name), home.id))
+    ).id
     patch.driveFolderId = folderId
   }
   if (missing.has('expenses')) {
@@ -152,7 +156,7 @@ export async function recreateMissing(business, result) {
     ).id
   }
   if (missing.has('sheet')) {
-    const sheet = await build('sheet', () => createSpreadsheet(`Bizlog — ${business.name}`))
+    const sheet = await build('sheet', () => createSpreadsheet(sheetTitleFor(business.name)))
     await moveFileIntoFolder(sheet.spreadsheetId, folderId)
     patch.spreadsheetId = sheet.spreadsheetId
   } else if (missing.has('folder') && result.checks.sheet?.state === 'ok') {

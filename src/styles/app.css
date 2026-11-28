@@ -2967,6 +2967,83 @@ button.att-preview:not(:disabled):active .att-tile {
   font-size: 12.5px;
 }
 
+/* A business's name, with the pencil that turns it into the box below. The
+   pencil keeps its full touch size but doesn't make the row any taller. */
+.business-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.business-name strong {
+  overflow-wrap: anywhere;
+}
+
+.business-rename-btn {
+  flex: none;
+  margin: -8px 0;
+  font-size: 16px;
+}
+
+/* Renaming in place: the box, what it will do in Drive, and the two buttons. */
+.business-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rename-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.rename-note p {
+  margin: 0;
+}
+
+.rename-plan {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.rename-plan li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.rename-plan .icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.rename-plan li[data-action='custom'],
+.rename-plan li[data-action='trashed'],
+.rename-plan li[data-action='missing'],
+.rename-plan li[data-action='unknown'] {
+  color: var(--warn);
+}
+
+.rename-label {
+  color: var(--text);
+}
+
+.rename-plan li[data-action='custom'] .rename-label,
+.rename-plan li[data-action='trashed'] .rename-label,
+.rename-plan li[data-action='missing'] .rename-label,
+.rename-plan li[data-action='unknown'] .rename-label {
+  color: inherit;
+}
+
 .manual-details {
   margin-top: 4px;
   font-size: 13.5px;

@@ -28,6 +28,7 @@ import RemoveBusiness from './RemoveBusiness.jsx'
 import ShareBusiness from './ShareBusiness.jsx'
 import ModulePicker from './ModulePicker.jsx'
 import ModulesSheet from './ModulesSheet.jsx'
+import BusinessName from './BusinessName.jsx'
 import {
   DEFAULT_MODULES,
   NEW_BUSINESS_MODULES,
@@ -58,6 +59,10 @@ export default function Configuration() {
   const [verifying, setVerifying] = createSignal(false)
   const [removingId, setRemovingId] = createSignal(null)
   const [sharingId, setSharingId] = createSignal(null)
+  // The business being renamed in its row, and the name typed so far. Kept here
+  // rather than in the row, which a sync can replace while someone is typing.
+  const [renamingId, setRenamingId] = createSignal(null)
+  const [renameDraft, setRenameDraft] = createSignal('')
   // Which confirmation is open: 'backups-off', 'free-space', or null.
   const [confirming, setConfirming] = createSignal(null)
   // A config file that's been read and checked, waiting for a yes.
@@ -337,7 +342,17 @@ export default function Configuration() {
                 {(b) => (
                   <li class="business-row">
                     <div class="business-info">
-                      <strong>{b.name}</strong>
+                      <BusinessName
+                        business={b}
+                        editing={renamingId() === b.id}
+                        draft={renameDraft()}
+                        onDraft={setRenameDraft}
+                        onStart={() => {
+                          setRenameDraft(b.name)
+                          setRenamingId(b.id)
+                        }}
+                        onStop={() => setRenamingId(null)}
+                      />
                       <Show when={storageHealth()[b.id]?.diagnosis.status === 'problem'}>
                         <button
                           type="button"
@@ -348,48 +363,52 @@ export default function Configuration() {
                           <Icon name="alert" /> {storageHealth()[b.id].diagnosis.title} — fix this
                         </button>
                       </Show>
-                      <p class="business-tracks">
-                        Tracks {describeModules(enabledModules(b)).toLowerCase()} ·{' '}
-                        <button type="button" class="text-btn" onClick={() => setModulesId(b.id)}>
-                          Change
+                      <Show when={renamingId() !== b.id}>
+                        <p class="business-tracks">
+                          Tracks {describeModules(enabledModules(b)).toLowerCase()} ·{' '}
+                          <button type="button" class="text-btn" onClick={() => setModulesId(b.id)}>
+                            Change
+                          </button>
+                        </p>
+                        <div class="business-links">
+                          <a
+                            href={`https://docs.google.com/spreadsheets/d/${b.spreadsheetId}/edit`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Sheet
+                          </a>
+                          <a
+                            href={`https://drive.google.com/drive/folders/${b.driveFolderId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Folder
+                          </a>
+                        </div>
+                      </Show>
+                    </div>
+                    <Show when={renamingId() !== b.id}>
+                      <div class="business-actions">
+                        <button
+                          class="icon-btn"
+                          type="button"
+                          onClick={() => setSharingId(b.id)}
+                          aria-label={`Share ${b.name}`}
+                          title="Share with your accountant"
+                        >
+                          <Icon name="share" />
                         </button>
-                      </p>
-                      <div class="business-links">
-                        <a
-                          href={`https://docs.google.com/spreadsheets/d/${b.spreadsheetId}/edit`}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          class="icon-btn"
+                          type="button"
+                          onClick={() => setRemovingId(b.id)}
+                          aria-label={`Remove ${b.name}`}
                         >
-                          Sheet
-                        </a>
-                        <a
-                          href={`https://drive.google.com/drive/folders/${b.driveFolderId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Folder
-                        </a>
+                          <Icon name="trash" />
+                        </button>
                       </div>
-                    </div>
-                    <div class="business-actions">
-                      <button
-                        class="icon-btn"
-                        type="button"
-                        onClick={() => setSharingId(b.id)}
-                        aria-label={`Share ${b.name}`}
-                        title="Share with your accountant"
-                      >
-                        <Icon name="share" />
-                      </button>
-                      <button
-                        class="icon-btn"
-                        type="button"
-                        onClick={() => setRemovingId(b.id)}
-                        aria-label={`Remove ${b.name}`}
-                      >
-                        <Icon name="trash" />
-                      </button>
-                    </div>
+                    </Show>
                   </li>
                 )}
               </For>
