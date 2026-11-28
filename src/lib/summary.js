@@ -44,7 +44,7 @@ export function yearsWithEntries(entries) {
 // The entries dated in `year`.
 export const entriesOfYear = (entries, year) => entries.filter((e) => yearOf(e) === year)
 
-export function summarize(entries, year, vehicleRecords = []) {
+export function summarize(entries, year, vehicleRecords = [], extras = {}) {
   const inYear = entriesOfYear(entries, year)
   const months = Array.from({ length: 12 }, (_, i) => ({
     month: i + 1,
@@ -245,15 +245,23 @@ export function summarize(entries, year, vehicleRecords = []) {
         .sort((a, b) => b.cents - a.cents),
     },
     // Income less what was spent and driven, the deductible way (meals at half,
-    // gifts at the limit): roughly Schedule C's bottom line, before any
-    // depreciation, home office or other adjustment, which Bizlog doesn't yet
-    // include. A worksheet figure for a preparer, not a tax calculation.
-    profitCents:
+    // gifts at the limit), and less the other deductions worked out elsewhere
+    // (`extras.deductionsCents`: depreciation, amortization, home office):
+    // roughly Schedule C's bottom line. A worksheet figure for a preparer, not a
+    // tax calculation.
+    profitBeforeExtrasCents:
       income.line1Cents -
       income.line2Cents +
       income.line6Cents -
       byCategory.reduce((sum, r) => sum + r.deductibleCents, 0) -
       mileageCents,
+    profitCents:
+      income.line1Cents -
+      income.line2Cents +
+      income.line6Cents -
+      byCategory.reduce((sum, r) => sum + r.deductibleCents, 0) -
+      mileageCents -
+      (extras.deductionsCents ?? 0),
     vehicles,
     gifts,
     // What each contractor was paid, and the amount at which paying one of them

@@ -1,6 +1,7 @@
 import { ENTRY_ID_LENGTH, makeId, shortId } from './id.js'
 import { buildRow } from './entry-format.js'
 import { takesFiles } from './entry-types.js'
+import { RowChangedError, RowGoneError } from './row-errors.js'
 import { isEnabled } from './modules.js'
 import { addEvidence, evidenceFolderId, trashEvidence } from './evidence.js'
 import { driveRefFromUrl } from './attachments.js'
@@ -414,21 +415,7 @@ export function sameFields(type, a, b) {
   )
 }
 
-export class RowGoneError extends Error {
-  constructor() {
-    super('This entry is no longer in your Sheet — it was deleted there')
-    this.name = 'RowGoneError'
-  }
-}
-
-export class RowChangedError extends Error {
-  constructor() {
-    super(
-      'This entry was changed in the Sheet after it was opened here, so nothing was saved. Close it and open it again to see the current version.',
-    )
-    this.name = 'RowChangedError'
-  }
-}
+export { RowChangedError, RowGoneError } from './row-errors.js'
 
 //
 // Rows can move: the user (or anyone else with access) can sort, filter,

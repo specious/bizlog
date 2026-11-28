@@ -40,7 +40,6 @@ mock.module(url('google-api.js'), {
       'Entry ID',
       'Edited At',
     ],
-    tabExists: async () => false,
     MILEAGE_HEADERS: [
       'Date',
       'From',
@@ -58,7 +57,8 @@ mock.module(url('google-api.js'), {
       'Odometer Start',
       'Odometer End',
     ],
-    ensureVehiclesTab: async () => writes.push(['ensure-tab']),
+    ensureTabReady: async () => writes.push(['ensure-tab']),
+    tabExists: async () => true,
     fetchTabValues: async () => rows.map((r) => [...r]),
     fetchRow: async (_id, _tab, rowNumber) => ({ main: rows[rowNumber - 2] ?? [], formulas: [] }),
     fetchColumn: async (_id, _tab, index) => rows.map((r) => r[index] ?? ''),

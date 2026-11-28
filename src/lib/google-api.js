@@ -2,8 +2,14 @@ import { getAccessToken } from './google-auth.js'
 import { makeId } from './id.js'
 import { classifyFailure, fetchWithRetry } from './retry.js'
 import { noteServerDate } from './clock.js'
+import {
+  ASSET_HEADERS,
+  HOME_OFFICE_HEADERS,
+  TAX_PAYMENT_HEADERS,
+  TAX_YEAR_HEADERS,
+  VEHICLE_HEADERS,
+} from './record-headers.js'
 import { checkHeaders, SheetColumnsError } from './sheet-schema.js'
-import { VEHICLE_HEADERS } from './vehicle-records.js'
 
 export const EXPENSE_HEADERS = [
   'Date',
@@ -238,6 +244,34 @@ const TABS = [
     headers: VEHICLE_HEADERS,
     required: VEHICLE_HEADERS.length,
     settled: VEHICLE_HEADERS.length,
+    lazy: true,
+  },
+  {
+    title: 'Home Office',
+    headers: HOME_OFFICE_HEADERS,
+    required: HOME_OFFICE_HEADERS.length,
+    settled: HOME_OFFICE_HEADERS.length,
+    lazy: true,
+  },
+  {
+    title: 'Assets',
+    headers: ASSET_HEADERS,
+    required: ASSET_HEADERS.length,
+    settled: ASSET_HEADERS.length,
+    lazy: true,
+  },
+  {
+    title: 'Tax Payments',
+    headers: TAX_PAYMENT_HEADERS,
+    required: TAX_PAYMENT_HEADERS.length,
+    settled: TAX_PAYMENT_HEADERS.length,
+    lazy: true,
+  },
+  {
+    title: 'Tax Years',
+    headers: TAX_YEAR_HEADERS,
+    required: TAX_YEAR_HEADERS.length,
+    settled: TAX_YEAR_HEADERS.length,
     lazy: true,
   },
   {

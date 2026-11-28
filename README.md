@@ -31,11 +31,14 @@ Mileage trips work the same way, with the IRS's standard rate filled in for you,
 
 A business turns on only what it uses, and everything else stays out of the way — no buttons, no summary sections, no hints about it:
 
-| Module                   | What it covers                                                               |
-| ------------------------ | ---------------------------------------------------------------------------- |
-| **Expenses**             | Receipts, meals, travel, gifts and the other costs of doing business         |
-| **Mileage and vehicles** | Business trips at the IRS rate, and what your return asks about each vehicle |
-| **Income**               | What you're paid: client payments, platform earnings, tips                   |
+| Module                                    | What it covers                                                                                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Expenses**                              | Receipts, meals, travel, gifts and the other costs of doing business                                                                                    |
+| **Mileage and vehicles**                  | Business trips at the IRS rate, and what your return asks about each vehicle                                                                            |
+| **Income**                                | What you're paid: client payments, platform earnings, tips                                                                                              |
+| **Estimated tax payments**                | What you pay the IRS during the year, checked against what avoids an underpayment penalty                                                               |
+| **Home office**                           | The deduction for the part of your home you use for the business, the simple way or from actual expenses                                                |
+| **Assets, depreciation and amortization** | Equipment and other property you keep, and the deductions that follow: depreciation, section 179, the special allowance, amortization of start-up costs |
 
 Pick them when you create a business, and change them any time from **Configuration → Change**. Turning one off only hides it: nothing in your Sheet or Drive is touched, and what you've already logged still shows. Someone who only wants a mileage log gets exactly that.
 
@@ -236,6 +239,18 @@ From the home screen, tap **Add expense**, **Add mileage trip** or **Add income*
 
 The form teaches as it goes. All income counts, from every source — cash and tips as well as checks and payment apps, with or without a Form 1099. A Form 1099-K shows payments before the platform's fees, so it's easiest to log what you earned before the fees and log the fees as an expense (Commissions & fees). The 1099 field notes who is likely to send you what, and the Summary adds up what you expected on each form so you can compare it with the forms that arrive in January. Income takes no attachments; keep invoices and statements where you already do.
 
+### Estimated tax payments
+
+Nothing is withheld from self-employment income, so tax is paid as you go, in four installments. The Summary's **Estimated tax payments** card (when the business tracks them) lists what you've paid for the year and, once you've told it last year's tax, shows what you needed to have paid by each due date and where you stand — with the due dates already moved past weekends and holidays, as the IRS does. It follows the IRS's own rule: the smaller of 90% of this year's tax or 100% of last year's (110% for higher incomes), a fourth of it by each date, with a late payment going toward the earliest installment still short. Logging a payment records the date, amount, tax year, how you paid and the confirmation number. **It shows where your payments stand; it doesn't say whether a penalty is owed**, because Bizlog can't know your tax for the year. Like vehicle details, these are saved straight to the Sheet, so they need a connection and a sign-in.
+
+### Assets, depreciation and home office
+
+Something you buy to keep using — a laptop, an espresso machine, furniture, a building — is usually deducted over several years, or partly at once, rather than as an expense. The **asset register** takes what it is, what kind of property, what it cost, when it was acquired and put in service, and how much of it you want to expense now (section 179) or whether to take the special allowance. The form shows what it deducts as you fill it in; the Summary shows each year's depreciation (Schedule C line 13) and amortization (Part V), and takes them off the profit figure. Start-up costs and bought intangibles are amortized over 15 years. Everything it does follows the IRS's publications, and is tested against Publication 946's own worked examples to the dollar. **It's a worksheet for your preparer and Form 4562**: it doesn't do vehicles, the section 179 income limit, or a sale's gain or loss, and says so where it matters.
+
+The **home office** module takes one record a year: the simplified method ($5 a square foot, up to 300) or actual expenses (the space's share of what the home costs, plus depreciation of the building), checked against the business's profit, which limits it.
+
+Both are year-end style records, so like vehicle details and tax payments they're saved straight to the Sheet and need a connection and a sign-in.
+
 ### Vehicle details
 
 Anyone who claims the standard mileage rate answers a few questions about the vehicle on their return (Schedule C, Part IV): when it began business use, how many of the year's miles were business, commuting and other, and four yes-or-no questions. The **Summary** shows each vehicle's year as those lines, one by one: the business miles come from your trips, and **Add the details** takes the rest — with each question explained as it's asked, "other" miles worked out for you from the odometer, and a new year starting from last year's answers. They're saved in the Sheet's **Vehicles** tab and carried into the PDF report. Saving needs a connection and a Google sign-in, since it's a year-end record rather than something you log in a car park; what you've typed stays put if a save fails, and nothing is written over a row someone changed in the Sheet meanwhile.
@@ -401,7 +416,7 @@ What it doesn't do: it won't tell you whether something is deductible, handle de
 
 ## Sheet schema
 
-Each business's spreadsheet has an **Expenses** tab and a **Mileage** tab, and two more that are made the first time they're used — **Income** and **Vehicles** — so a business that never tracks income never has the tab:
+Each business's spreadsheet has an **Expenses** tab and a **Mileage** tab, and more that are made the first time they're used — **Income**, **Vehicles**, **Tax Payments**, **Tax Years**, **Assets** and **Home Office** — so a business that never tracks income never has the tab:
 
 **Expenses**
 
@@ -419,6 +434,16 @@ Each business's spreadsheet has an **Expenses** tab and a **Mileage** tab, and t
 | ---- | ----- | ------ | ---- | ------------ | ------------- | ----------- | ----- | --------- | -------- | --------- |
 
 `Kind` is one of the kinds above; a refund given is entered as a positive amount and subtracted in the Summary. `Form Expected` is your note of which Form 1099 the payer is likely to send.
+
+**Tax Payments** and **Tax Years** (made when estimated tax is used) — one row per payment, and one per tax year holding last year's tax and the other figures the estimate needs:
+
+| Date Paid | Amount | Tax Year | Method | Confirmation | Notes | Logged At | Entry ID | Edited At |
+| --------- | ------ | -------- | ------ | ------------ | ----- | --------- | -------- | --------- |
+
+| Tax Year | Prior-Year Tax | Prior-Year AGI Over Limit | Prior-Year Had No Tax | Expected Tax This Year | Withholding This Year | Notes | Logged At | Entry ID | Edited At |
+| -------- | -------------- | ------------------------- | --------------------- | ---------------------- | --------------------- | ----- | --------- | -------- | --------- |
+
+**Assets** — one row per asset (equipment, a building, start-up costs, an intangible), and **Home Office** — one row per tax year. Their columns are the headers on the first row of each tab; the asset register's class names, the Section 179 amount, the special-allowance choice and the dates are what the depreciation worksheet reads, so don't rearrange them.
 
 **Vehicles** — one row per vehicle per year:
 
@@ -553,6 +578,9 @@ src/
 │  ├─ IncomeForm.jsx       # Logging and editing a payment received, each field explained
 │  ├─ ModulePicker.jsx     # Which parts of Bizlog a business uses, as checkboxes
 │  ├─ ModulesSheet.jsx     # Changing what a business tracks
+│  ├─ AssetForm.jsx        # An asset, with a live preview of what it deducts
+│  ├─ HomeOfficeForm.jsx   # A year's home office, with the deduction as you fill it in
+│  ├─ TaxPaymentForm.jsx   # An estimated tax payment
 │  ├─ ClockNotice.jsx      # Says so when this device's clock is well off Google's
 │  ├─ entry-forms.js       # Which form edits which kind of entry
 │  ├─ UpdateBanner.jsx     # "A new version is ready", applied when the person chooses
@@ -574,6 +602,12 @@ src/
 │  ├─ expense-details.js   # What the IRS asks about a meal, a business gift and a trip away from home; what's still missing (pure, tested)
 │  ├─ mileage-log.js       # Odometer readings, vehicles, and the year's mileage records (pure, tested)
 │  ├─ entry-types.js       # The kinds of entry (expense, trip, income): tab, noun, icon, folder — one table, no "else it's a trip"
+│  ├─ estimated-tax.js     # Estimated tax payments, the installment due dates (weekends and holidays included), and where payments stand (pure, tested)
+│  ├─ record-store.js      # Year records in their own tab: found by ID, never written over a change, saved once however often it's tried
+│  ├─ depreciation.js      # Depreciation, section 179, the special allowance and amortization, tested against Pub. 946's worked examples
+│  ├─ macrs-tables.js      # Pub. 946's MACRS percentage tables, read out of the publication (every column sums to 100)
+│  ├─ asset-records.js     # The asset register's rows and what can't be saved (pure, tested)
+│  ├─ home-office.js       # The home office deduction, both methods (pure, tested)
 │  ├─ income.js            # Income kinds on Schedule C's lines, and how each counts (pure, tested)
 │  ├─ modules.js           # What a business tracks, and what's offered because of it (pure, tested)
 │  ├─ rules.js             # The IRS thresholds and limits, each with its source and the date it was last verified
@@ -651,7 +685,7 @@ Everything that's likely to differ between businesses or people lives in a few s
 - **The words are English; the formats are yours.** Dates, times and numbers follow the browser's language (German `1.234,50`, a 24-hour clock, and so on), and you can type a decimal comma where your keyboard has one. The labels and messages aren't translated, and amounts stay US dollars. The PDF report uses your formats where its built-in font can draw them (Western European languages) and US formats otherwise.
 - **Testing-status sign-in expires weekly.** Until the OAuth app is approved by Google, expect to sign in again about every 7 days (see [Getting your app approved by Google](#getting-your-app-approved-by-google)).
 - **One Google account at a time.** Sign out in Configuration to switch accounts.
-- **Not everything the IRS has a rule for.** Bizlog doesn't model actual-expense vehicle deductions (depreciation, a business-use percentage), the standard meal allowance, cost of goods sold, or the home-office deduction; it points out purchases that depreciation or Section 179 may apply to, but doesn't depreciate them. The profit figure is income less deductible expenses and mileage, before any of those. [docs/irs-rules.md](docs/irs-rules.md) lists what's unsettled.
+- **Not everything the IRS has a rule for.** Bizlog doesn't model actual-expense vehicle deductions (a vehicle's own depreciation limits), the standard meal allowance, cost of goods sold, or anything for employees or other entity types. The depreciation worksheet doesn't do vehicles, the section 179 income limit and its carryover, straight-line or alternative methods, or a sale's gain or loss, and applies the special depreciation allowance only to property placed in service from 2025. The profit figure is a worksheet number, not a tax calculation. [docs/irs-rules.md](docs/irs-rules.md) lists what's unsettled.
 - **Income has no attachments, and no stored totals.** Keep invoices and 1099s where you already do. What's logged is what the Summary adds up; Bizlog can't know about money it wasn't told of.
 - **Vehicle details live only in the Sheet.** Unlike receipts, they aren't backed up on the device: if a Sheet is lost for good and rebuilt, the entries come back but the Vehicles tab starts empty and the details are entered again. Version history in Google Sheets can restore an earlier copy.
 

@@ -14,6 +14,8 @@ _Last checked against the sources below: 12 November 2026._ The publications are
 - [Business gifts](#business-gifts)
 - [Contractors](#contractors)
 - [Equipment, repairs and large purchases](#equipment-repairs-and-large-purchases)
+- [Depreciation and amortization](#depreciation-and-amortization)
+- [Home office](#home-office)
 - [Other categories worth a sentence](#other-categories-worth-a-sentence)
 - [Income](#income)
 - [Gig work](#gig-work)
@@ -89,7 +91,32 @@ A sole proprietor or single-member LLC reporting on Schedule C (Form 1040): free
 - Property you'll use for more than a year is generally depreciated over several years (Form 4562), not deducted all at once. Section 179 can allow more in the first year. A **de minimis safe harbor election** lets a business without an audited financial statement deduct purchases of **$2,500 or less per invoice or item** outright; it's made with a statement attached to the return. (Pub. 334; IRS tangible property regulations.)
 - Repairs that keep property in working order are deductible now; improvements that add value or extend life are generally depreciated.
 
-**In Bizlog.** **Equipment & tools** and **Repairs & maintenance** carry a sentence on this, and the Summary points out equipment purchases over $2,500. It doesn't depreciate anything.
+**In Bizlog.** **Equipment & tools** and **Repairs & maintenance** carry a sentence on this, and the Summary points out equipment purchases over $2,500. Items you keep and depreciate go in the asset register (below).
+
+## Depreciation and amortization
+
+What a business buys to keep is deducted over several years instead of all at once. Bizlog's **asset register** works out each year's figures as a worksheet for Form 4562; the rules below are the ones it follows. The tables are Publication 946's Appendix A, read out of the publication, and every column of them adds up to exactly 100.
+
+- **Basis** is the cost, less the part used for something other than the business. Section 179 comes off it first, then the special allowance; MACRS depreciates the rest. (Pub. 946, ch. 2 and 4.)
+- **MACRS (GDS).** Equipment is 3-, 5-, 7-, 10-, 15- or 20-year property (computers and office machines are 5-year; office furniture and most equipment 7-year; land improvements 15-year). Each year's deduction is the basis times the percentage in Table A-1 (half-year convention). (Pub. 946, Table A-1.)
+- **Mid-quarter convention.** It applies instead if more than 40% of the year's depreciable basis was placed in service in the last three months. For that test the basis is reduced by section 179 and the personal-use part, but not by the special allowance; real property, and anything placed in service and disposed of the same year, isn't counted. Tables A-2 to A-5 give the percentages by quarter. (Pub. 946, ch. 4.)
+- **Nonresidential real property** (a building, or the business part of a home) is 39 years, mid-month: Table A-7a gives year 1 by the month placed in service (2.461% for January down to 0.107% for December), 2.564% for years 2 to 39, and the last year mirrors the first. Land isn't depreciated.
+- **The year of a disposition** gets a fraction of that year's full amount: half under half-year, 12.5%, 37.5%, 62.5% or 87.5% by quarter under mid-quarter, and (months - 0.5) / 12 under mid-month; nothing after. Property placed in service and disposed of in the same year gets none. A sale's gain or loss (Form 4797) isn't computed. (Pub. 946, ch. 4.)
+- **Section 179** lets part or all of the cost be expensed in the first year, up to **$2,500,000** for 2025 (phasing out above $4,000,000 of such property placed in service) and **$2,560,000** for 2026 (above $4,090,000), and never more than the business's income for the year, with the excess carried forward. (Instructions for Form 4562; Rev. Proc. 2025-32.)
+- **The special (bonus) depreciation allowance** is **100%** of the basis (after section 179) for qualified property acquired and placed in service after 19 January 2025, and **40%** for property acquired before 20 January 2025 and placed in service in 2025. Qualified property is MACRS property with a recovery period of 20 years or less; an election out can be made for a whole class of property in a year. (Instructions for Form 4562; P.L. 119-21.)
+- **Amortization.** Start-up costs: up to **$5,000** can be deducted in the first year, reduced dollar for dollar by what the total exceeds **$50,000** (nothing once it reaches $55,000); the rest is amortized in equal monthly parts over **180 months** from the month the business began. A section 197 intangible (goodwill, a bought trademark, a covenant not to compete) is amortized over 180 months from the month acquired. Amortization goes in Schedule C's Part V (other expenses), with Form 4562 Part VI; depreciation and section 179 go on line 13, with Form 4562. (Schedule C instructions; Pub. 535.)
+
+**In Bizlog.** The **Assets, depreciation and amortization** module keeps the register in an Assets tab. The form shows what an asset deducts as it's filled in, and the Summary and PDF show each year's figures, with depreciation for line 13 and amortization for Part V, and take them off the profit figure. The engine is tested against Publication 946's own worked examples, to the dollar (the mid-quarter machine, furniture and computer; the December computer; the April disposal).
+
+**What it doesn't do.** Vehicles (they have their own dollar limits, and aren't depreciated at all if you use the standard mileage rate), listed property, and property used 50% or less for business; the special allowance for property placed in service before 2025, or acquired before 20 January 2025 but placed in service after 2025 (it says so and applies none); the section 179 income limit and its carryover (it flags section 179 over the year's limit, and says the income limit is yours to apply); straight-line or alternative (ADS) depreciation elections; short tax years; and a sale's gain or loss. Property placed in service in a year with no section 179 limit in the rules table is flagged rather than guessed at.
+
+## Home office
+
+- The space must be used **regularly and exclusively** for the business and be the principal place of business, where clients are met, or a separate structure. (Pub. 587.)
+- **Simplified method:** $5 for each square foot of the space, up to 300 square feet, so at most $1,500. No depreciation and no carryover, and the deduction can't be more than the gross income from the business use of the home less the business's other expenses. It goes on Schedule C line 30. (Schedule C instructions, Simplified Method Worksheet.)
+- **Actual expenses (Form 8829):** the space's share of the home's area times the year's home expenses (mortgage interest, real estate taxes, insurance, rent, repairs, utilities), prorated for the part of the year it was used, plus depreciation of the building (without the land) as 39-year nonresidential real property. The same income limit applies, with the excess carried to the next year. A method is chosen each year. (Pub. 587.)
+
+**In Bizlog.** The **Home office** module takes one record a year: the method, the size of the space (and, for actual expenses, the home's size, the year's expenses, the building's cost and the date first used, and any carryover), and shows the deduction against the business's profit before it. It doesn't handle expenses for the office alone (direct expenses), day-care use, or a home shared between businesses, and it shows the carryover but doesn't track it between years.
 
 ## Other categories worth a sentence
 
@@ -132,6 +159,10 @@ The Summary's "What else the IRS expects" block reminds you of the rest of the p
 - **The safe harbors.** You owe no underpayment penalty if your withholding and estimated payments add up to at least the **smaller** of 90% of this year's tax or 100% of last year's tax (110% if last year's adjusted gross income was over $150,000, or $75,000 if married filing separately). The prior-year test needs a prior-year return that covers all 12 months. You also owe no penalty if you owe less than $1,000 when you file, or if you had **no tax liability** last year: a total tax of zero, over a 12-month year, as a US citizen or resident for all of it. (IRS estimated tax FAQ; IRS underpayment penalty page.)
 - **For a new business.** The prior-year test looks at last year's return, not this year's income. So someone whose business is new, and whose last return had little or no business income, can often avoid the penalty by paying in 100% (or 110%) of that smaller prior-year figure, even if this year's tax turns out much higher. The IRS pages don't single out new businesses; this is how the general rule works out for them, and a first year's income is hard to predict, so it's worth confirming with a tax professional.
 - **A safe harbor protects against the penalty, not the tax.** Whatever the year's return shows is still due when you file.
+- **What counts at each installment.** Each required installment is a fourth of the required annual payment. A payment made after an installment's due date goes toward the earliest installment still unpaid, so the test at each due date is whether the cumulative payments so far reach the cumulative installments so far. Withholding is treated as paid in four equal parts on the due dates unless you show otherwise. A prior-year overpayment applied to this year counts as paid on April 15, or on the day it was paid if later. (Form 2210 instructions.)
+- **Due dates.** April 15, June 15, September 15 and January 15 of the next year; one that falls on a weekend or a legal holiday moves to the next day that isn't. The holidays that matter are the federal ones plus Emancipation Day (April 16, observed on the nearest weekday), which the IRS observes for filing deadlines: April 18 in 2022 and 2023, January 17, 2023 and January 16, 2024 for the last installments. (Form 2210 instructions; IRS "Estimated tax".)
+
+**In Bizlog.** The **Estimated tax payments** module logs each payment (date, amount, tax year, how, confirmation) and, from last year's tax and optionally this year's expected tax, shows the cumulative installments against what was paid by each date. It uses only what the person enters, since Bizlog can't know the tax for the year, and it shows where payments stand without saying whether a penalty is owed. It doesn't track state estimated tax.
 
 ## How long to keep records
 
@@ -141,8 +172,8 @@ Generally **three years from the date you file** the return that uses them. Six 
 
 - It doesn't tell you what's deductible. It records what you tell it and says what the IRS asks for.
 - It doesn't compute or file anything. The Summary adds up what was logged, with the Schedule C line each category usually lands on, as a pointer for a tax professional.
-- It doesn't support actual-expense vehicle deductions (depreciation, a business-use percentage), the standard meal allowance, the 80% DOT rate, cost of goods sold, home-office deductions, or anything for employees or other entity types.
-- It has no state-tax or non-US rules.
+- It doesn't support actual-expense vehicle deductions (depreciation, a business-use percentage), the standard meal allowance, the 80% DOT rate, cost of goods sold, or anything for employees or other entity types.
+- It has no state-tax or non-US rules, including state estimated tax.
 
 ## Open questions
 
@@ -164,9 +195,10 @@ Things the sources don't settle, where Bizlog says what it can and leaves the re
 - [IRS Publication 583, Starting a Business and Keeping Records](https://www.irs.gov/publications/p583).
 - [2026 Schedule C (Form 1040)](https://www.irs.gov/pub/irs-pdf/f1040sc.pdf): Part IV, lines 43 to 47b.
 - [Am I required to file a Form 1099 or other information return?](https://www.irs.gov/businesses/small-businesses-self-employed/am-i-required-to-file-a-form-1099-or-other-information-return) and the [Form 1099-NEC FAQ](https://www.irs.gov/faqs/small-business-self-employed-other-business/form-1099-nec-independent-contractors/form-1099-nec-independent-contractors).
+- [Publication 946, How To Depreciate Property (2025)](https://www.irs.gov/publications/p946) (the MACRS tables, the conventions and the worked examples), the [Instructions for Form 4562](https://www.irs.gov/instructions/i4562), [Rev. Proc. 2025-32](https://www.irs.gov/pub/irs-drop/rp-25-32.pdf) (the 2026 section 179 limits) and [Publication 535](https://www.irs.gov/publications/p535) (start-up costs).
 - [Tangible property final regulations](https://www.irs.gov/businesses/small-businesses-self-employed/tangible-property-final-regulations) (the de minimis safe harbor) and [Publication 334](https://www.irs.gov/publications/p334).
 - [Simplified option for the home office deduction](https://www.irs.gov/businesses/small-businesses-self-employed/simplified-option-for-home-office-deduction) and [Publication 587](https://www.irs.gov/publications/p587).
 - [What to do with Form 1099-K](https://www.irs.gov/businesses/what-to-do-with-form-1099-k).
-- [Estimated tax](https://www.irs.gov/faqs/estimated-tax), [Underpayment of estimated tax by individuals penalty](https://www.irs.gov/payments/underpayment-of-estimated-tax-by-individuals-penalty), [Manage taxes for your gig work](https://www.irs.gov/businesses/small-businesses-self-employed/manage-taxes-for-your-gig-work), [Recordkeeping](https://www.irs.gov/businesses/small-businesses-self-employed/recordkeeping) and [How long should I keep records?](https://www.irs.gov/businesses/small-businesses-self-employed/how-long-should-i-keep-records).
+- [Instructions for Form 2210](https://www.irs.gov/instructions/i2210) (the required annual payment, installments and the no-penalty cases), [Estimated tax](https://www.irs.gov/faqs/estimated-tax), [Underpayment of estimated tax by individuals penalty](https://www.irs.gov/payments/underpayment-of-estimated-tax-by-individuals-penalty), [Manage taxes for your gig work](https://www.irs.gov/businesses/small-businesses-self-employed/manage-taxes-for-your-gig-work), [Recordkeeping](https://www.irs.gov/businesses/small-businesses-self-employed/recordkeeping) and [How long should I keep records?](https://www.irs.gov/businesses/small-businesses-self-employed/how-long-should-i-keep-records).
 
 These were read on the IRS and Cornell LII sites on 12 November 2026 (the estimated-tax safe harbors on 13 November). Where a page was too long to read in one piece, the relevant sections were checked individually; anything that couldn't be confirmed from a primary source is listed under _Open questions_ rather than stated as fact.

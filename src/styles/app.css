@@ -4520,3 +4520,10 @@ button.att-preview:not(:disabled):active .att-tile {
   font-weight: 700;
   color: var(--text-secondary);
 }
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}

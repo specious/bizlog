@@ -30,14 +30,14 @@ export async function loadLedgerCache(businessId) {
   }
 }
 
-// The vehicle records (see vehicle-store.js) kept the same way, under their
-// own key, so a Ledger read replacing its copy never drops them.
-const vehiclesKey = (businessId) => `${businessId}:vehicles`
+// Year records (vehicles, tax payments, ...) kept the same way, each under its own
+// key, so a Ledger read replacing its copy never drops them.
+const recordsKey = (businessId, name) => `${businessId}:${name}`
 
-export async function saveVehicleCache(businessId, records) {
+export async function saveRecordsCache(businessId, name, records) {
   try {
     await set(
-      vehiclesKey(businessId),
+      recordsKey(businessId, name),
       { businessId, fetchedAt: new Date().toISOString(), records },
       store,
     )
@@ -47,19 +47,28 @@ export async function saveVehicleCache(businessId, records) {
 }
 
 // The records, or null if none were kept.
-export async function loadVehicleCache(businessId) {
+export async function loadRecordsCache(businessId, name) {
   try {
-    return (await get(vehiclesKey(businessId), store))?.records ?? null
+    return (await get(recordsKey(businessId, name), store))?.records ?? null
   } catch {
     return null
   }
 }
 
+export const saveVehicleCache = (businessId, records) =>
+  saveRecordsCache(businessId, 'vehicles', records)
+export const loadVehicleCache = (businessId) => loadRecordsCache(businessId, 'vehicles')
+
 // One business's copy, or all of them.
 export async function clearLedgerCache(businessId = null) {
   try {
-    if (businessId) await Promise.all([del(businessId, store), del(vehiclesKey(businessId), store)])
-    else await Promise.all((await keys(store)).map((k) => del(k, store)))
+    if (businessId) {
+      // The Ledger's copy, and every record cache that belongs to the business.
+      const mine = (await keys(store)).filter(
+        (k) => k === businessId || String(k).startsWith(`${businessId}:`),
+      )
+      await Promise.all(mine.map((k) => del(k, store)))
+    } else await Promise.all((await keys(store)).map((k) => del(k, store)))
   } catch {
     // See above.
   }

@@ -265,3 +265,89 @@ test('a year with income, and spending, makes a report with the income and profi
   const doc = await PDFDocument.load(bytes)
   assert.ok(doc.getPageCount() >= 2)
 })
+
+test('a report with estimated tax payments shows the installments and the payments', async () => {
+  const { installmentStatus } = await import('../src/lib/estimated-tax.js')
+  const payments = [
+    {
+      id: 'p1',
+      fields: {
+        date: '2026-04-14',
+        amount: 2000,
+        year: 2026,
+        method: 'IRS Direct Pay',
+        confirmation: 'ABC123',
+      },
+    },
+    {
+      id: 'p2',
+      fields: { date: '2026-06-20', amount: 1500.5, year: 2026, method: 'EFTPS', confirmation: '' },
+    },
+  ]
+  const status = installmentStatus({
+    year: 2026,
+    payments,
+    taxYear: { fields: { priorTax: 8000 } },
+    today: '2027-02-01',
+  })
+  const entries = [expense(1)]
+  const bytes = await buildSummaryPdf({
+    business: { name: 'Acme' },
+    summary: summarize(entries, 2026),
+    items: itemize(entries, 2026),
+    generatedAt: new Date('2027-01-15T12:00:00Z'),
+    estimatedTax: { status, payments },
+  })
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
+  // With nothing to work from, the section says so instead of showing a table.
+  const none = installmentStatus({ year: 2026, payments, taxYear: null, today: '2027-02-01' })
+  const bytes2 = await buildSummaryPdf({
+    business: { name: 'Acme' },
+    summary: summarize(entries, 2026),
+    items: itemize(entries, 2026),
+    generatedAt: new Date('2027-01-15T12:00:00Z'),
+    estimatedTax: { status: none, payments },
+  })
+  assert.equal(new TextDecoder().decode(bytes2.slice(0, 5)), '%PDF-')
+})
+
+test('a report with an asset register shows the worksheet', async () => {
+  const { registerForYear } = await import('../src/lib/depreciation.js')
+  const register = registerForYear(
+    [
+      {
+        description: 'Laptop',
+        class: '5-year property',
+        acquired: '2026-02-01',
+        placed: '2026-02-10',
+        cost: 2000,
+        businessUse: 100,
+        section179: 0,
+        specialAllowance: 'Full',
+        election: '',
+        disposed: '',
+      },
+      {
+        description: 'Start-up costs',
+        class: 'Start-up costs',
+        cost: 9000,
+        placed: '2026-01-05',
+        businessUse: '',
+        section179: '',
+        specialAllowance: '',
+        election: '',
+        disposed: '',
+      },
+    ],
+    2026,
+  )
+  const entries = [expense(1)]
+  const bytes = await buildSummaryPdf({
+    business: { name: 'Acme' },
+    summary: summarize(entries, 2026),
+    items: itemize(entries, 2026),
+    generatedAt: new Date('2027-01-15T12:00:00Z'),
+    assetRegister: register,
+  })
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
+})

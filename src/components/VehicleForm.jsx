@@ -10,6 +10,7 @@ import { formatMiles, todayISO } from '../lib/format.js'
 import { online, showToast, state } from '../lib/store.js'
 import { NO, YES, partIV, vehicleProblems } from '../lib/vehicle-records.js'
 import { deleteVehicleRecord, saveVehicleRecord } from '../lib/vehicle-store.js'
+import { makeId, shortId } from '../lib/id.js'
 
 const YES_NO = [YES, NO]
 const text = (v) => (v === '' || v === undefined || v === null ? '' : String(v))
@@ -32,6 +33,9 @@ const text = (v) => (v === '' || v === undefined || v === null ? '' : String(v))
 export default function VehicleForm(props) {
   const initial = props.record?.fields ?? props.suggestion ?? {}
   const isEdit = Boolean(props.record)
+  // Chosen once, so a save tried again after a lost answer is the same record,
+  // not a second one (see record-store.js).
+  const newId = shortId(makeId())
 
   const [vehicle, setVehicle] = createSignal(text(initial.vehicle))
   const [placed, setPlaced] = createSignal(text(initial.placedInService))
@@ -76,7 +80,7 @@ export default function VehicleForm(props) {
     if (saving() || problems().length > 0 || !canSave()) return
     setSaving(true)
     try {
-      const saved = await saveVehicleRecord(props.business, fields(), props.record)
+      const saved = await saveVehicleRecord(props.business, fields(), props.record, { id: newId })
       showToast(isEdit ? 'Vehicle details updated' : 'Vehicle details saved')
       props.onSaved(saved)
     } catch (err) {

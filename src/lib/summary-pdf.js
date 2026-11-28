@@ -60,6 +60,9 @@ export async function buildSummaryPdf({
   generatedAt = new Date(),
   locale: preferredLocale = getLocale(),
   show = { expenses: true, mileage: true },
+  estimatedTax = null,
+  assetRegister = null,
+  homeOffice = null,
 }) {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const doc = await PDFDocument.create()
@@ -165,13 +168,17 @@ export async function buildSummaryPdf({
       money(summary.income.grossIncomeCents),
       `${summary.income.count} ${summary.income.count === 1 ? 'entry' : 'entries'}`,
     ],
-    show.expenses && ['Expenses', money(summary.expenseCents), `${summary.expenseCount} entries`],
+    show.expenses && [
+      'Expenses',
+      money(summary.expenseCents),
+      `${summary.expenseCount} ${summary.expenseCount === 1 ? 'entry' : 'entries'}`,
+    ],
     show.mileage && [
       'Mileage',
       money(summary.mileage.cents),
       `${miles(summary.mileage.miles)} over ${summary.mileage.trips} ${summary.mileage.trips === 1 ? 'trip' : 'trips'}`,
     ],
-    showIncome && (show.expenses || show.mileage)
+    showIncome && (show.expenses || show.mileage || show.assets || show.homeOffice)
       ? [
           profit < 0 ? 'Loss' : 'Profit',
           money(Math.abs(profit)),
@@ -518,6 +525,174 @@ export async function buildSummaryPdf({
     for (const l of partIv) {
       y -= 11
       text(l, MARGIN + 4, 8.5, { color: muted })
+    }
+  }
+
+  // --- Estimated tax payments ------------------------------------------------
+  // What was paid, and where it stands against the installments (see
+  // estimated-tax.js). Only for a business that tracks them.
+  if (estimatedTax) {
+    const { status, payments } = estimatedTax
+    heading(`Estimated tax payments, ${summary.year}`)
+    const day = (iso) => formatDateLong(new Date(`${iso}T12:00:00Z`), locale)
+    if (status.requiredAnnualCents === null) {
+      y -= 14
+      text(
+        'No figure for last year’s tax was entered, so no installments are shown.',
+        MARGIN + 4,
+        9,
+        {
+          color: muted,
+        },
+      )
+    } else {
+      const taxCols = {
+        due: MARGIN + 4,
+        need: MARGIN + 290,
+        paid: MARGIN + 400,
+        state: PAGE.w - MARGIN,
+      }
+      y -= 12
+      text('Due', taxCols.due, 8, { f: bold, color: muted })
+      text('Needed by then', taxCols.need, 8, { f: bold, color: muted, align: 'right' })
+      text('Paid by then', taxCols.paid, 8, { f: bold, color: muted, align: 'right' })
+      text('', taxCols.state, 8)
+      y -= 5
+      rule()
+      for (const i of status.installments) {
+        room(20)
+        y -= 15
+        text(day(i.due), taxCols.due, 9.5)
+        text(money(i.requiredCents), taxCols.need, 9.5, { align: 'right' })
+        text(money(i.paidCents), taxCols.paid, 9.5, { align: 'right' })
+        text(
+          i.state === 'short'
+            ? `short ${money(i.shortCents)}`
+            : i.state === 'met'
+              ? 'covered'
+              : 'not due',
+          taxCols.state,
+          8.5,
+          { align: 'right', color: i.state === 'short' ? warn : muted },
+        )
+      }
+      const basis =
+        status.basis === 'no-prior-tax'
+          ? 'No tax was owed last year, so no payments are required to avoid a penalty.'
+          : `Based on ${
+              status.basis === 'prior'
+                ? 'last year’s tax'
+                : status.basis === 'current'
+                  ? 'the tax expected this year'
+                  : 'the smaller of last year’s tax and the tax expected this year'
+            }: ${money(status.requiredAnnualCents)} over the year. This shows where the payments stand; it does not say whether a penalty is owed.`
+      for (const l of wrap(basis, 8.5, CONTENT_W - 8, font)) {
+        y -= 12
+        text(l, MARGIN + 4, 8.5, { color: muted })
+      }
+    }
+    y -= 8
+    text(`Paid for ${summary.year}: ${money(status.paidCents)}`, MARGIN + 4, 9.5, { f: bold })
+    for (const p of payments) {
+      room(16)
+      y -= 13
+      text(p.fields.date, MARGIN + 4, 9)
+      text(p.fields.method || '—', MARGIN + 80, 9, { maxW: 220, color: muted })
+      text(p.fields.confirmation || '', MARGIN + 310, 8.5, { maxW: 110, color: muted })
+      text(money(Math.round(p.fields.amount * 100)), PAGE.w - MARGIN, 9, { align: 'right' })
+    }
+  }
+
+  // --- Depreciation and amortization ------------------------------------------
+  // A Form 4562 worksheet from the asset register (see depreciation.js).
+  if (assetRegister) {
+    heading(`Depreciation and amortization, ${summary.year}`)
+    const cols = { name: MARGIN + 4, kind: MARGIN + 200, amt: PAGE.w - MARGIN }
+    if (assetRegister.rows.length === 0) {
+      y -= 14
+      text('Nothing was in service or amortizing this year.', MARGIN + 4, 9, { color: muted })
+    } else {
+      y -= 12
+      text('Asset', cols.name, 8, { f: bold, color: muted })
+      text('Class and method', cols.kind, 8, { f: bold, color: muted })
+      text('This year', cols.amt, 8, { f: bold, color: muted, align: 'right' })
+      y -= 5
+      rule()
+      for (const r of assetRegister.rows) {
+        const parts = [
+          r.asset.class,
+          { HY: 'half-year', MQ: 'mid-quarter', MM: 'mid-month' }[r.convention],
+          r.section179Cents > 0 ? `179: ${money(r.section179Cents)}` : null,
+          r.specialCents > 0 ? `special: ${money(r.specialCents)}` : null,
+          r.macrsCents > 0 ? `MACRS: ${money(r.macrsCents)}` : null,
+          r.amortizationCents > 0 ? `amortization: ${money(r.amortizationCents)}` : null,
+        ].filter(Boolean)
+        const lines = wrap(parts.join(' · '), 8, 290, font)
+        room(lines.length * 11 + 18)
+        y -= 15
+        text(r.asset.description || 'Unnamed', cols.name, 9, { maxW: 190 })
+        text(lines[0] ?? '', cols.kind, 8, { color: muted })
+        text(money(r.totalCents), cols.amt, 9, { align: 'right' })
+        for (const l of lines.slice(1)) {
+          y -= 11
+          text(l, cols.kind, 8, { color: muted })
+        }
+        for (const note of r.notes) {
+          for (const l of wrap(note, 7.5, CONTENT_W - 12, font)) {
+            y -= 10
+            text(l, cols.name, 7.5, { color: warn })
+          }
+        }
+      }
+      y -= 8
+      rule(ink, 0.8)
+      y -= 13
+      text('Depreciation (Schedule C line 13)', cols.name, 9.5, { f: bold })
+      text(money(assetRegister.depreciationCents), cols.amt, 9.5, { f: bold, align: 'right' })
+      y -= 13
+      text('Amortization (Schedule C, Part V)', cols.name, 9.5, { f: bold })
+      text(money(assetRegister.amortizationCents), cols.amt, 9.5, { f: bold, align: 'right' })
+    }
+    y -= 14
+    for (const l of wrap(
+      'A worksheet from the asset register, following the Instructions for Form 4562 and Publication 946: GDS depreciation with the percentage tables, section 179, and the special depreciation allowance. It does not apply the section 179 income limit, vehicle limits, or the effect of a sale; ask your preparer.',
+      7.5,
+      CONTENT_W - 8,
+      font,
+    )) {
+      room(12)
+      y -= 10
+      text(l, MARGIN + 4, 7.5, { color: muted })
+    }
+  }
+
+  // --- Home office ------------------------------------------------------------
+  if (homeOffice) {
+    heading(`Home office, ${summary.year}`)
+    y -= 14
+    const line =
+      homeOffice.method === 'Simplified'
+        ? 'Simplified method: $5 a square foot, up to 300 square feet.'
+        : `Actual expenses: ${homeOffice.businessPercent.toFixed(1)}% of the home. Expenses ${money(homeOffice.expenseCents)}${
+            homeOffice.depreciationCents > 0
+              ? `, depreciation ${money(homeOffice.depreciationCents)}`
+              : ''
+          }.`
+    text(line, MARGIN + 4, 9.5, { maxW: CONTENT_W - 120 })
+    text(money(homeOffice.allowedCents), PAGE.w - MARGIN, 9.5, { f: bold, align: 'right' })
+    y -= 12
+    text('Schedule C line 30', MARGIN + 4, 8, { color: muted })
+    for (const note of homeOffice.notes) {
+      for (const l of wrap(note, 8, CONTENT_W - 8, font)) {
+        y -= 11
+        text(l, MARGIN + 4, 8, { color: warn })
+      }
+    }
+    if (homeOffice.carryoverCents > 0) {
+      y -= 11
+      text(`${money(homeOffice.carryoverCents)} carries to the next year.`, MARGIN + 4, 8, {
+        color: muted,
+      })
     }
   }
 

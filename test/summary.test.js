@@ -462,3 +462,13 @@ test('a year with no income has a loss equal to what was deductible', () => {
   assert.equal(s.income.count, 0)
   assert.equal(s.profitCents, -10000)
 })
+
+test('profit takes off the deductions worked out elsewhere, such as depreciation and amortization', () => {
+  const entries = [earned('2026-03-01', 1000), expense('2026-03-02', 'Supplies', 100)]
+  const plain = summarize(entries, 2026)
+  assert.equal(plain.profitCents, 90000)
+  assert.equal(plain.profitBeforeExtrasCents, 90000)
+  const withExtras = summarize(entries, 2026, [], { deductionsCents: 25000 })
+  assert.equal(withExtras.profitCents, 65000)
+  assert.equal(withExtras.profitBeforeExtrasCents, 90000, 'the figure before them is still there')
+})

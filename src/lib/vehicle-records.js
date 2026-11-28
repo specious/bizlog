@@ -1,3 +1,4 @@
+import { VEHICLE_HEADERS } from './record-headers.js'
 import { entryCellText, textCell } from './entry-format.js'
 
 //
@@ -20,23 +21,6 @@ import { entryCellText, textCell } from './entry-format.js'
 // what this record holds. "Other" isn't asked for: it's what's left of the
 // year's total after business and commuting, which the odometer gives.
 //
-
-export const VEHICLE_HEADERS = [
-  'Year',
-  'Vehicle',
-  'Placed In Service',
-  'Odometer Start',
-  'Odometer End',
-  'Commuting Miles',
-  'Available Off-Duty',
-  'Other Vehicle Available',
-  'Has Evidence',
-  'Evidence Written',
-  'Notes',
-  'Logged At',
-  'Entry ID',
-  'Edited At',
-]
 
 const col = (name) => VEHICLE_HEADERS.indexOf(name)
 const COL = {
@@ -229,3 +213,5 @@ export function suggestRecord(records, year, vehicle) {
     evidenceWritten: f.evidenceWritten,
   }
 }
+
+export { VEHICLE_HEADERS }

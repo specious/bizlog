@@ -89,6 +89,96 @@ export const RULES = {
     'https://www.irs.gov/businesses/what-to-do-with-form-1099-k',
     '2026-11-17',
   ),
+  currentYearPercent: rule(
+    'Share of this year’s tax that, paid in by the installment dates, avoids the underpayment penalty',
+    90,
+    'https://www.irs.gov/instructions/i2210',
+    '2026-11-17',
+  ),
+  priorYearPercent: rule(
+    'Share of last year’s tax that does the same (when last year’s return covered twelve months)',
+    100,
+    'https://www.irs.gov/instructions/i2210',
+    '2026-11-17',
+  ),
+  priorYearHighIncomePercent: rule(
+    'The same share when last year’s adjusted gross income was over the limit below',
+    110,
+    'https://www.irs.gov/instructions/i2210',
+    '2026-11-17',
+  ),
+  priorYearAgiLimitCents: rule(
+    'Last year’s adjusted gross income above which the higher prior-year share applies',
+    15000000,
+    'https://www.irs.gov/instructions/i2210',
+    '2026-11-17',
+  ),
+  priorYearAgiLimitSeparateCents: rule(
+    'The same limit for someone married filing separately',
+    7500000,
+    'https://www.irs.gov/instructions/i2210',
+    '2026-11-17',
+  ),
+  section179Limit2025Cents: rule(
+    'The most that can be expensed under section 179 for property placed in service in 2025',
+    250000000,
+    'https://www.irs.gov/instructions/i4562',
+    '2026-11-17',
+  ),
+  section179Threshold2025Cents: rule(
+    'Section 179 property placed in service in 2025 above this much reduces the 2025 limit dollar for dollar',
+    400000000,
+    'https://www.irs.gov/instructions/i4562',
+    '2026-11-17',
+  ),
+  section179Limit2026Cents: rule(
+    'The most that can be expensed under section 179 for property placed in service in 2026',
+    256000000,
+    'https://www.irs.gov/pub/irs-drop/rp-25-32.pdf',
+    '2026-11-17',
+  ),
+  section179Threshold2026Cents: rule(
+    'Section 179 property placed in service in 2026 above this much reduces the 2026 limit dollar for dollar',
+    409000000,
+    'https://www.irs.gov/pub/irs-drop/rp-25-32.pdf',
+    '2026-11-17',
+  ),
+  specialAllowanceNewPercent: rule(
+    'Special (bonus) depreciation for qualified property acquired and placed in service after 19 January 2025',
+    100,
+    'https://www.irs.gov/instructions/i4562',
+    '2026-11-17',
+  ),
+  specialAllowanceEarlierPercent: rule(
+    'Special depreciation for qualified property acquired before 20 January 2025 and placed in service in 2025',
+    40,
+    'https://www.irs.gov/instructions/i4562',
+    '2026-11-17',
+  ),
+  midQuarterThresholdPercent: rule(
+    'Share of the year’s depreciable basis placed in service in the last quarter above which the mid-quarter convention applies',
+    40,
+    'https://www.irs.gov/publications/p946',
+    '2026-11-17',
+  ),
+  startupDeductionCents: rule(
+    'Start-up costs that can be deducted outright in the first year (before the phase-out below)',
+    500000,
+    'https://www.irs.gov/publications/p535',
+    '2026-11-17',
+  ),
+  startupPhaseOutCents: rule(
+    'Start-up costs above this much reduce the outright deduction dollar for dollar',
+    5000000,
+    'https://www.irs.gov/publications/p535',
+    '2026-11-17',
+  ),
+  amortizationMonths: rule(
+    'Months over which start-up costs not deducted outright, and section 197 intangibles, are amortized',
+    180,
+    'https://www.irs.gov/publications/p535',
+    '2026-11-17',
+  ),
   recordsRetentionYears: rule(
     'Generally how long after filing to keep the records behind a return',
     3,
@@ -107,6 +197,25 @@ export const RULES = {
     HOME_OFFICE,
     '2026-11-13',
   ),
+}
+
+// Section 179's limit and the threshold above which it phases out, for a year, or
+// null for one the table doesn't have (the engine says so rather than guess).
+export function section179Limits(year) {
+  const y = Number(year)
+  if (y === 2025) {
+    return {
+      limitCents: RULES.section179Limit2025Cents.value,
+      thresholdCents: RULES.section179Threshold2025Cents.value,
+    }
+  }
+  if (y === 2026) {
+    return {
+      limitCents: RULES.section179Limit2026Cents.value,
+      thresholdCents: RULES.section179Threshold2026Cents.value,
+    }
+  }
+  return null
 }
 
 // What a contractor must be paid in a year for a 1099-NEC to be required.

@@ -34,6 +34,24 @@ export const MODULES = [
     entryType: 'mileage',
   },
   {
+    id: 'taxPayments',
+    label: 'Estimated tax payments',
+    short: 'tax payments',
+    blurb: 'What you pay the IRS during the year, checked against what avoids a penalty.',
+  },
+  {
+    id: 'homeOffice',
+    label: 'Home office',
+    short: 'home office',
+    blurb: 'The deduction for the part of your home you use for the business.',
+  },
+  {
+    id: 'assets',
+    label: 'Assets, depreciation and amortization',
+    short: 'assets',
+    blurb: 'Equipment and other property you keep, and the deductions that follow from it.',
+  },
+  {
     id: 'income',
     label: 'Income',
     short: 'income',

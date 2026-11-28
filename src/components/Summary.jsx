@@ -3,19 +3,31 @@ import { state, activeBusiness, online, showToast } from '../lib/store.js'
 import { fetchLedger } from '../lib/ledger.js'
 import {
   loadLedgerCache,
+  loadRecordsCache,
   loadVehicleCache,
   saveLedgerCache,
+  saveRecordsCache,
   saveVehicleCache,
 } from '../lib/ledger-cache.js'
 import { fetchVehicleRecords } from '../lib/vehicle-store.js'
+import { fetchTaxPayments, fetchTaxYears } from '../lib/tax-payment-store.js'
+import { installmentStatus } from '../lib/estimated-tax.js'
+import { fetchAssets } from '../lib/asset-store.js'
+import { fetchHomeOffice } from '../lib/home-office-store.js'
+import { homeOfficeDeduction } from '../lib/home-office.js'
+import { registerForYear } from '../lib/depreciation.js'
 import { suggestRecord } from '../lib/vehicle-records.js'
 import { itemize, summarize, yearsWithEntries, entriesOfYear } from '../lib/summary.js'
 import { dollars } from '../lib/money.js'
-import { formatMoney, formatMiles } from '../lib/format.js'
+import { formatMoney, formatMiles, formatDateShort, todayISO } from '../lib/format.js'
 import { formatAgo } from '../lib/sync-status.js'
 import { saveBlob, safeFilename } from '../lib/download.js'
 import ReceiptBundle from './ReceiptBundle.jsx'
 import VehicleForm from './VehicleForm.jsx'
+import TaxPaymentForm from './TaxPaymentForm.jsx'
+import TaxYearForm from './TaxYearForm.jsx'
+import AssetForm from './AssetForm.jsx'
+import HomeOfficeForm from './HomeOfficeForm.jsx'
 import Icon from './Icon.jsx'
 import { RULES, usd } from '../lib/rules.js'
 import { isEnabled } from '../lib/modules.js'
@@ -88,6 +100,17 @@ export default function Summary(props) {
   // added or changed: { vehicle, record } while its form is open.
   const [vehicleRecords, setVehicleRecords] = createSignal([])
   const [editingVehicle, setEditingVehicle] = createSignal(null)
+  // Estimated tax: the payments, the year's details, and which form is open.
+  const [taxPayments, setTaxPayments] = createSignal([])
+  const [taxYears, setTaxYears] = createSignal([])
+  const [editingPayment, setEditingPayment] = createSignal(null)
+  const [editingTaxYear, setEditingTaxYear] = createSignal(false)
+  // The asset register, and the asset being added or changed.
+  const [assets, setAssets] = createSignal([])
+  const [editingAsset, setEditingAsset] = createSignal(null)
+  // The home office records (one a year), and whether the form is open.
+  const [homeOfficeRecords, setHomeOfficeRecords] = createSignal([])
+  const [editingHomeOffice, setEditingHomeOffice] = createSignal(false)
   let run = 0
 
   async function load() {
@@ -104,6 +127,19 @@ export default function Summary(props) {
     const cachedVehicles = await loadVehicleCache(business.id)
     if (mine !== run) return
     if (cachedVehicles && vehicleRecords().length === 0) setVehicleRecords(cachedVehicles)
+    const [cachedPayments, cachedYears] = await Promise.all([
+      loadRecordsCache(business.id, 'taxPayments'),
+      loadRecordsCache(business.id, 'taxYears'),
+    ])
+    if (mine !== run) return
+    if (cachedPayments && taxPayments().length === 0) setTaxPayments(cachedPayments)
+    if (cachedYears && taxYears().length === 0) setTaxYears(cachedYears)
+    const cachedAssets = await loadRecordsCache(business.id, 'assets')
+    if (mine !== run) return
+    if (cachedAssets && assets().length === 0) setAssets(cachedAssets)
+    const cachedHome = await loadRecordsCache(business.id, 'homeOffice')
+    if (mine !== run) return
+    if (cachedHome && homeOfficeRecords().length === 0) setHomeOfficeRecords(cachedHome)
     if (!online() || !state.signedIn) return
     setLoading(true)
     try {
@@ -112,25 +148,68 @@ export default function Summary(props) {
       setEntries(data)
       setSource({ fetchedAt: new Date().toISOString(), live: true })
       saveLedgerCache(business.id, data)
-      await refreshVehicles(business, mine)
+      await refreshRecords(business, mine)
     } catch (err) {
       if (mine === run) setError(err.message)
     }
     if (mine === run) setLoading(false)
   }
 
-  // The vehicle records are read after the Ledger, and a failure to read them
-  // (a Sheet shared view-only can't get the tab made, say) leaves the rest of
-  // the summary as it was, with the records last seen.
-  async function refreshVehicles(business, mine = run) {
+  // The year records (vehicles, estimated tax) are read after the Ledger, and a
+  // failure to read one (a Sheet shared view-only can't get its tab made, say)
+  // leaves the rest of the summary as it was, with the records last seen. A tab is
+  // only made for a business that uses what it holds; for the rest, no tab is no
+  // records.
+  async function readRecords(business, mine, read, set, cacheName) {
     try {
-      const records = await fetchVehicleRecords(business)
+      const records = await read()
       if (mine !== run) return
-      setVehicleRecords(records)
-      saveVehicleCache(business.id, records)
+      set(records)
+      if (cacheName) saveRecordsCache(business.id, cacheName, records)
+      else saveVehicleCache(business.id, records)
     } catch (err) {
-      console.warn('Could not read the vehicle records', err)
+      console.warn(`Could not read the ${cacheName ?? 'vehicle'} records`, err)
     }
+  }
+
+  async function refreshRecords(business, mine = run) {
+    await Promise.all([
+      readRecords(
+        business,
+        mine,
+        () => fetchVehicleRecords(business, { create: isEnabled(business, 'mileage') }),
+        setVehicleRecords,
+        null,
+      ),
+      readRecords(
+        business,
+        mine,
+        () => fetchTaxPayments(business, { create: isEnabled(business, 'taxPayments') }),
+        setTaxPayments,
+        'taxPayments',
+      ),
+      readRecords(
+        business,
+        mine,
+        () => fetchTaxYears(business, { create: isEnabled(business, 'taxPayments') }),
+        setTaxYears,
+        'taxYears',
+      ),
+      readRecords(
+        business,
+        mine,
+        () => fetchAssets(business, { create: isEnabled(business, 'assets') }),
+        setAssets,
+        'assets',
+      ),
+      readRecords(
+        business,
+        mine,
+        () => fetchHomeOffice(business, { create: isEnabled(business, 'homeOffice') }),
+        setHomeOfficeRecords,
+        'homeOffice',
+      ),
+    ])
   }
 
   createEffect(() => {
@@ -146,6 +225,13 @@ export default function Summary(props) {
     expenses: isEnabled(activeBusiness(), 'expenses') || (summary()?.expenseCount ?? 0) > 0,
     mileage: isEnabled(activeBusiness(), 'mileage') || (summary()?.mileage.trips ?? 0) > 0,
     income: isEnabled(activeBusiness(), 'income') || (summary()?.income.count ?? 0) > 0,
+    taxPayments:
+      isEnabled(activeBusiness(), 'taxPayments') ||
+      taxPayments().some((p) => p.fields.year === chosen()),
+    assets: isEnabled(activeBusiness(), 'assets') || assets().length > 0,
+    homeOffice:
+      isEnabled(activeBusiness(), 'homeOffice') ||
+      homeOfficeRecords().some((r) => r.fields.year === chosen()),
   })
   // The headline figures: whatever parts the business tracks (or has entries for).
   // With income and something to take from it, a profit figure; with only
@@ -164,7 +250,7 @@ export default function Summary(props) {
       list.push({
         label: 'Expenses',
         value: money(x.expenseCents),
-        note: `${x.expenseCount} entries`,
+        note: `${x.expenseCount} ${x.expenseCount === 1 ? 'entry' : 'entries'}`,
       })
     }
     if (show().mileage) {
@@ -174,11 +260,14 @@ export default function Summary(props) {
         note: `${formatMiles(x.mileage.miles)} · ${x.mileage.trips} ${x.mileage.trips === 1 ? 'trip' : 'trips'}`,
       })
     }
-    if (show().income && (show().expenses || show().mileage)) {
+    if (
+      show().income &&
+      (show().expenses || show().mileage || show().assets || show().homeOffice)
+    ) {
       list.push({
         label: x.profitCents < 0 ? 'Loss' : 'Profit',
         value: money(Math.abs(x.profitCents)),
-        note: 'income less deductible expenses and mileage',
+        note: 'income less deductible expenses, mileage, depreciation, amortization and the home office',
       })
     } else if (show().expenses && show().mileage) {
       list.push({
@@ -197,12 +286,57 @@ export default function Summary(props) {
   // The newest year with entries, until one is picked — and if the picked one
   // vanishes (the business changed), back to that.
   const chosen = () => (years().includes(year()) ? year() : (years()[0] ?? null))
+  // What the asset register deducts in the year (depreciation, section 179, the
+  // special allowance, amortization): see depreciation.js.
+  const register = createMemo(() =>
+    chosen()
+      ? registerForYear(
+          assets().map((a) => a.fields),
+          chosen(),
+        )
+      : null,
+  )
+  // The profit before the home office is what limits it, so the summary is worked
+  // out twice: first without it, then with what it allows.
+  const baseDeductions = () => register().depreciationCents + register().amortizationCents
+  const profitBeforeHomeOffice = createMemo(() =>
+    chosen()
+      ? summarize(entries(), chosen(), vehicleRecords(), { deductionsCents: baseDeductions() })
+          .profitCents
+      : 0,
+  )
+  const homeOfficeRecord = () => homeOfficeRecords().find((r) => r.fields.year === chosen()) ?? null
+  const homeOffice = createMemo(() =>
+    chosen() && homeOfficeRecord()
+      ? homeOfficeDeduction(homeOfficeRecord().fields, chosen(), profitBeforeHomeOffice())
+      : null,
+  )
   const summary = createMemo(() =>
-    chosen() ? summarize(entries(), chosen(), vehicleRecords()) : null,
+    chosen()
+      ? summarize(entries(), chosen(), vehicleRecords(), {
+          deductionsCents: baseDeductions() + (homeOffice()?.allowedCents ?? 0),
+        })
+      : null,
   )
   const monthMax = createMemo(() =>
     Math.max(1, ...(summary()?.byMonth ?? []).map((m) => m.expenseCents + m.mileageCents)),
   )
+
+  const estimatedTaxYear = () => taxYears().find((y) => y.fields.year === chosen()) ?? null
+  const estimated = createMemo(() =>
+    chosen()
+      ? installmentStatus({
+          year: chosen(),
+          payments: taxPayments(),
+          taxYear: estimatedTaxYear(),
+          today: todayISO(),
+        })
+      : null,
+  )
+  const paymentsOfYear = () =>
+    taxPayments()
+      .filter((p) => p.fields.year === chosen())
+      .sort((a, b) => b.fields.date.localeCompare(a.fields.date))
 
   async function makePdf() {
     if (making()) return
@@ -214,6 +348,11 @@ export default function Summary(props) {
         summary: summary(),
         items: itemize(entries(), chosen()),
         show: show(),
+        assetRegister: show().assets ? register() : null,
+        homeOffice: show().homeOffice ? homeOffice() : null,
+        estimatedTax: show().taxPayments
+          ? { status: estimated(), payments: paymentsOfYear() }
+          : null,
       })
       saveBlob(
         new Blob([bytes], { type: 'application/pdf' }),
@@ -597,6 +736,278 @@ export default function Summary(props) {
           </section>
         </Show>
 
+        <Show when={show().taxPayments}>
+          <section class="card summary-card" aria-labelledby="tax-title">
+            <h2 id="tax-title">Estimated tax payments</h2>
+            <p class="hint">
+              Nothing is withheld from self-employment income, so tax is paid as you go, in four
+              installments: April 15, June 15, September 15 and January 15. A penalty can apply when
+              what you’d paid by a due date is less than that installment’s share of what avoids it
+              — the smaller of 90% of this year’s tax or 100% of last year’s (110% for higher
+              incomes).
+            </p>
+            <Show
+              when={estimated().requiredAnnualCents !== null}
+              fallback={
+                <p class="receipt-note">
+                  <Icon name="info" />
+                  <span>
+                    Add last year’s tax and this table shows what to have paid by each date.{' '}
+                    <button type="button" class="text-btn" onClick={() => setEditingTaxYear(true)}>
+                      Add the {chosen()} details
+                    </button>
+                  </span>
+                </p>
+              }
+            >
+              <table class="summary-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Due</th>
+                    <th scope="col" class="num">
+                      Needed by then
+                    </th>
+                    <th scope="col" class="num">
+                      Paid by then
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={estimated().installments}>
+                    {(i) => (
+                      <tr>
+                        <th scope="row">
+                          {formatDateShort(i.due)}
+                          {i.due.slice(0, 4) === String(chosen()) ? '' : ` ${i.due.slice(0, 4)}`}
+                          <span class="summary-sub">
+                            {i.state === 'short'
+                              ? `short by ${money(i.shortCents)}`
+                              : i.state === 'met'
+                                ? 'covered'
+                                : 'not due yet'}
+                          </span>
+                        </th>
+                        <td class="num">{money(i.requiredCents)}</td>
+                        <td class="num">{money(i.paidCents)}</td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
+              <p class="hint">
+                {estimated().basis === 'no-prior-tax'
+                  ? 'You owed no tax last year, so no payments are required to avoid a penalty.'
+                  : `Based on ${
+                      estimated().basis === 'prior'
+                        ? 'last year’s tax'
+                        : estimated().basis === 'current'
+                          ? 'the tax you expect this year'
+                          : 'the smaller of last year’s tax and what you expect this year'
+                    }: ${money(estimated().requiredAnnualCents)} over the year. This shows where your
+                payments stand; it doesn’t say whether a penalty is owed. A payment after a due date
+                goes toward the earliest installment still short.`}
+              </p>
+            </Show>
+            <h3 class="summary-subhead">
+              Paid for {chosen()}: {money(estimated().paidCents)}
+            </h3>
+            <Show
+              when={paymentsOfYear().length > 0}
+              fallback={<p class="hint">No payments logged for {chosen()}.</p>}
+            >
+              <ul class="summary-list">
+                <For each={paymentsOfYear()}>
+                  {(p) => (
+                    <li>
+                      <button
+                        type="button"
+                        class="text-btn"
+                        onClick={() => setEditingPayment({ record: p })}
+                      >
+                        {formatDateShort(p.fields.date)}
+                      </button>{' '}
+                      — <strong>{money(Math.round(p.fields.amount * 100))}</strong>
+                      <Show when={p.fields.method}> · {p.fields.method}</Show>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+            <div class="button-row">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                onClick={() => setEditingPayment({ record: null })}
+              >
+                Log a payment
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                onClick={() => setEditingTaxYear(true)}
+              >
+                {estimatedTaxYear() ? 'Edit' : 'Add'} the {chosen()} details
+              </button>
+            </div>
+          </section>
+        </Show>
+
+        <Show when={show().assets}>
+          <section class="card summary-card" aria-labelledby="assets-title">
+            <h2 id="assets-title">Depreciation and amortization</h2>
+            <p class="hint">
+              Equipment and other property you keep is deducted over several years, or in part at
+              once (section 179, and a special allowance on new purchases); start-up costs and
+              bought intangibles are amortized over 15 years. This works out {chosen()}’s figures
+              from the register, as a worksheet for your preparer and Form 4562.
+            </p>
+            <Show
+              when={register().rows.length > 0}
+              fallback={<p class="hint">Nothing in service or amortizing in {chosen()}.</p>}
+            >
+              <ul class="summary-list">
+                <For each={register().rows}>
+                  {(row) => (
+                    <li>
+                      <button
+                        type="button"
+                        class="text-btn"
+                        onClick={() =>
+                          setEditingAsset({ record: assets().find((a) => a.fields === row.asset) })
+                        }
+                      >
+                        {row.asset.description || 'Unnamed'}
+                      </button>{' '}
+                      — <strong>{money(row.totalCents)}</strong>
+                      <span class="summary-sub">
+                        {row.asset.class}
+                        {row.convention
+                          ? ` · ${{ HY: 'half-year', MQ: 'mid-quarter', MM: 'mid-month' }[row.convention]}`
+                          : ''}
+                        {row.section179Cents > 0 ? ` · §179 ${money(row.section179Cents)}` : ''}
+                        {row.specialCents > 0
+                          ? ` · special allowance ${money(row.specialCents)}`
+                          : ''}
+                        {row.macrsCents > 0 ? ` · MACRS ${money(row.macrsCents)}` : ''}
+                        {row.amortizationCents > 0
+                          ? ` · amortization ${money(row.amortizationCents)}`
+                          : ''}
+                      </span>
+                      <For each={row.notes}>
+                        {(note) => <span class="summary-sub">{note}</span>}
+                      </For>
+                    </li>
+                  )}
+                </For>
+              </ul>
+              <table class="summary-table">
+                <tbody>
+                  <tr>
+                    <th scope="row">
+                      Depreciation
+                      <span class="summary-sub">Schedule C line 13, with Form 4562</span>
+                    </th>
+                    <td class="num">{money(register().depreciationCents)}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      Amortization
+                      <span class="summary-sub">Schedule C, Part V, with Form 4562</span>
+                    </th>
+                    <td class="num">{money(register().amortizationCents)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </Show>
+            <Show when={register().midQuarter}>
+              <p class="receipt-note">
+                <Icon name="info" />
+                <span>
+                  More than 40% of {chosen()}’s equipment purchases went into service in the last
+                  three months, so the mid-quarter convention applies to all of them, which lowers
+                  the first-year deduction.
+                </span>
+              </p>
+            </Show>
+            <Show when={register().section179.over}>
+              <p class="receipt-note">
+                <Icon name="alert" />
+                <span>
+                  The section 179 elected ({money(register().section179.electedCents)}) is more than
+                  the {chosen()} limit allows after the phase-out (
+                  {money(register().section179.allowedCents)}).
+                </span>
+              </p>
+            </Show>
+            <Show when={register().section179.electedCents > 0}>
+              <p class="hint">
+                Section 179 can’t be more than the business’s income for the year; any excess
+                carries to the next year. Bizlog doesn’t apply that limit or track the carryover.
+              </p>
+            </Show>
+            <div class="button-row">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                onClick={() => setEditingAsset({ record: null })}
+              >
+                Add an asset
+              </button>
+            </div>
+          </section>
+        </Show>
+
+        <Show when={show().homeOffice}>
+          <section class="card summary-card" aria-labelledby="home-title">
+            <h2 id="home-title">Home office</h2>
+            <Show
+              when={homeOffice()}
+              fallback={
+                <p class="hint">
+                  If you use part of your home regularly and exclusively for the business, you can
+                  deduct for it — $5 a square foot (up to 300) the simple way, or the space’s share
+                  of what the home costs.
+                </p>
+              }
+            >
+              <p>
+                <strong>{money(homeOffice().allowedCents)}</strong> for {chosen()} —{' '}
+                {homeOffice().method === 'Simplified'
+                  ? 'simplified method'
+                  : `${homeOffice().businessPercent.toFixed(1)}% of the home: ${money(homeOffice().expenseCents)} of expenses${
+                      homeOffice().depreciationCents > 0
+                        ? ` and ${money(homeOffice().depreciationCents)} of depreciation`
+                        : ''
+                    }`}
+                . Schedule C line 30.
+              </p>
+              <For each={homeOffice().notes}>
+                {(note) => (
+                  <p class="receipt-note">
+                    <Icon name="alert" />
+                    <span>{note}</span>
+                  </p>
+                )}
+              </For>
+              <Show when={homeOffice().carryoverCents > 0}>
+                <p class="hint">
+                  {money(homeOffice().carryoverCents)} carries to {chosen() + 1}: enter it in next
+                  year’s details.
+                </p>
+              </Show>
+            </Show>
+            <div class="button-row">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                onClick={() => setEditingHomeOffice(true)}
+              >
+                {homeOfficeRecord() ? 'Edit' : 'Add'} the {chosen()} details
+              </button>
+            </div>
+          </section>
+        </Show>
+
         <section class="card summary-card" aria-labelledby="month-title">
           <h2 id="month-title">By month</h2>
           <ol class="summary-months">
@@ -693,11 +1104,75 @@ export default function Summary(props) {
             onClose={() => setEditingVehicle(null)}
             onSaved={async () => {
               setEditingVehicle(null)
-              await refreshVehicles(activeBusiness())
+              await refreshRecords(activeBusiness())
             }}
             onDeleted={async () => {
               setEditingVehicle(null)
-              await refreshVehicles(activeBusiness())
+              await refreshRecords(activeBusiness())
+            }}
+          />
+        </Show>
+
+        <Show when={editingPayment()}>
+          <TaxPaymentForm
+            business={activeBusiness()}
+            year={chosen()}
+            record={editingPayment().record}
+            onClose={() => setEditingPayment(null)}
+            onSaved={async () => {
+              setEditingPayment(null)
+              await refreshRecords(activeBusiness())
+            }}
+            onDeleted={async () => {
+              setEditingPayment(null)
+              await refreshRecords(activeBusiness())
+            }}
+          />
+        </Show>
+        <Show when={editingTaxYear()}>
+          <TaxYearForm
+            business={activeBusiness()}
+            year={chosen()}
+            record={estimatedTaxYear()}
+            onClose={() => setEditingTaxYear(false)}
+            onSaved={async () => {
+              setEditingTaxYear(false)
+              await refreshRecords(activeBusiness())
+            }}
+          />
+        </Show>
+
+        <Show when={editingAsset()}>
+          <AssetForm
+            business={activeBusiness()}
+            record={editingAsset().record}
+            assets={assets().map((a) => a.fields)}
+            onClose={() => setEditingAsset(null)}
+            onSaved={async () => {
+              setEditingAsset(null)
+              await refreshRecords(activeBusiness())
+            }}
+            onDeleted={async () => {
+              setEditingAsset(null)
+              await refreshRecords(activeBusiness())
+            }}
+          />
+        </Show>
+
+        <Show when={editingHomeOffice()}>
+          <HomeOfficeForm
+            business={activeBusiness()}
+            year={chosen()}
+            record={homeOfficeRecord()}
+            profitCents={profitBeforeHomeOffice()}
+            onClose={() => setEditingHomeOffice(false)}
+            onSaved={async () => {
+              setEditingHomeOffice(false)
+              await refreshRecords(activeBusiness())
+            }}
+            onDeleted={async () => {
+              setEditingHomeOffice(false)
+              await refreshRecords(activeBusiness())
             }}
           />
         </Show>
