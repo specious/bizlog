@@ -105,7 +105,7 @@ export default defineConfig(({ mode }) => {
           name: 'Bizlog',
           short_name: 'Bizlog',
           description:
-            'Track your small business for tax time — income, expenses, mileage and more — on the go, in your own Google Sheet. Use all of it or just what you need.',
+            'Log your business as it happens — cash purchases, mileage, expenses and income — and keep the time-stamped record the IRS looks for, in your own Google Sheet. Use all of it or just what you need.',
           // Light, to match the app. (Splash and status bar are static in a
           // manifest; the meta tags in index.html handle dark mode at runtime.)
           theme_color: '#ffffff',
