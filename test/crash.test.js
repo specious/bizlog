@@ -40,6 +40,14 @@ test('the report names the error, the screen and the browser, and keeps the stac
   assert.ok(report.split('\n').length < 25)
 })
 
+test('the report says which build it came from, or that it does not know', () => {
+  assert.match(
+    buildCrashReport(new Error('x'), { version: '0.0.0-dev-a1b2c3d' }),
+    /^Version: 0\.0\.0-dev-a1b2c3d$/m,
+  )
+  assert.match(buildCrashReport(new Error('x')), /^Version: unknown$/m)
+})
+
 test('copes with a thrown value that is not an Error', () => {
   assert.match(buildCrashReport('plain string'), /Error: Error: plain string/)
   assert.match(buildCrashReport(undefined), /Unknown error/)

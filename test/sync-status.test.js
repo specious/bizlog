@@ -144,6 +144,21 @@ test('the report lists events oldest first and states the connection facts', () 
   assert.ok(text.indexOf('first') < text.indexOf('second'))
 })
 
+test('the report says which build it came from, or that it does not know', () => {
+  const base = {
+    ctx: ready,
+    session: { state: 'signed-out', expiresAt: null, error: null },
+    queue: { pending: 0, syncing: 0, failed: 0 },
+    events: [],
+    now: new Date(NOW),
+  }
+  assert.match(
+    buildReport({ ...base, version: '1.0.0+14.a1b2c3d' }),
+    /^Version: 1\.0\.0\+14\.a1b2c3d$/m,
+  )
+  assert.match(buildReport(base), /^Version: unknown$/m)
+})
+
 test('the report says why sign-in is not configured, for whoever is helping', () => {
   const clientIdProblem = describeClientIdProblem(
     checkClientId('"123-abc.apps.googleusercontent.com"'),

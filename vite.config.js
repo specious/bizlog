@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import solid from 'vite-plugin-solid'
 import { VitePWA } from 'vite-plugin-pwa'
+import { gitBuildId } from './scripts/build-id.js'
 
 //
 // The path the app is served under. The default, '/bizlog/', is right for
@@ -96,6 +97,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: BASE,
+    // Which build this is, for Settings and the reports people copy (see
+    // scripts/build-id.js). Read once, when the build or dev server starts.
+    define: { __APP_BUILD__: JSON.stringify(gitBuildId()) },
     server: { allowedHosts },
     preview: { allowedHosts },
     build: {

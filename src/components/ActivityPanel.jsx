@@ -4,6 +4,7 @@ import Icon from './Icon.jsx'
 import { session, online, queue, lastAttempt, showToast } from '../lib/store.js'
 import { activityTick, clearActivity, listActivity } from '../lib/activity.js'
 import { buildReport, formatAgo, formatClock } from '../lib/sync-status.js'
+import { BUILD } from '../lib/build.js'
 
 const LEVEL_ICON = { info: 'check', warn: 'alert', error: 'alert' }
 const ACTION_LABEL = {
@@ -60,6 +61,7 @@ export default function ActivityPanel(props) {
       session: session(),
       queue: queue(),
       events: events(),
+      version: BUILD,
     })
     try {
       await navigator.clipboard.writeText(text)

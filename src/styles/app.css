@@ -2782,6 +2782,15 @@ button.att-preview:not(:disabled):active .att-tile {
   order: 4;
 }
 
+/* Which build this is — last, quiet, and there to be read out or copied. */
+.build-id {
+  order: 5;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
 @media (min-width: 720px) {
   .configuration {
     padding: 28px;

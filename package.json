@@ -1,6 +1,6 @@
 {
   "name": "bizlog",
-  "version": "1.0.0",
+  "version": "0.0.0",
   "description": "Log your business as it happens — cash purchases, mileage, expenses and income — and keep the time-stamped record the IRS looks for, in your own Google Sheet. Use all of it or just what you need.",
   "scripts": {
     "dev": "vite",

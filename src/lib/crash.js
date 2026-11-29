@@ -30,7 +30,10 @@ export function describeUnsent(counts) {
 
 // A plain-text report someone can paste into a message: what broke and where,
 // without anything from the person's records.
-export function buildCrashReport(error, { now = new Date(), userAgent = '', path = '' } = {}) {
+export function buildCrashReport(
+  error,
+  { now = new Date(), userAgent = '', path = '', version = '' } = {},
+) {
   const name = error?.name || 'Error'
   const message = String(error?.message ?? error ?? 'Unknown error')
   const stack = String(error?.stack ?? '')
@@ -40,6 +43,7 @@ export function buildCrashReport(error, { now = new Date(), userAgent = '', path
     .slice(0, 1500)
   return [
     `Bizlog crash report — ${now.toISOString()}`,
+    `Version: ${version || 'unknown'}`,
     `Screen: ${path || 'unknown'}`,
     `Error: ${name}: ${message}`,
     `Browser: ${userAgent || 'unknown'}`,

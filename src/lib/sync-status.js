@@ -235,10 +235,11 @@ export function formatClock(iso) {
 
 // A plain-text snapshot a person can paste into a message: the state of
 // the connection and queue, then the recent activity, oldest first.
-export function buildReport({ ctx, session, queue, events, now = new Date() }) {
+export function buildReport({ ctx, session, queue, events, version = '', now = new Date() }) {
   const lines = [
     `Bizlog diagnostics — ${now.toISOString()}`,
     '',
+    `Version: ${version || 'unknown'}`,
     `Online: ${ctx.online ? 'yes' : 'no'}`,
     `Sign-in configured: ${ctx.configured ? 'yes' : `no (${ctx.clientIdProblem?.detail ?? 'this build has no Google client ID'})`}`,
     `Google session: ${session.state}${session.expiresAt ? ` (token expiry ${new Date(session.expiresAt).toISOString()})` : ''}`,

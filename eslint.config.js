@@ -16,7 +16,8 @@ export default [
     languageOptions: {
       ...solid.configs['flat/recommended'].languageOptions,
       ecmaVersion: 2023,
-      globals: { ...globals.browser, ...globals.es2021 },
+      // __APP_BUILD__ is filled in by the build (vite.config.js `define`).
+      globals: { ...globals.browser, ...globals.es2021, __APP_BUILD__: 'readonly' },
     },
     rules: {
       ...solid.configs['flat/recommended'].rules,

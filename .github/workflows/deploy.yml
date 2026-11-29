@@ -19,6 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The whole history and its tags: the build names itself from the
+          # nearest version tag (scripts/build-id.js), which a shallow
+          # checkout doesn't have.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v6
 

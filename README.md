@@ -81,7 +81,7 @@ Your copy is Bizlog as it was the day you forked it. New features, fixes and, ea
 
 1. Open your fork's page on GitHub. When it has fallen behind, a banner above the file list says so.
 2. Choose **Sync fork → Update branch.**
-3. Open the **Actions** tab. A new **Deploy to GitHub Pages** run should be going; if there isn't one, start it with **Run workflow**, as in step 4. When it turns green, Bizlog offers **Update now** the next time it's opened on your phone.
+3. Open the **Actions** tab. A new **Deploy to GitHub Pages** run should be going; if there isn't one, start it with **Run workflow**, as in step 4. When it turns green, Bizlog offers **Update now** the next time it's opened on your phone. The bottom of **Configuration** shows which build you're on; after a sync, its short code (`a1b2c3d` in `0.0.0-dev-a1b2c3d`) is the one on the original repository's latest commit.
 
 Syncing is safe. Your records are in your Google Drive, not in the copy, so an update can't touch them. And because you never edit files in your fork (every setting is a repository secret or variable), a sync is always a plain update with nothing to merge. A good rhythm is whenever the banner appears, and always in January: if the trip form says it doesn't have the IRS's rate for the year yet, a sync is what brings it.
 
@@ -757,6 +757,20 @@ pnpm dev               # http://localhost:5173/bizlog/
 | `pnpm rules:check`                 | Lists any IRS figure in `src/lib/rules.js` not re-verified within a year (a yearly workflow runs it and opens one issue).                    |
 | `pnpm check`                       | Everything CI runs, in order: lint, format check, tests, build, size. Run it before pushing.                                                 |
 
+### Versions
+
+`package.json` says `0.0.0` and stays that way: a version typed into a file is out of date by the next commit, and a commit can't contain its own hash. The version is the git tag. Tag a commit `v1.0.0` and that commit is 1.0.0 — there's no release commit and nothing to edit. Each build works out its own name from git (`scripts/build-id.js`) and shows it at the bottom of **Configuration**, and in the reports that **Sync & activity → Copy report** and the crash notice's **Copy details** produce, so a bug report says what it came from.
+
+| Shown               | It's…                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `0.0.0-dev-a1b2c3d` | built before any release was tagged: commit `a1b2c3d`                                     |
+| `1.0.0`             | exactly the commit tagged `v1.0.0`                                                        |
+| `1.0.0+14.a1b2c3d`  | 14 commits after `v1.0.0`; commit `a1b2c3d`                                               |
+| …`-dirty`           | any of these, built from files that differ from the commit (your own machine, mid-change) |
+| `0.0.0-dev`         | built where git isn't available, such as from a downloaded ZIP                            |
+
+Only tags that look like `v1.2.3` count. To release, tag the commit that is the release and push the tag; `git push --follow-tags` sends a signed or annotated tag along with the commits. If that commit was already published, run **Deploy to GitHub Pages** from the Actions tab so the site is rebuilt knowing the tag. The deploy workflow fetches the whole history for this reason: a shallow checkout has no tags to name the build from. `gh release create v1.0.0 --verify-tag --generate-notes` makes the release page, with notes drawn from the commit titles since the last one.
+
 ### Package manager and dependencies
 
 Bizlog uses [pnpm](https://pnpm.io). `pnpm-lock.yaml` is the only lockfile, and CI installs from it (`pnpm install --frozen-lockfile`), so the dependency versions you test against are the ones that get deployed. The exact pnpm version is pinned in `package.json`; if yours differs, pnpm fetches the pinned one the first time you run it here.
@@ -883,6 +897,7 @@ src/
 │  ├─ routes.js             # Screen ↔ address (pure, tested)
 │  ├─ fade-out.js           # The fade a dialog plays on its way out
 │  ├─ store.js              # App-wide Solid store (businesses, auth state, toasts)
+│  ├─ build.js              # Which build this is, filled in when it's built (see Versions, under Development)
 │  ├─ config.js             # Business list persistence (localStorage) + import/export
 │  ├─ config-sync.js        # How the list of businesses is merged with the copy in Drive (pure, tested)
 │  ├─ business-sync.js      # Keeps this device's businesses in step with the shared copy in Drive: when to sync, what to protect

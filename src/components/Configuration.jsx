@@ -14,6 +14,7 @@ import { provisionBusiness, verifySpreadsheet, verifyFolder } from '../lib/googl
 import { exportConfigBlob, parseConfigImport } from '../lib/config.js'
 import { businessSyncStatus, syncBusinessList } from '../lib/business-sync.js'
 import { formatAgo } from '../lib/sync-status.js'
+import { BUILD } from '../lib/build.js'
 import {
   backupStats,
   backupsEnabled,
@@ -593,6 +594,10 @@ export default function Configuration() {
           </section>
         </div>
       </div>
+
+      <p class="build-id">
+        Bizlog <span class="mono">{BUILD}</span>
+      </p>
 
       <Show when={confirming() === 'backups-off'}>
         <ConfirmDialog

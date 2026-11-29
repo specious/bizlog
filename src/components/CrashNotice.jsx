@@ -5,6 +5,7 @@ import { listPendingEdits } from '../lib/pending-edits.js'
 import { logActivity } from '../lib/activity.js'
 import { showToast } from '../lib/store.js'
 import { buildCrashReport, describeUnsent } from '../lib/crash.js'
+import { BUILD } from '../lib/build.js'
 
 // What's on this device and not yet in the Sheet, or null if it can't be read —
 // the crash notice then makes no claim about numbers.
@@ -44,6 +45,7 @@ export default function CrashNotice(props) {
     const report = buildCrashReport(props.error, {
       userAgent: navigator.userAgent,
       path: window.location.pathname,
+      version: BUILD,
     })
     try {
       await navigator.clipboard.writeText(report)
