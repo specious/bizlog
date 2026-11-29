@@ -8,6 +8,9 @@ import InfoHint from './InfoHint.jsx'
 import Icon from './Icon.jsx'
 import DuplicateDialog from './DuplicateDialog.jsx'
 import DraftNotice from './DraftNotice.jsx'
+import LateNote from './LateNote.jsx'
+import CatchUpBanner from './CatchUpBanner.jsx'
+import CatchUpActions from './CatchUpActions.jsx'
 import { todayISO, formatMiles, formatMoney } from '../lib/format.js'
 import { mileageRateFor, mileageRateStatus } from '../lib/mileage-rate.js'
 import { dollars, tripCents } from '../lib/money.js'
@@ -30,7 +33,8 @@ const readingText = (v) => (v === '' || v === undefined || v === null ? '' : Str
 // Doubles as both the quick-capture form (no `entry` prop, offline-safe,
 // goes through the local outbox) and the Ledger's edit form (`entry`
 // provided, requires being online, writes straight to the existing Sheet
-// row) — see the matching comment in ExpenseForm.jsx.
+// row) — see the matching comment in ExpenseForm.jsx, which also says how a card
+// from Catch up (`prefill` and `catchUp`) is opened: the same here.
 //
 export default function TripForm(props) {
   // Editing either a row already in the Sheet (`entry`, from the Ledger or
@@ -44,9 +48,10 @@ export default function TripForm(props) {
 
   // A new trip comes back as the person left it if the page was lost while
   // they were filling it in (see drafts.js); an edit starts from the entry.
-  const [draft, setDraft] = createSignal(isEdit ? null : (props.draft ?? null))
-  const d = draft()?.data
-  const saver = isEdit ? null : createDraftSaver(props.business.id, 'trip')
+  const catchUp = props.catchUp
+  const [draft, setDraft] = createSignal(isEdit || props.prefill ? null : (props.draft ?? null))
+  const d = (props.prefill ?? draft())?.data
+  const saver = isEdit || catchUp ? null : createDraftSaver(props.business.id, 'trip')
 
   // A date nobody picked is "today", so a draft from yesterday doesn't carry
   // yesterday's date (and rate) into a trip that is being logged now.
@@ -104,11 +109,15 @@ export default function TripForm(props) {
   const rateKnown = () => mileageRateStatus(date()).known
   const amount = () => dollars(tripCents({ miles: miles(), rate: rate() }))
   const valid = () =>
-    Number(miles()) > 0 && from().trim().length > 0 && to().trim().length > 0 && !odoProblem()
+    Number(miles()) > 0 &&
+    from().trim().length > 0 &&
+    to().trim().length > 0 &&
+    date() !== '' &&
+    !odoProblem()
 
   // Whether closing would throw something away — see ExpenseForm.
   const dirty = () => {
-    if (saving() || deleting()) return false
+    if (saving() || deleting() || catchUp) return false
     if (files().length > 0) return true
     return (
       from() !== (initial?.from || '') ||
@@ -123,25 +132,28 @@ export default function TripForm(props) {
     )
   }
 
+  // What's typed so far, in the shape a draft (or a Catch up card) keeps.
+  const typedData = () => ({
+    date: date(),
+    dateTouched: dateTouched(),
+    from: from(),
+    to: to(),
+    purpose: purpose(),
+    miles: miles(),
+    rate: rate(),
+    rateTouched: rateTouched(),
+    notes: notes(),
+    vehicle: vehicle(),
+    odometerStart: odoStart(),
+    odometerEnd: odoEnd(),
+    milesTouched: milesTouched(),
+  })
+
   // What's typed is kept on this device as it goes (see drafts.js).
   if (saver) {
     createEffect(() => {
       const next = {
-        data: {
-          date: date(),
-          dateTouched: dateTouched(),
-          from: from(),
-          to: to(),
-          purpose: purpose(),
-          miles: miles(),
-          rate: rate(),
-          rateTouched: rateTouched(),
-          notes: notes(),
-          vehicle: vehicle(),
-          odometerStart: odoStart(),
-          odometerEnd: odoEnd(),
-          milesTouched: milesTouched(),
-        },
+        data: typedData(),
         files: files(),
         empty: isEmptyDraft(
           { from: from(), to: to(), purpose: purpose(), miles: miles(), notes: notes() },
@@ -189,6 +201,7 @@ export default function TripForm(props) {
   // what's in the form (or there's nothing in it): the draft goes too.
   function close() {
     saver?.clear()
+    if (catchUp && !saving()) catchUp.onKeep?.(typedData(), files())
     props.onClose()
   }
 
@@ -294,7 +307,7 @@ export default function TripForm(props) {
       saveFailed(err)
       return
     }
-    await saver.clear()
+    await saver?.clear()
     rememberVehicle(vehicle())
     showToast(`Logged ${formatMiles(miles())} · ${formatMoney(amount())}`)
     setSaving(false)
@@ -339,9 +352,11 @@ export default function TripForm(props) {
   return (
     <Sheet
       title={
-        isEdit
-          ? `Edit mileage trip · ${props.business.name}`
-          : `Log mileage trip · ${props.business.name}`
+        catchUp
+          ? catchUp.title
+          : isEdit
+            ? `Edit mileage trip · ${props.business.name}`
+            : `Log mileage trip · ${props.business.name}`
       }
       dirty={dirty()}
       onClose={close}
@@ -352,6 +367,9 @@ export default function TripForm(props) {
           filesDropped={draft().filesDropped}
           onStartOver={startOver}
         />
+      </Show>
+      <Show when={catchUp}>
+        <CatchUpBanner catchUp={catchUp} />
       </Show>
       <NumberField
         id="trip-miles"
@@ -367,7 +385,7 @@ export default function TripForm(props) {
           setMiles(v)
         }}
         onCommit={setMiles}
-        autofocus={!isEdit}
+        autofocus={!isEdit && !d?.miles}
         hint={
           <InfoHint title="which miles count" href="https://www.irs.gov/publications/p463">
             Business miles are the ones driven for the business: to clients, suppliers or a job
@@ -408,10 +426,10 @@ export default function TripForm(props) {
           for="trip-purpose"
           hint={
             <InfoHint title="mileage substantiation" href="https://www.irs.gov/publications/p463">
-              A mileage deduction requires a contemporaneous log — the date, where you went, why,
-              and the miles driven. A round trip, or one uninterrupted stretch of business driving
-              such as a delivery shift or a route, can be logged as a single entry: say what it was,
-              like “DoorDash deliveries, 5–9 pm”.
+              The IRS asks for the date, where you went, why, and the miles for each business use of
+              the car, and a record made at the time is the strongest evidence of it. A round trip,
+              or one uninterrupted stretch of business driving such as a delivery shift or a route,
+              can be logged as a single entry: say what it was, like “DoorDash deliveries, 5–9 pm”.
             </InfoHint>
           }
         >
@@ -463,6 +481,27 @@ export default function TripForm(props) {
           }
         />
       </div>
+
+      <Show when={date() === ''}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>Enter the date to save this.</span>
+        </p>
+      </Show>
+      <Show when={!initial && !catchUp}>
+        <LateNote
+          date={date()}
+          evidence="a calendar entry, an invoice or a client’s confirmation of the visit"
+        />
+      </Show>
+      <Show when={catchUp && purpose().trim() === ''}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>
+            The IRS asks why you made each drive. A few words in Business purpose is enough.
+          </span>
+        </p>
+      </Show>
 
       <p class="computed-amount">≈ {formatMoney(amount())} deduction</p>
 
@@ -562,7 +601,9 @@ export default function TripForm(props) {
               onChange={setFiles}
               onBusyChange={setAttachBusy}
               existingUrl={props.entry?.evidenceUrl}
-              initialFiles={props.queued ? localFilesOf(props.queued) : draft()?.files}
+              initialFiles={
+                props.queued ? localFilesOf(props.queued) : (props.prefill ?? draft())?.files
+              }
             />
           )}
         </For>
@@ -590,8 +631,14 @@ export default function TripForm(props) {
             ? 'Preparing files…'
             : isEdit
               ? 'Save changes'
-              : 'Save mileage trip'}
+              : catchUp
+                ? catchUp.saveLabel
+                : 'Save mileage trip'}
       </button>
+
+      <Show when={catchUp}>
+        <CatchUpActions catchUp={catchUp} onLater={close} />
+      </Show>
 
       <Show when={isEdit}>
         <button

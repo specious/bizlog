@@ -2,7 +2,12 @@ import { For, Show } from 'solid-js'
 import { state, setActiveBusinessId } from '../lib/store.js'
 import Icon from './Icon.jsx'
 
-const MODE_TITLE = { configuration: 'Configuration', ledger: 'Ledger', summary: 'Year summary' }
+const MODE_TITLE = {
+  configuration: 'Configuration',
+  ledger: 'Ledger',
+  summary: 'Year summary',
+  catchup: 'Catch up',
+}
 
 // The gradient stops are styled from CSS (see .brand-stop-*) rather than
 // set as attributes, since an SVG presentation attribute can't read a

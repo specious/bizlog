@@ -8,6 +8,9 @@ import FieldLabel from './FieldLabel.jsx'
 import InfoHint from './InfoHint.jsx'
 import DuplicateDialog from './DuplicateDialog.jsx'
 import DraftNotice from './DraftNotice.jsx'
+import LateNote from './LateNote.jsx'
+import CatchUpBanner from './CatchUpBanner.jsx'
+import CatchUpActions from './CatchUpActions.jsx'
 import NoReceiptReason from './NoReceiptReason.jsx'
 import Icon from './Icon.jsx'
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, categoryTip } from '../lib/categories.js'
@@ -62,6 +65,14 @@ function rememberPaymentMethod(id) {
 // component either way, so editing something never feels like a
 // different, lesser-supported app bolted onto the side of the real one.
 //
+// A third way in is Catch up (see CatchUp.jsx), which brings in old receipts and
+// statement lines one card at a time: `prefill` ({ data, files }, in the shape
+// of a draft) is what the card starts with, and `catchUp` its context. Such a
+// card keeps no draft of its own (the card is the draft), asks for a category
+// and a date rather than assuming them, doesn't repeat the late-entry note on
+// every card, and leaving it keeps what was typed on the list instead of
+// asking whether to throw it away.
+//
 export default function ExpenseForm(props) {
   // Editing either a row already in the Sheet (`entry`, from the Ledger or
   // an entry that has synced) or an entry still waiting on this device
@@ -74,9 +85,10 @@ export default function ExpenseForm(props) {
 
   // A new entry comes back as the person left it if the page was lost while
   // they were filling it in (see drafts.js); an edit starts from the entry.
-  const [draft, setDraft] = createSignal(isEdit ? null : (props.draft ?? null))
-  const d = draft()?.data
-  const saver = isEdit ? null : createDraftSaver(props.business.id, 'expense')
+  const catchUp = props.catchUp
+  const [draft, setDraft] = createSignal(isEdit || props.prefill ? null : (props.draft ?? null))
+  const d = (props.prefill ?? draft())?.data
+  const saver = isEdit || catchUp ? null : createDraftSaver(props.business.id, 'expense')
 
   const initialPaymentId = initial
     ? PAYMENT_METHODS.find((m) => m.label === initial.paymentMethod)?.id || 'card'
@@ -85,7 +97,7 @@ export default function ExpenseForm(props) {
   const [amount, setAmount] = createSignal(initial ? String(initial.amount) : (d?.amount ?? ''))
   const [vendor, setVendor] = createSignal(initial?.vendor || d?.vendor || '')
   const [category, setCategory] = createSignal(
-    initial?.category || d?.category || EXPENSE_CATEGORIES[0],
+    initial?.category || d?.category || (catchUp ? '' : EXPENSE_CATEGORIES[0]),
   )
   const [paymentMethod, setPaymentMethod] = createSignal(initialPaymentId)
   // A date nobody picked is "today", so a draft from yesterday doesn't carry
@@ -156,6 +168,8 @@ export default function ExpenseForm(props) {
   const valid = () =>
     Number(amount()) > 0 &&
     vendor().trim().length > 0 &&
+    date() !== '' &&
+    category() !== '' &&
     !reasonIncomplete() &&
     !(travelApplies(details()) && datesBackwards())
 
@@ -163,7 +177,7 @@ export default function ExpenseForm(props) {
   // typed or attached, or, when editing, anything changed. Not while saving or
   // deleting — by then it's being kept, or is going.
   const dirty = () => {
-    if (saving() || deleting()) return false
+    if (saving() || deleting() || catchUp) return false
     if (files().length > 0) return true
     const typed =
       amount() !== (initial ? String(initial.amount) : '') ||
@@ -279,6 +293,12 @@ export default function ExpenseForm(props) {
   // what's in the form (or there's nothing in it): the draft goes too.
   function close() {
     saver?.clear()
+    // A Catch up card keeps what was typed (see CatchUp.jsx); it was never
+    // going to be thrown away by leaving.
+    if (catchUp && !saving()) {
+      const { data, files: kept } = snapshot()
+      catchUp.onKeep?.(data, kept)
+    }
     props.onClose()
   }
 
@@ -385,7 +405,7 @@ export default function ExpenseForm(props) {
       saveFailed(err)
       return
     }
-    await saver.clear()
+    await saver?.clear()
     rememberPaymentMethod(paymentMethod())
     showToast(`Logged ${formatMoney(amount())} · ${vendor()}`)
     setSaving(false)
@@ -430,7 +450,11 @@ export default function ExpenseForm(props) {
   return (
     <Sheet
       title={
-        isEdit ? `Edit expense · ${props.business.name}` : `Log expense · ${props.business.name}`
+        catchUp
+          ? catchUp.title
+          : isEdit
+            ? `Edit expense · ${props.business.name}`
+            : `Log expense · ${props.business.name}`
       }
       dirty={dirty()}
       onClose={close}
@@ -442,6 +466,9 @@ export default function ExpenseForm(props) {
           onStartOver={startOver}
         />
       </Show>
+      <Show when={catchUp}>
+        <CatchUpBanner catchUp={catchUp} />
+      </Show>
       <NumberField
         id="expense-amount"
         label="Amount"
@@ -451,7 +478,7 @@ export default function ExpenseForm(props) {
         placeholder="0.00"
         value={amount()}
         onInput={setAmount}
-        autofocus={!isEdit}
+        autofocus={!isEdit && !d?.amount}
         hint={
           <InfoHint
             title="what to enter as the amount"
@@ -497,6 +524,12 @@ export default function ExpenseForm(props) {
           </InfoHint>
         }
       />
+      <Show when={category() === ''}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>Choose a category to save this.</span>
+        </p>
+      </Show>
       <Show when={tip()}>
         <p class="form-note" role="note">
           <Icon name="info" />
@@ -685,6 +718,15 @@ export default function ExpenseForm(props) {
           }}
         />
       </div>
+      <Show when={date() === ''}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>Enter the date to save this.</span>
+        </p>
+      </Show>
+      <Show when={!initial && !catchUp}>
+        <LateNote date={date()} evidence="a receipt, a card statement or an order confirmation" />
+      </Show>
 
       <div class="field">
         <FieldLabel
@@ -706,6 +748,15 @@ export default function ExpenseForm(props) {
           onInput={(e) => setDescription(e.target.value)}
         />
       </div>
+      <Show when={catchUp && description().trim() === ''}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>
+            A statement or receipt shows that you paid, not what for. The IRS asks for the business
+            purpose, and a few words is enough.
+          </span>
+        </p>
+      </Show>
 
       <Show
         when={!filesLocked}
@@ -722,7 +773,9 @@ export default function ExpenseForm(props) {
               onChange={setFiles}
               onBusyChange={setAttachBusy}
               existingUrl={props.entry?.evidenceUrl}
-              initialFiles={props.queued ? localFilesOf(props.queued) : draft()?.files}
+              initialFiles={
+                props.queued ? localFilesOf(props.queued) : (props.prefill ?? draft())?.files
+              }
               hint={
                 <InfoHint title="receipt requirements" href="https://www.irs.gov/publications/p463">
                   Documentary evidence (a receipt) is required for lodging of any amount, and for
@@ -789,8 +842,14 @@ export default function ExpenseForm(props) {
             ? 'Preparing files…'
             : isEdit
               ? 'Save changes'
-              : 'Save expense'}
+              : catchUp
+                ? catchUp.saveLabel
+                : 'Save expense'}
       </button>
+
+      <Show when={catchUp}>
+        <CatchUpActions catchUp={catchUp} onLater={close} />
+      </Show>
 
       <Show when={isEdit}>
         <button

@@ -2,7 +2,9 @@
 
 ### Log your business as it happens — cash purchases and mileage included — and keep the time-stamped record the IRS looks for, in your own Google Sheet.
 
-Bizlog is for a small business that will file taxes: a freelancer, a contractor, a shop owner, someone driving for DoorDash or Uber. Log what you're paid, what you spend and where you drive, in a few seconds, on your phone, with or without a signal. Each entry lands in a Google Sheet and Drive folder that you own, stamped with the moment you logged it, with the details the IRS asks a proprietor to keep and a plain explanation of each one, so you learn the rules by using it instead of finding them out at tax time. It earns its keep on the things that come with no receipt to fall back on, [cash purchases and business mileage](#records-nobody-hands-you), and on keeping the record [at the time](#a-record-made-at-the-time) instead of rebuilding it from memory in April. **Use only the parts you need** — each business turns on what it tracks. **No backend, no database, no subscription — just Google Drive and Sheets**, which you can open, edit, or export whenever you like.
+Bizlog is for a small business that will file taxes: a freelancer, a contractor, a shop owner, someone driving for DoorDash or Uber. Log what you're paid, what you spend and where you drive, in a few seconds, on your phone, with or without a signal. Each entry lands in a Google Sheet and Drive folder that you own, stamped with the moment you logged it, with the details the IRS asks a proprietor to keep and a plain explanation of each one, so you learn the rules by using it instead of finding them out at tax time.
+
+It earns its keep on the things that come with no receipt to fall back on, [cash purchases and business mileage](#records-nobody-hands-you), and on keeping the record [at the time](#a-record-made-at-the-time) instead of rebuilding it from memory in April. And if you're already behind, [**Catch up**](#catching-up-on-older-entries) brings in a box of receipts, a bank statement or a mileage log, a card at a time. **Use only the parts you need** — each business turns on what it tracks. **No backend, no database, no subscription — just Google Drive and Sheets**, which you can open, edit, or export whenever you like.
 
 ![Storage: Google Sheets + Drive](https://img.shields.io/badge/storage-Google%20Sheets%20%2B%20Drive-1a8754)
 ![Backend: none](https://img.shields.io/badge/backend-none-lightgrey)
@@ -11,6 +13,14 @@ Bizlog is for a small business that will file taxes: a freelancer, a contractor,
 
 > [!TIP]
 > **Want it on your phone? → [Put Bizlog on your phone](#put-bizlog-on-your-phone).** That's the whole path, from nothing to an icon on your home screen, in one place. It starts with about ten minutes in Google's console, and [here's why that's the simple way](#why-you-set-it-up-yourself).
+
+**Find your way**
+
+- **Getting it onto your phone:** [Put Bizlog on your phone](#put-bizlog-on-your-phone)
+- **Using it day to day:** [Logging entries](#logging-entries) · [Catching up on older entries](#catching-up-on-older-entries) · [The Ledger](#the-ledger--viewing-and-editing-what-youve-already-logged) · [Year summary, PDF and receipts](#year-summary-pdf-and-receipts)
+- **How far the records can be trusted:** [A record made at the time](#a-record-made-at-the-time) · [What the IRS asks for](#what-the-irs-asks-for) · [Sheet schema](#sheet-schema)
+- **Running or changing your own copy:** [Deploying your own copy](#deploying-your-own-copy) · [Development](#development) · [Customizing](#customizing)
+- **Everything else:** the [Contents](#contents)
 
 ## Records nobody hands you
 
@@ -21,12 +31,21 @@ Most of what a business deducts arrives with a record attached: a card statement
 
 Everything else (expenses with receipts, income, estimated tax payments, a home office, equipment) is there too, and each business turns on only what it uses. But if you want one reason to keep a log at all, it's these two.
 
+## It tells you everything and never gets in your way
+
+Your taxes are between you and the IRS. Bizlog's job is to help you with them as much as it can: it asks for what the IRS asks a proprietor to keep, explains why, flags what's missing, and shows the rule behind it. Then it steps back. **Nothing in it blocks a save, forces a choice or tells you what to claim.** A flag is information, never a gate, and what you record and how you present it is yours to decide and yours to answer for.
+
+That applies to how honest the log is, too, and the answer is the simple one: it's honest by default and there's nothing to declare. Every entry has the day it happened and, separately, the moment you logged it, so an entry made today for something that happened last spring says so by itself, with no special mode to switch on ([more](#a-record-made-at-the-time)).
+
+It's also why Bizlog doesn't pretend to be tamper-proof. Your records are an ordinary Google Sheet that you own, and **the app cannot prevent you from editing or clearing any column in it, including `Logged At` and `Edited At`.** It never rewrites `Logged At` itself. (Google Sheets keeps its own version history, which shows what changed and when.) What you put in front of the IRS, and how it got there, is your responsibility.
+
 ## A record made at the time
 
 What the IRS asks for isn't a tidy spreadsheet; it's a record made **at or near the time** of the purchase or the drive. An estimate can't be deducted, and the regulations say outright that a record made at the time "has a high degree of credibility not present with respect to a statement prepared subsequent thereto", when you're working from recall. A literal diary isn't required, but a log pieced together at tax time needs much stronger corroborating evidence to carry the same weight. Bizlog makes the record at the time the easy thing to do:
 
-- **Stamped when you tap Save, not when it syncs.** `Logged At` is the moment you saved, even with no signal, and it's never overwritten. If you change an entry later, `Edited At` says so and the original stamp stays.
+- **Stamped when you tap Save, not when it syncs.** `Logged At` is the moment you saved, even with no signal, and the app never overwrites it. If you change an entry later, `Edited At` says so and the original stamp stays.
 - **Saved on the phone first.** A parking lot, a basement, a back road: the entry is kept on the device and sent to your Sheet when you're back online, so a dead zone never turns into a reconstruction.
+- **Late entries say so by themselves.** Logging last month's receipts today is ordinary, and there's nothing to switch on: the entry's `Date` is when it happened and `Logged At` is now, so the gap is right there in the Sheet. Bizlog shows it too: a note under the date in the form, "Added 3 weeks later" on its row in the Ledger (and how long after its date on the entry's own page), and a line in the year's summary and PDF. "Later" starts after a week, which is Bizlog's reading of the IRS's own example of a weekly log that counts as timely, not a number the IRS gives. A record made later generally needs stronger corroborating evidence, so a receipt, a card statement or a calendar entry is worth having. None of it stops you saving, and [Catch up](#catching-up-on-older-entries) brings in a whole pile of old receipts or a statement at once.
 - **A clock check.** Every stamp comes from the device's clock, so if it's more than a few minutes off Google's, the home screen says so.
 - **The evidence is tied to the row.** The receipt in Drive and the row in the Sheet share an Entry ID, so each is plainly the same record.
 - **It's an ordinary Sheet.** Open it, filter it, hand it to your accountant. There's nothing to export _from_, because the Sheet is the log.
@@ -70,6 +89,8 @@ Bizlog guarantees nothing. It isn't tax advice, it isn't an accountant, and **yo
 
 Mileage trips work the same way, with the IRS's standard rate filled in for you, optional odometer readings, and a note on what counts as a business mile. A delivery or rideshare shift can be a single entry. The Summary then puts it together: income, expenses and mileage, and what's left.
 
+**Behind on logging?** [Catch up](#catching-up-on-older-entries) brings in a box of receipts, photos on your phone, a card or bank statement or a mileage log as a list of cards you finish at your own pace, and it's the way to add something a while after it happened.
+
 ### Use as much or as little as you want
 
 A business turns on only what it uses, and everything else stays out of the way — no buttons, no summary sections, no hints about it:
@@ -83,7 +104,7 @@ A business turns on only what it uses, and everything else stays out of the way 
 | **Home office**                           | The deduction for the part of your home you use for the business, the simple way or from actual expenses                                                |
 | **Assets, depreciation and amortization** | Equipment and other property you keep, and the deductions that follow: depreciation, section 179, the special allowance, amortization of start-up costs |
 
-Pick them when you create a business, and change them any time from **Configuration → Change**. Turning one off only hides it: nothing in your Sheet or Drive is touched, and what you've already logged still shows. Someone who only wants a mileage log gets exactly that.
+Pick them when you create a business, and change them any time from **Configuration → Change**. Turning one off only hides it: nothing in your Sheet or Drive is touched, and what you've already logged still shows. Someone who only wants a mileage log gets exactly that. [Catch up](#catching-up-on-older-entries) offers only what the business tracks: receipts and statements for expenses and income, mileage logs and repeated trips for mileage.
 
 ## What the IRS asks for
 
@@ -94,7 +115,7 @@ Every entry captures what the IRS asks you to keep — as plain columns in your 
 | Amount, date, and place                                                                        | `Amount`, `Date` and `Vendor / Payee` on every expense; a trip has its `From` and `To`, income its `Payer`                                                                                           |
 | Business purpose                                                                               | A dedicated `Business Purpose` field and column on every expense and trip                                                                                                                            |
 | A receipt (lodging at any amount, or $75 and up)                                               | The file in Drive, linked from the row's `Receipt` cell — attach one at any amount; flags the ones that need one, and records why when there isn't one                                               |
-| A record made at the time                                                                      | `Logged At`, stamped when you tap Save (even offline) and never overwritten, plus `Edited At` if you later change the entry                                                                          |
+| A record made at the time                                                                      | `Logged At`, stamped when you tap Save (even offline) and never overwritten by the app, plus `Edited At` if you later change the entry                                                               |
 | For a business meal: who it was with                                                           | `Meal Type` and `Business Associates`; a meal alone near home isn't deductible, and the form says so                                                                                                 |
 | For travel away from home: where, and when you left and returned                               | `Travel Destination`, `Travel Start`, `Travel End`, on travel and on the meals eaten on a trip                                                                                                       |
 | For income: all of it, from every source                                                       | `Amount`, `Payer`, `Kind` (client payment, platform earnings, tips, sales of goods, other income, refunds given — each mapped to its Schedule C line), `Received Via`, and which Form 1099 to expect |
@@ -121,7 +142,8 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 ## Also
 
 - **Works with no signal.** Entries queue on your phone and sync when you're back online.
-- **Installable.** Add it to your home screen and it opens like a native app — see [Put Bizlog on your phone](#put-bizlog-on-your-phone).
+- **Installable.** Add it to your home screen and it opens like a native app, with an **Install Bizlog** button where your browser allows one — see [Put Bizlog on your phone](#put-bizlog-on-your-phone).
+- **Catch up on the past.** Bring in a box of receipts, photos or a bank statement as a list of cards to finish, whenever you have a few minutes — see [Catching up on older entries](#catching-up-on-older-entries).
 - **Receipts of any kind.** Camera, photo library, PDFs and other files, or straight from Google Drive; preview them before you save.
 - **Lean.** The first load is under 100 KB of gzipped JavaScript; each screen comes in as it's opened, and the PDF tools only when you open a PDF or download the year's report. It's a static site to host.
 
@@ -137,17 +159,23 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 ## Contents
 
 - [Records nobody hands you](#records-nobody-hands-you)
+- [It tells you everything and never gets in your way](#it-tells-you-everything-and-never-gets-in-your-way)
 - [A record made at the time](#a-record-made-at-the-time)
+- [Who it's for](#who-its-for)
 - [Why you set it up yourself](#why-you-set-it-up-yourself)
 - [A community project, not a guarantee](#a-community-project-not-a-guarantee)
 - [How it works](#how-it-works)
 - [What the IRS asks for](#what-the-irs-asks-for)
+- [Minimal underpinnings](#minimal-underpinnings)
+- [Also](#also)
+- [Things to know up front](#things-to-know-up-front)
 - [Put Bizlog on your phone](#put-bizlog-on-your-phone)
 - [Quick start](#quick-start) (on your computer)
 - [Google Cloud setup](#google-cloud-setup)
 - [Adding a business](#adding-a-business)
 - [Renaming a business](#renaming-a-business)
 - [Logging entries](#logging-entries)
+- [Catching up on older entries](#catching-up-on-older-entries)
 - [The Ledger — viewing and editing what you've already logged](#the-ledger--viewing-and-editing-what-youve-already-logged)
 - [Year summary, PDF and receipts](#year-summary-pdf-and-receipts)
 - [Sharing with your accountant](#sharing-with-your-accountant)
@@ -176,7 +204,8 @@ This is how most people will use it: an icon on your home screen that opens full
 2. **Publish your copy** (once). Put the code in a GitHub repository of your own and follow [Deploying your own copy](#deploying-your-own-copy): turn on Pages, add your Client ID as a secret, set `BIZLOG_BASE` if your address isn't `/bizlog/`, push. When the Actions run is green, your copy is at `https://<your-github-username>.github.io/<repo>/` — `/bizlog/` if you kept the name.
 3. **Open that address on your phone and add it to your home screen.**
    - **iPhone or iPad (Safari)**: tap the Share icon → **Add to Home Screen**.
-   - **Android (Chrome)**: tap the ⋮ menu → **Install app** (or use the install banner if one appears).
+   - **Android (Chrome, Brave, Samsung Internet)**: tap **Install Bizlog** on the home screen if your browser offers it there, or open the ⋮ menu → **Install app** (or **Add to Home screen**).
+   - **A computer (Chrome, Edge, Brave)**: the install icon at the right end of the address bar, or **Install Bizlog** in the browser's menu.
 4. **Open Bizlog from its new icon.** Go to **Configuration**, tap **Sign in with Google**, then create your first business ([Adding a business](#adding-a-business)). Back on the home screen, **Add expense**, **Add income** and **Add mileage trip** are at the bottom, under your thumb.
 5. **Another phone, a tablet, a laptop?** Repeat steps 3 and 4 with the same address and the same Google account. Your businesses are already there, and everything logged on any device lands in the same Sheet ([Backup and multiple devices](#backup-and-multiple-devices)).
 
@@ -194,7 +223,7 @@ This is how most people will use it: an icon on your home screen that opens full
 
 Bizlog is self-hosted: you run your own copy against your own Google account, which is exactly what keeps your data yours. The one-time Google Cloud setup takes about ten minutes.
 
-You'll need [Node.js](https://nodejs.org) 24 or newer (it's developed and deployed on 26), [pnpm](https://pnpm.io/installation), and a Google account. The repo pins an exact pnpm version in `package.json`, and pnpm switches to it by itself the first time you run it here, so any current pnpm (11.28.4 or newer) will do — there's nothing to match by hand. More in [Package manager and dependencies](#package-manager-and-dependencies).
+You'll need [Node.js](https://nodejs.org) 24 or newer (it's developed and deployed on 26), [pnpm](https://pnpm.io/installation), and a Google account. The repo pins an exact pnpm version in `package.json`, and pnpm switches to it by itself the first time you run it here, so any recent pnpm will do — there's nothing to match by hand. More in [Package manager and dependencies](#package-manager-and-dependencies).
 
 ```bash
 pnpm install
@@ -310,6 +339,8 @@ From the home screen, tap **Add expense**, **Add mileage trip** or **Add income*
 - **Expense**: amount (numeric keypad opens automatically), vendor or payee, a category chip, how you paid, and optional attachments (see below). Works fine for a Home Depot receipt, an online order, or a cash purchase from someone on Facebook Marketplace — for the last one, a screenshot of the listing or chat is good enough evidence. The categories follow Schedule C and include the ones gig workers lean on: **Commissions & fees** (what a delivery or rideshare platform keeps), **Parking & tolls**, **Phone & internet**.
 - **Mileage trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js), kept current by a [weekly check against the IRS](#customizing)) and is editable if you need to override it. If the table doesn't have the IRS's rate for that year yet, the form says so instead of presenting a guess as the IRS's number. A collapsed **Odometer and vehicle** section takes optional start and end readings (the miles fill in from them, and a mismatch is pointed out) and a vehicle name if you use more than one car. A round trip or a whole delivery shift can be one entry; say what it was in the purpose.
 
+More in this section: [Income](#income) · [Estimated tax payments](#estimated-tax-payments) · [Assets, depreciation and home office](#assets-depreciation-and-home-office) · [Vehicle details](#vehicle-details) · [Meals and travel](#meals-and-travel) · [Attachments](#attachments) · [Seeing what's going on](#seeing-whats-going-on). Behind on logging? See [Catching up on older entries](#catching-up-on-older-entries).
+
 ### Income
 
 **Add income** logs what you were paid, in a few seconds and with no signal needed, the same way an expense is: amount, who paid, what kind, how it reached you, and which Form 1099 to expect from them. The kinds follow Schedule C: **client or customer payments, platform earnings, tips and sales** are gross receipts (line 1); a **refund you gave a customer** comes off them (line 2); **other business income** (interest on a business account, scrap sales, prizes related to the business) is line 6. Each says so when you pick it.
@@ -343,7 +374,7 @@ A meal you eat alone near home isn't deductible, however long the day (a lunch b
 
 Gentle checks run as you save, and none of them ever blocks you:
 
-- **Possible duplicates.** Before an entry is saved, it's compared with what this device knows — the outbox, the last Ledger read (so entries logged on other devices count), and the receipt copies it keeps. It looks for the same amount at the same place on the same day (vendors are compared loosely: "The Home Depot #4412" matches "Home Depot"), the same business purpose a few days apart, and the **same receipt file attached twice**; for trips, the same route and distance (the return leg of a round trip isn't a match). Someone who buys the same coffee every morning isn't asked about it. A match shows what it found and offers _Save as a separate entry_; cancelling leaves the form as it was.
+- **Possible duplicates.** Before an entry is saved, it's compared with what this device knows — entries waiting to send or just sent, the last Ledger read (so entries logged on other devices count), and the receipt copies it keeps. It looks for the same amount at the same place on the same day (vendors are compared loosely: "The Home Depot #4412" matches "Home Depot"), the same business purpose a few days apart, and the **same receipt file attached twice**; for trips, the same route and distance (the return leg of a round trip isn't a match). Someone who buys the same coffee every morning isn't asked about it. A match shows what it found and offers _Save as a separate entry_; cancelling leaves the form as it was.
 - **Receipts.** The IRS asks for a receipt for lodging at any amount and for other expenses of $75 or more. The expense form notes it when that applies and nothing is attached, and the Ledger flags those entries (_Needs receipt_, with a filter and a count) until one is added.
 - **When there's no receipt to be had.** Under the note, **I don't have a receipt** asks why — _Lost, or never given one_, _Transportation — receipt not readily available_ (the case Publication 463 names), or your own words — and that clears the flag. The reason is saved with the entry (in the Sheet's `No Receipt Reason` column), is searchable in the Ledger, and is listed in its own section of the year's PDF report, so an accountant sees every expense that went without and why. It doesn't pretend the receipt exists: the PDF's Receipt column says _Excused_ rather than _Yes_, the Summary counts those expenses separately, and attaching a receipt later replaces the reason.
 
@@ -387,6 +418,64 @@ If an entry has been attempted before, the app checks the Sheet for its Entry ID
 
 ---
 
+## Catching up on older entries
+
+Most people start with a backlog: a box of receipts, photos on their phone, a card or bank statement, last year's mileage log. **Catch up** is how all of that comes in, and how you add anything a while after it happened. It's the line under the buttons on the home screen (or a row of its own while something is waiting).
+
+**How it works.** You choose a source. Bizlog turns what's in it into **cards** on a list kept on your device. You finish the cards one after another in the same forms as any other entry, so each has the same questions, receipts and checks. Nothing reaches your Sheet until you save a card, and the list survives closing the app, so a shoebox can be a week of ten-minute sittings.
+
+| Bring in…                        | How                                                          | The card then asks for…                                                       |
+| -------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Receipts and photos              | Pick many at once, or take a photo                           | Amount, vendor, category and the date the receipt shows                       |
+| A card or bank statement (CSV)   | Tick the lines that were for the business                    | Category, and the business purpose (and a receipt where the IRS asks for one) |
+| A mileage log (CSV)              | Tick the drives that were for the business                   | The business purpose, if the log had none                                     |
+| A drive you made again and again | **Repeat a trip**: the route, how often, then tick the dates | A look at each, since a pattern isn't a record                                |
+
+Catch up offers only what the business tracks (see [Use as much or as little as you want](#use-as-much-or-as-little-as-you-want)).
+
+### Receipts and photos
+
+Pick as many as you like, or take a photo. Each becomes a card with its file attached. Photos are shrunk like any attachment. A file picked twice (or the same receipt from two places), or one already attached to an entry, is left out, and the message says how many and why. A file's own date is offered only when it's more than a day old (a camera shot of an old receipt is dated today, which says nothing), and the card says it's the file's, so you check it against the receipt.
+
+### A statement
+
+Export it from your bank's or card's website as CSV. Bizlog works out which column is the date, the description and the amount, and **which sign means money you spent** (a checking account shows it as negative, an Amex export as positive). It shows both guesses and lets you change either.
+
+Then you tick the lines that were for the business. Nothing is ticked to begin with. You can search ("Home Depot") and tick everything that matches, and money coming in can become income. Each ticked line becomes a card with its date and amount and the bank's own wording (kept in Notes) filled in.
+
+A statement shows that you paid, not what it was for, so each card still asks for the business purpose. Lines that look already logged, are already on the list, or were left out of an earlier import are marked and tucked away, so a second statement that overlaps the first shows only what's new. The check is the amount and a date close by, so the same purchase under two names shows as "same amount on…" and is left for you to judge.
+
+### A mileage log
+
+A log from a mileage app or a spreadsheet works if each drive is a row with a date and a distance. Bizlog finds the date, from, to, distance, purpose, vehicle and odometer columns by their names (and by what's in them, when there's no header), and shows what it found so you can correct it. A distance in kilometres is converted to miles, to a tenth, since the IRS rate and Schedule C count miles.
+
+If the file marks each drive business or personal, the business ones start ticked and the personal ones are labelled; if it doesn't, nothing is ticked. Each ticked drive becomes a card with its miles, route, date, purpose, vehicle and odometer readings, and the IRS rate for its date comes from the form as it does for any trip. Rows you've logged already, have on the list or left out before are marked and tucked away, the same way a statement's are.
+
+### A drive made again and again
+
+**Repeat a trip** is for the regular run: to the same client every Tuesday, to the same supplier once a month. Say what the drive was once (from, to, miles, purpose, and the vehicle if you use more than one), choose how often (every week, every other week, or a day of the month) and the dates it covers, and Bizlog lists the dates that fits. Each date is ticked; **untick the ones you didn't make it**. Dates already logged or on your list are marked and not ticked.
+
+A pattern isn't a record. The IRS asks for each use of the car, and a log put together afterwards needs evidence to back it up, such as a calendar entry or a client's invoice, so the sheet says so, and every card says it came from a pattern and opens in the trip form to be checked. Bizlog only saves the dates you chose.
+
+### Finishing cards
+
+**Save and next** logs the entry (offline, like any other) and opens the next card. When you've logged a vendor, payer or route before, its category, how you paid and its business purpose (or a trip's purpose and vehicle) are filled in from the latest entry, and the card says so. **Not now** (or ✕, or Back) keeps the card, with what you typed, on the list; **Remove** takes it off after saying exactly what that does and doesn't. The home screen says how many cards are left.
+
+A card never starts with a guess at something that could be wrong: a statement line or a photo has no category until you choose one, and a card with no date can't be saved until you enter it.
+
+### What the entries say
+
+Entries made this way carry the date the thing happened and are logged as of today, so [they read as added later](#a-record-made-at-the-time), and nothing has to be declared. Catch up says so once at the top instead of on every card.
+
+### What Catch up can't do
+
+- **CSV only.** Statements and mileage logs come in as CSV, up to 5,000 rows and 5 MB at a time. A PDF statement or a map's timeline export can't be read, and Bizlog doesn't connect to banks.
+- **The file isn't kept.** Bizlog reads it in your browser and doesn't store or send it; keep it where you keep your statements. The line each entry came from is noted in its Notes.
+- **Left-out lines are remembered on this device only**, so a second device asks again.
+- **Repeat a trip lists up to 400 dates** at a time.
+
+---
+
 ## The Ledger — viewing and editing what you've already logged
 
 Tap **Ledger** in the top bar to see everything logged for the current business — not just the recent local activity on the home screen, but the full history, read straight from the Sheet. It's grouped by month with a running total (expenses and miles) per month, searches across vendor/route/purpose/notes, and filters by type.
@@ -405,7 +494,7 @@ With this, the Sheet and Drive folder are the storage layer — genuinely just p
 
 ## Year summary, PDF and receipts
 
-**Summary** in the top bar adds up a year: income, expenses and mileage, and what's left (income less deductible expenses, mileage and any depreciation, amortization or home office deduction — a worksheet figure for your preparer, not a tax calculation); expenses by category (with the Schedule C line each usually lands on — a pointer for your accountant, not a filing position), month by month, the mileage deduction, meals at their 50% limit, and what's worth a second look (expenses missing a receipt; gas logged on top of the standard mileage rate, which is meant to replace it). It's worked out from the Ledger's saved copy, so it works offline.
+**Summary** in the top bar adds up a year: income, expenses and mileage, and what's left (income less deductible expenses, mileage and any depreciation, amortization or home office deduction — a worksheet figure for your preparer, not a tax calculation); expenses by category (with the Schedule C line each usually lands on — a pointer for your accountant, not a filing position), month by month, the mileage deduction, meals at their 50% limit, and what's worth a second look (expenses missing a receipt; entries logged more than a week after their date; gas logged on top of the standard mileage rate, which is meant to replace it). It's worked out from the Ledger's saved copy, so it works offline.
 
 - **Download PDF** — a report to hand over: the summary page, then every entry of the year, with whether it has a receipt (yes, no or excused) and its Entry ID.
 - **Receipts for the year** — every file attached to that year's entries as ZIP files, named like they are in Drive, with an `index.csv` matching each file to its entry. It checks what's there and how big it is before downloading anything; a big year is split into several archives of whole entries (phones only allow a download from a tap, so each is saved with its own button). A file that can't be fetched, or arrives incomplete, is left out and listed in `MISSING.txt` rather than silently dropped.
@@ -418,7 +507,7 @@ With this, the Sheet and Drive folder are the storage layer — genuinely just p
 
 ## Back, Forward and links
 
-Each screen has its own address — `/#/ledger`, `/#/summary`, `/#/configuration`, and the bare address for home — so the browser's Back and Forward buttons (and the Back gesture on a phone) move between screens, a reload stays where you were, and a bookmark opens the screen it was taken on. The address is a hash rather than a path because the app is a static site: GitHub Pages has nothing to answer `/ledger` with, and a hash needs no server and works offline in the installed app.
+Each screen has its own address — `/#/ledger`, `/#/summary`, `/#/catch-up`, `/#/configuration`, and the bare address for home — so the browser's Back and Forward buttons (and the Back gesture on a phone) move between screens, a reload stays where you were, and a bookmark opens the screen it was taken on. The address is a hash rather than a path because the app is a static site: GitHub Pages has nothing to answer `/ledger` with, and a hash needs no server and works offline in the installed app.
 
 Wherever the app says you need to sign in and there's no button to do it there (the Summary, a Ledger showing its saved copy), the words are a link to Configuration, which is where signing in happens; Back then returns you to where you were.
 
@@ -430,6 +519,7 @@ Dialogs fade out as they fade in. (With "reduce motion" set on the device, neith
 
 The steps are in [Put Bizlog on your phone](#put-bizlog-on-your-phone) (step 3). What's worth knowing once it's installed:
 
+- **The Install button.** When your browser says Bizlog can be installed (Chrome, Edge, Samsung Internet and other Chromium browsers do; Brave may), an **Install Bizlog** line appears on the home screen and a card in **Configuration** has the same button. **Not now** puts the home screen's line away for good; the card stays until Bizlog is installed. Safari and Firefox never say, so there's no button: Configuration tells you where that browser keeps its own command (Share → **Add to Home Screen** on an iPhone or iPad, File → **Add to Dock** in Safari on a Mac). If the button is missing in a browser that can install, the browser's menu always has the command, and installing that way works just as well. Open from the icon and the card is gone.
 - It opens full-screen, without browser chrome, and stays signed in between launches (subject to the 7-day re-auth note above).
 - **Sign in inside the installed app.** On an iPhone or iPad, a home-screen app keeps its storage separate from Safari's, so it starts signed out even if you'd signed in in the browser. Sign in once there and your businesses come back from Drive ([Backup and multiple devices](#backup-and-multiple-devices)).
 - **Updates arrive by themselves.** When a new version has been downloaded, a banner offers **Update now** (see [Troubleshooting](#troubleshooting)).
@@ -486,7 +576,7 @@ Bizlog is built around what the IRS asks a proprietor to keep — but it's a log
 - **Meals** (IRC §274(k), (n); Treas. Reg. §1.274-12): 50% of the cost, tax and tip included, and only when it's with a business associate or on a trip that takes you away from home overnight. Bizlog asks which, and who. Entertainment isn't deductible.
 - **Travel away from home** (Pub. 463, ch. 1): where you went, the dates you left and returned, and why. Bizlog asks for the first two on travel and on meals eaten on a trip.
 - **Car and mileage** (Pub. 463, ch. 4 and 5): for each business use, the date, destination, purpose and miles, kept at or near the time, plus the year's total miles. Commuting between home and a regular workplace doesn't count. The standard rate covers gas, repairs, insurance and depreciation, but not parking and tolls, which are deducted on top (Bizlog has a category for them). The rate table follows the IRS's by effective date, including the mid-year change that took effect July 1, 2026.
-- **"Contemporaneous"** means logged at or near the time of the expense or trip, not reconstructed months later from memory. The regulation says a contemporaneous log isn't required, but that a record made at or near the time "has a high degree of credibility not present with respect to a statement prepared subsequent thereto", and that anything not made then needs stronger corroborating evidence (Treas. Reg. §1.274-5T(c)(1)). The point of Bizlog is to make logging at the time the easy option instead of the annoying one.
+- **"Contemporaneous"** means logged at or near the time of the expense or trip, not reconstructed months later from memory. The regulation says a contemporaneous log isn't required, but that a record made at or near the time "has a high degree of credibility not present with respect to a statement prepared subsequent thereto", and that anything not made then needs stronger corroborating evidence (Treas. Reg. §1.274-5T(c)(1)). The point of Bizlog is to make logging at the time the easy option instead of the annoying one. Bizlog doesn't stop you logging late: it keeps the date and the moment you logged it apart, so a later entry reads as one, and labels it past a week.
 
 What it doesn't do: it won't tell you whether something is deductible, handle actual-expense vehicle deductions, the standard meal allowance or cost of goods sold, or replace a bookkeeper. Depreciation and the home office deduction are worksheets for your preparer, with limits ([Known limitations](#known-limitations) lists them). It's the capture layer — a clean, timestamped, evidence-backed log that makes doing your taxes (or handing this to your accountant) far less painful.
 
@@ -521,7 +611,17 @@ Each business's spreadsheet has an **Expenses** tab and a **Mileage** tab, and m
 | Tax Year | Prior-Year Tax | Prior-Year AGI Over Limit | Prior-Year Had No Tax | Expected Tax This Year | Withholding This Year | Notes | Logged At | Entry ID | Edited At |
 | -------- | -------------- | ------------------------- | --------------------- | ---------------------- | --------------------- | ----- | --------- | -------- | --------- |
 
-**Assets** — one row per asset (equipment, a building, start-up costs, an intangible), and **Home Office** — one row per tax year. Their columns are the headers on the first row of each tab; the asset register's class names, the Section 179 amount, the special-allowance choice and the dates are what the depreciation worksheet reads, so don't rearrange them.
+**Assets** — one row per asset (equipment, a building, start-up costs, an intangible):
+
+| Description | Class | Date Acquired | Date Placed In Service | Cost | Business Use % | Section 179 | Special Allowance | Election | Disposed On | Notes | Logged At | Entry ID | Edited At |
+| ----------- | ----- | ------------- | ---------------------- | ---- | -------------- | ----------- | ----------------- | -------- | ----------- | ----- | --------- | -------- | --------- |
+
+**Home Office** — one row per tax year:
+
+| Tax Year | Method | Office Square Feet | Home Square Feet | Months Used | Mortgage Interest | Real Estate Taxes | Insurance | Rent | Repairs | Utilities | Other Expenses | Home Cost Without Land | First Used For Business | Carryover From Last Year | Notes | Logged At | Entry ID | Edited At |
+| -------- | ------ | ------------------ | ---------------- | ----------- | ----------------- | ----------------- | --------- | ---- | ------- | --------- | -------------- | ---------------------- | ----------------------- | ------------------------ | ----- | --------- | -------- | --------- |
+
+The asset register's class names, the Section 179 amount, the special-allowance choice and the dates are what the depreciation worksheet reads, and the home office's method, areas and expenses are what its deduction is worked out from, so don't rearrange them.
 
 **Vehicles** — one row per vehicle per year:
 
@@ -530,7 +630,7 @@ Each business's spreadsheet has an **Expenses** tab and a **Mileage** tab, and m
 
 The columns map to Schedule C, Part IV (see [docs/irs-rules.md](docs/irs-rules.md)): the year's miles are the two odometer readings, "other" miles are what's left after the trips' business miles and the commuting miles, and the three answers are `Yes` or `No` (`Evidence Written` only when there is evidence).
 
-`Receipt` and `Evidence` are clickable links straight to the file in Drive — or, when an entry has more than one file, to a folder holding them. `Logged At` is when you actually tapped Save — captured the moment you logged it, even if the phone was offline and the sync itself didn't happen until later — which is exactly the timestamp that matters for showing an entry was made contemporaneously; it's never overwritten, including by a later edit. `Entry ID` is a short code that also appears in the matching evidence file's filename in Drive (see [File naming](#file-naming) below), so a receipt and its row are always obviously the same record — never left as an exercise in matching dates and vendor names by eye. It's written as forced text, like the dates: about one in forty IDs is all digits, and Sheets would otherwise turn `00123456` into the number 123456 and the row could never be matched again (rows written before this fix are read back correctly, with their zeros). `Edited At` is blank until the entry is edited through the Ledger, then shows when that last happened.
+`Receipt` and `Evidence` are clickable links straight to the file in Drive — or, when an entry has more than one file, to a folder holding them. `Logged At` is when you actually tapped Save — captured the moment you logged it, even if the phone was offline and the sync itself didn't happen until later — which is exactly the timestamp that matters for showing an entry was made contemporaneously; the app never overwrites it, including on a later edit. (It's your Sheet, so you can edit any cell in it; see [It tells you everything and never gets in your way](#it-tells-you-everything-and-never-gets-in-your-way).) Compare it with `Date` and you can see how long after the fact an entry was made. `Entry ID` is a short code that also appears in the matching evidence file's filename in Drive (see [File naming](#file-naming) below), so a receipt and its row are always obviously the same record — never left as an exercise in matching dates and vendor names by eye. It's written as forced text, like the dates: about one in forty IDs is all digits, and Sheets would otherwise turn `00123456` into the number 123456 and the row could never be matched again (rows written before this fix are read back correctly, with their zeros). `Edited At` is blank until the entry is edited through the Ledger, then shows when that last happened.
 
 `No Receipt Reason` is empty unless an expense the IRS wants a receipt for went without one and you said why (see [Logging entries](#logging-entries)). It is never filled in beside a linked receipt.
 
@@ -623,7 +723,7 @@ Layout can be emulated; the camera, numeric keypad, install flow, offline behavi
 
 | Layer          | Choice                                                                                    | Why                                                                                                                             |
 | -------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| UI             | [Solid.js](https://www.solidjs.com/) + [Vite](https://vite.dev/)                          | Fine-grained reactivity, no virtual DOM — the first load is about 87 KB of gzipped JavaScript, held under 100 KB by `pnpm size` |
+| UI             | [Solid.js](https://www.solidjs.com/) + [Vite](https://vite.dev/)                          | Fine-grained reactivity, no virtual DOM — the first load is about 90 KB of gzipped JavaScript, held under 100 KB by `pnpm size` |
 | Styling        | Plain CSS, custom properties                                                              | No Tailwind/CSS-in-JS build step; one file, easy to reskin (see [Customizing](#customizing))                                    |
 | Auth           | [Google Identity Services](https://developers.google.com/identity/oauth2/web) token model | Pure client-side OAuth popup flow — no backend, no server ever sees your data                                                   |
 | Data           | Sheets API + Drive API via plain `fetch`                                                  | No `gapi` client library, no server-side proxy                                                                                  |
@@ -635,104 +735,192 @@ No TypeScript, deliberately — this is a small, single-purpose tool where plain
 
 ```
 src/
-├─ App.jsx                 # Top-level screen switch (home / ledger / summary / configuration) and sync wiring
-├─ main.jsx                # Entry point
+├─ App.jsx                  # Top-level screen switch (home / ledger / summary / catch up / configuration) and sync wiring
+├─ main.jsx                 # Entry point (listens for the browser's install offer before anything is drawn)
 ├─ components/
-│  ├─ TopBar.jsx           # Business switcher and configuration/ledger/summary/back navigation
-│  ├─ SignInLink.jsx       # "Sign in" wherever there's no button of its own: a link to Configuration
-│  ├─ QuickActions.jsx     # The Add expense / Add mileage trip / Add income entry points
-│  ├─ SyncStatus.jsx       # Home-screen strip: sync state, the reason if stuck, the fixing button
-│  ├─ ActivityPanel.jsx    # Sync & activity: connection/session/queue state and the event log
-│  ├─ TypeFilter.jsx       # All / Expenses / Trips / Income toggle buttons (home list and Ledger)
-│  ├─ EntryDetail.jsx      # One entry's page: status, files, Sheet/Drive links, edit, delete
-│  ├─ ExistingEvidence.jsx # An edited entry's current attachments as previews
-│  ├─ Sheet.jsx            # Shared modal shell — bottom sheet (mobile) / centered dialog (desktop)
-│  ├─ ExpenseForm.jsx      # Expense entry form — doubles as the Ledger's edit form
-│  ├─ TripForm.jsx         # Mileage entry form — doubles as the Ledger's edit form
-│  ├─ Ledger.jsx           # Full history: search, filter, month totals, tap-to-edit
-│  ├─ ChipGroup.jsx        # Accessible single-select chip row (category, payment method)
-│  ├─ NumberField.jsx      # Ergonomic currency/numeric input — no native spinner
-│  ├─ InfoHint.jsx         # The "ⓘ" popovers linking to official IRS guidance
-│  ├─ FieldLabel.jsx       # Shared label+hint row for every field
-│  ├─ AttachmentTray.jsx   # Staging area: sources, previews, drag-and-drop, existing-attachment tile
-│  ├─ AttachmentTile.jsx   # One recognisable file preview (picture, or a color-coded type tile)
-│  ├─ AttachmentViewer.jsx # Full-size viewer: zoomable images and PDFs, text, open-in-app fallback
-│  ├─ RecentEntries.jsx    # The home log: filterable rows that open an entry's page
-│  ├─ Configuration.jsx    # Business CRUD, sign-in, backup/restore
-│  ├─ NoReceiptReason.jsx  # "I don't have a receipt" — the reason that clears a receipt flag
-│  ├─ DraftNotice.jsx      # "Picked up where you left off" on a restored form
-│  ├─ CrashNotice.jsx      # What replaces a screen that threw, and what's still safe
-│  ├─ LazyScreen.jsx       # Loads a screen from its own file when first opened (retries, unlike Solid's lazy)
-│  ├─ VehicleForm.jsx      # A vehicle's Part IV details for a year, each question explained
-│  ├─ IncomeForm.jsx       # Logging and editing a payment received, each field explained
-│  ├─ ModulePicker.jsx     # Which parts of Bizlog a business uses, as checkboxes
-│  ├─ ModulesSheet.jsx     # Changing what a business tracks
-│  ├─ BusinessName.jsx     # A business's name in the list, renamed in place — with what happens to its Drive folder and Sheet shown first
-│  ├─ AssetForm.jsx        # An asset, with a live preview of what it deducts
-│  ├─ HomeOfficeForm.jsx   # A year's home office, with the deduction as you fill it in
-│  ├─ TaxPaymentForm.jsx   # An estimated tax payment
-│  ├─ ClockNotice.jsx      # Says so when this device's clock is well off Google's
-│  ├─ entry-forms.js       # Which form edits which kind of entry
-│  ├─ UpdateBanner.jsx     # "A new version is ready", applied when the person chooses
-│  └─ Toast.jsx            # Toast notification host (persistent live region)
+│  # Screens
+│  ├─ TopBar.jsx            # Business switcher and configuration/ledger/summary/back navigation
+│  ├─ QuickActions.jsx      # The Add expense / Add mileage trip / Add income entry points
+│  ├─ SyncStatus.jsx        # Home-screen strip: sync state, the reason if stuck, the fixing button
+│  ├─ ActivityPanel.jsx     # Sync & activity: connection/session/queue state and the event log
+│  ├─ RecentEntries.jsx     # The home log: filterable rows that open an entry's page
+│  ├─ Ledger.jsx            # Full history: search, filter, month totals, tap-to-edit
+│  ├─ Summary.jsx           # The year at a glance: totals, what's worth a second look, the PDF report and the receipts download
+│  ├─ Configuration.jsx     # Business CRUD, sign-in, install, backup/restore
+│  ├─ CatchUp.jsx           # The Catch up screen: bring in receipts, statements, mileage logs and repeated trips as cards, and finish them one by one
+│
+│  # Entry forms
+│  ├─ ExpenseForm.jsx       # Expense entry form — doubles as the Ledger's edit form
+│  ├─ TripForm.jsx          # Mileage entry form — doubles as the Ledger's edit form
+│  ├─ IncomeForm.jsx        # Logging and editing a payment received, each field explained
+│  ├─ VehicleForm.jsx       # A vehicle's Part IV details for a year, each question explained
+│  ├─ TaxPaymentForm.jsx    # An estimated tax payment
+│  ├─ TaxYearForm.jsx       # Last year's tax and the other figures the estimated-tax check needs
+│  ├─ AssetForm.jsx         # An asset, with a live preview of what it deducts
+│  ├─ HomeOfficeForm.jsx    # A year's home office, with the deduction as you fill it in
+│  ├─ entry-forms.js        # Which form edits which kind of entry
+│
+│  # Form pieces
+│  ├─ ChipGroup.jsx         # Accessible single-select chip row (category, payment method)
+│  ├─ NumberField.jsx       # Ergonomic currency/numeric input — no native spinner
+│  ├─ InfoHint.jsx          # The "ⓘ" popovers linking to official IRS guidance
+│  ├─ FieldLabel.jsx        # Shared label+hint row for every field
+│  ├─ NoReceiptReason.jsx   # "I don't have a receipt" — the reason that clears a receipt flag
+│  ├─ DraftNotice.jsx       # "Picked up where you left off" on a restored form
+│  ├─ LateNote.jsx          # The note under a new entry's date when it's far enough back to be added later
+│  ├─ DuplicateDialog.jsx   # "This looks like one you already logged": what it found, and the choice to save anyway
+│
+│  # Attachments
+│  ├─ AttachmentTray.jsx    # Staging area: sources, previews, drag-and-drop, existing-attachment tile
+│  ├─ AttachmentTile.jsx    # One recognisable file preview (picture, or a color-coded type tile)
+│  ├─ AttachmentViewer.jsx  # Full-size viewer: zoomable images and PDFs, text, open-in-app fallback
+│  ├─ ExistingEvidence.jsx  # An edited entry's current attachments as previews
+│  ├─ EntryFiles.jsx        # The thumbnails and count under a home-screen entry
+│  ├─ EntryFilesViewer.jsx  # Opens those files in the full-size viewer, from the device or from Drive
+│  ├─ ReceiptBundle.jsx     # A year's receipts as ZIP files: looks first, then builds each part on a tap
+│
+│  # Entries
+│  ├─ EntryDetail.jsx       # One entry's page: status, files, Sheet/Drive links, edit, delete
+│  ├─ TypeFilter.jsx        # All / Expenses / Trips / Income toggle buttons (home list and Ledger)
+│  ├─ PendingChange.jsx     # A change waiting for the Sheet: what it will do, why it hasn't, what can be done
+│  ├─ ConfirmDelete.jsx     # The one "delete this entry" confirmation, worded for where the entry actually is
+│
+│  # Catch up
+│  ├─ CatchUpInvite.jsx     # The way into Catch up from the home screen, and how many cards are left
+│  ├─ StatementImport.jsx   # Choosing the business lines of a statement: columns, sign, search, what's already dealt with
+│  ├─ TripImport.jsx        # Choosing the business drives of a mileage log: columns, units, search, what's already dealt with
+│  ├─ RepeatTrip.jsx        # Repeat a trip: a drive made again and again, listed by date for you to tick
+│  ├─ ColumnPickers.jsx     # Choosing which column of a CSV holds what, for the two imports
+│  ├─ CatchUpBanner.jsx     # What a card says about where it came from and what was filled in
+│  ├─ CatchUpActions.jsx    # "Not now" and "Remove" under a card's Save button
+│
+│  # Businesses and Drive
+│  ├─ ModulePicker.jsx      # Which parts of Bizlog a business uses, as checkboxes
+│  ├─ ModulesSheet.jsx      # Changing what a business tracks
+│  ├─ BusinessName.jsx      # A business's name in the list, renamed in place — with what happens to its Drive folder and Sheet shown first
+│  ├─ RemoveBusiness.jsx    # Taking a business out of Bizlog, with what happens to its Drive files said plainly
+│  ├─ ShareBusiness.jsx     # Giving an accountant access to a business's Drive folder, and ending it
+│  ├─ StorageNotice.jsx     # One line saying a business's Drive files need attention, with the button that fixes them
+│  ├─ StorageRepair.jsx     # Restore, rebuild or relink a business's Drive files, offering only what fits what was found
+│
+│  # Shell and notices
+│  ├─ Sheet.jsx             # Shared modal shell — bottom sheet (mobile) / centered dialog (desktop)
+│  ├─ ConfirmDialog.jsx     # A confirmation in the app's own look, safe by default, in place of the browser's confirm()
+│  ├─ Icon.jsx              # One stroke-icon family for the whole UI, drawn in the text colour
+│  ├─ SignInLink.jsx        # "Sign in" wherever there's no button of its own: a link to Configuration
+│  ├─ ClockNotice.jsx       # Says so when this device's clock is well off Google's
+│  ├─ InstallApp.jsx        # The Install button: an invitation on the home screen, a card in Configuration
+│  ├─ UpdateBanner.jsx      # "A new version is ready", applied when the person chooses
+│  ├─ CrashNotice.jsx       # What replaces a screen that threw, and what's still safe
+│  ├─ LazyScreen.jsx        # Loads a screen from its own file when first opened (retries, unlike Solid's lazy)
+│  └─ Toast.jsx             # Toast notification host (persistent live region)
 ├─ lib/
-│  ├─ navigation.js        # Screens and open dialogs in step with browser history (pure, tested)
-│  ├─ router.js            # navigation.js wired to the real history and to Solid
-│  ├─ routes.js            # Screen ↔ address (pure, tested)
-│  ├─ fade-out.js          # The fade a dialog plays on its way out
-│  ├─ google-auth.js       # GIS token client — sign-in, refresh, request de-duplication
-│  ├─ google-api.js        # Sheets/Drive REST calls: create, append, read, update, delete
-│  ├─ retry.js             # Retry/backoff inside a request and across sync passes (pure, tested)
-│  ├─ sheet-schema.js      # Header-row check before reading or writing by column; makes room for new columns (pure, tested)
-│  ├─ money.js             # Whole-cent arithmetic shared by the Sheet, Ledger and summary (tested)
-│  ├─ locale.js            # The browser's locale for formatting; decimal/group separators
-│  ├─ drafts.js            # Half-typed entry forms kept on the device (tested)
-│  ├─ crash.js             # Wording and report for the screen shown after a bug (pure, tested)
-│  ├─ receipts.js          # Which expenses need a receipt, and the "no receipt, here's why" exception
-│  ├─ expense-details.js   # What the IRS asks about a meal, a business gift and a trip away from home; what's still missing (pure, tested)
-│  ├─ mileage-log.js       # Odometer readings, vehicles, and the year's mileage records (pure, tested)
-│  ├─ entry-types.js       # The kinds of entry (expense, trip, income): tab, noun, icon, folder — one table, no "else it's a trip"
-│  ├─ estimated-tax.js     # Estimated tax payments, the installment due dates (weekends and holidays included), and where payments stand (pure, tested)
-│  ├─ record-store.js      # Year records in their own tab: found by ID, never written over a change, saved once however often it's tried
-│  ├─ depreciation.js      # Depreciation, section 179, the special allowance and amortization, tested against Pub. 946's worked examples
-│  ├─ macrs-tables.js      # Pub. 946's MACRS percentage tables, read out of the publication (every column sums to 100)
-│  ├─ asset-records.js     # The asset register's rows and what can't be saved (pure, tested)
-│  ├─ home-office.js       # The home office deduction, both methods (pure, tested)
-│  ├─ income.js            # Income kinds on Schedule C's lines, and how each counts (pure, tested)
-│  ├─ modules.js           # What a business tracks, and what's offered because of it (pure, tested)
-│  ├─ rules.js             # The IRS thresholds and limits, each with its source and the date it was last verified
-│  ├─ clock.js             # Measures this device's clock against Google's from each response (pure, tested)
-│  ├─ vehicles.js          # The vehicle names used before, remembered on the device
-│  ├─ vehicle-records.js   # Schedule C, Part IV: one row per vehicle per year, and what's still missing (pure, tested)
-│  ├─ vehicle-store.js     # Reading and writing those rows, safe against a row moved or changed in the Sheet
-│  ├─ storage-health.js    # Drive checks → one diagnosis and the valid choices (pure, tested)
-│  ├─ backups.js           # on-device copies of entries and receipt files
-│  ├─ resend.js            # which earlier entries a rebuilt Sheet gets back (pure, tested)
-│  ├─ storage-repair.js    # checks, restore from trash, rebuild, relink
-│  ├─ rename-business.js   # Renaming a business: what happens to its Drive folder and Sheet, and doing it with rollback (pure plan, tested)
-│  ├─ outbox.js            # IndexedDB-backed offline queue, sync + backoff logic
-│  ├─ ledger.js            # Fetch/update/delete already-synced rows, with row-shift safety
-│  ├─ entry-format.js      # Row/filename formatting shared by outbox.js and ledger.js
-│  ├─ store.js             # App-wide Solid store (businesses, auth state, toasts)
-│  ├─ config.js            # Business list persistence (localStorage) + import/export
-│  ├─ attachments.js       # File kinds, sizes, Drive-link parsing (tested)
+│  # Navigation, state and settings
+│  ├─ navigation.js         # Screens and open dialogs in step with browser history (pure, tested)
+│  ├─ router.js             # navigation.js wired to the real history and to Solid
+│  ├─ routes.js             # Screen ↔ address (pure, tested)
+│  ├─ fade-out.js           # The fade a dialog plays on its way out
+│  ├─ store.js              # App-wide Solid store (businesses, auth state, toasts)
+│  ├─ config.js             # Business list persistence (localStorage) + import/export
+│  ├─ config-sync.js        # How the list of businesses is merged with the copy in Drive (pure, tested)
+│  ├─ business-sync.js      # Keeps this device's businesses in step with the shared copy in Drive: when to sync, what to protect
+│  ├─ locale.js             # The browser's locale for formatting; decimal/group separators
+│  ├─ modules.js            # What a business tracks, and what's offered because of it (pure, tested)
+│  ├─ install.js            # Whether the app can be installed and how, from what the browser says (pure parts tested)
+│
+│  # Google
+│  ├─ google-auth.js        # GIS token client — sign-in, refresh, request de-duplication
+│  ├─ google-api.js         # Sheets/Drive REST calls: create, append, read, update, delete
+│  ├─ retry.js              # Retry/backoff inside a request and across sync passes (pure, tested)
+│  ├─ sheet-schema.js       # Header-row check before reading or writing by column; makes room for new columns (pure, tested)
+│  ├─ sheet-links.js        # Links that open a business's Sheet at the right tab and row (tested)
+│  ├─ row-errors.js         # What went wrong when a row to change or delete wasn't as it was left
+│  ├─ record-headers.js     # The header row of each year-record tab, kept apart so the home screen doesn't load the engines
+│  ├─ record-store.js       # Year records in their own tab: found by ID, never written over a change, saved once however often it's tried
+│  ├─ sharing.js            # Granting and ending access to a business's Drive folder (tested)
+│  ├─ drive-picker.js       # Google Drive Picker source: pick, then download as File objects
+│
+│  # Offline queue and sync
+│  ├─ outbox.js             # IndexedDB-backed offline queue, sync + backoff logic
+│  ├─ pending-edits.js      # Edits and deletes made while the Sheet couldn't be reached, kept until they can be sent (tested)
+│  ├─ pending-overlay.js    # Shows an entry as it will be once its waiting change is sent (tested)
+│  ├─ sync-status.js        # Turns the state of syncing into words a person can act on (pure, tested)
+│  ├─ activity.js           # The running log of what the app has been doing, kept on the device
+│  ├─ persist-storage.js    # Asks the browser not to clear entries waiting to send (tested)
+│  ├─ drafts.js             # Half-typed entry forms kept on the device (tested)
+│  ├─ backups.js            # on-device copies of entries and receipt files
+│  ├─ resend.js             # which earlier entries a rebuilt Sheet gets back (pure, tested)
+│  ├─ storage-health.js     # Drive checks → one diagnosis and the valid choices (pure, tested)
+│  ├─ storage-repair.js     # checks, restore from trash, rebuild, relink
+│  ├─ ledger-cache.js       # The last Ledger read, kept on the device so the Ledger opens offline
+│  ├─ crash.js              # Wording and report for the screen shown after a bug (pure, tested)
+│  ├─ clock.js              # Measures this device's clock against Google's from each response (pure, tested)
+│
+│  # Entries
+│  ├─ entry-types.js        # The kinds of entry (expense, trip, income): tab, noun, icon, folder — one table, no "else it's a trip"
+│  ├─ entry-format.js       # Row/filename formatting shared by outbox.js and ledger.js
+│  ├─ entry-files.js        # What a home-screen entry knows about its files, in every state (tested)
+│  ├─ entry-evidence.js     # An entry's files as viewer items, wherever they are: on the device or in Drive
+│  ├─ evidence.js           # Uploading an entry's files (single file or folder), with resume
+│  ├─ ledger.js             # Fetch/update/delete already-synced rows, with row-shift safety
+│  ├─ delete-entry.js       # Where an entry stands in the Sheet, asked when a delete button is tapped (tested)
+│  ├─ delete-copy.js        # What to tell someone before an entry goes, by where it actually is (pure, tested)
+│  ├─ rename-business.js    # Renaming a business: what happens to its Drive folder and Sheet, and doing it with rollback (pure plan, tested)
+│  ├─ duplicates.js         # Telling whether an entry about to be saved is one already logged (pure, tested)
+│  ├─ known-entries.js      # Everything this device knows about a business's entries, to check a new one against (tested)
+│  ├─ receipts.js           # Which expenses need a receipt, and the "no receipt, here's why" exception
+│  ├─ expense-details.js    # What the IRS asks about a meal, a business gift and a trip away from home; what's still missing (pure, tested)
+│  ├─ income.js             # Income kinds on Schedule C's lines, and how each counts (pure, tested)
+│  ├─ categories.js         # Schedule C expense categories + payment methods
+│
+│  # Late entries and Catch up
+│  ├─ lateness.js           # How long after its date an entry was logged, and how that's put in words (pure, tested)
+│  ├─ catch-up.js           # Cards from files, statement lines, log rows and repeated drives; what's already logged; how a vendor or route was logged before (pure, tested)
+│  ├─ catch-up-store.js     # The Catch up list kept on this device, and the lines left out (tested)
+│  ├─ statement-csv.js      # Reading a bank's CSV: delimiter, header, columns, dates, amounts, which sign is spending (pure, tested)
+│  ├─ trip-csv.js           # Reading a mileage log's CSV: columns, dates, distances, kilometres (pure, tested)
+│  ├─ trip-repeat.js        # The dates a regular drive falls on: weekly, every other week, monthly (pure, tested)
+│
+│  # Mileage and vehicles
+│  ├─ mileage-rate.js       # IRS standard mileage rate table, by effective date
+│  ├─ mileage-log.js        # Odometer readings, vehicles, and the year's mileage records (pure, tested)
+│  ├─ vehicles.js           # The vehicle names used before, remembered on the device
+│  ├─ vehicle-records.js    # Schedule C, Part IV: one row per vehicle per year, and what's still missing (pure, tested)
+│  ├─ vehicle-store.js      # Reading and writing those rows, safe against a row moved or changed in the Sheet
+│
+│  # Year end and tax
+│  ├─ summary.js            # The year-end rollup by category, month and type (pure, tested)
+│  ├─ summary-pdf.js        # The year as a PDF report: a summary page, then every entry (tested)
+│  ├─ receipt-bundle.js     # A year's receipts as ZIP files, named as in Drive, with an index (tested)
+│  ├─ estimated-tax.js      # Estimated tax payments, the installment due dates (weekends and holidays included), and where payments stand (pure, tested)
+│  ├─ tax-payment-store.js  # The Tax Payments and Tax Years tabs, through the record store
+│  ├─ depreciation.js       # Depreciation, section 179, the special allowance and amortization, tested against Pub. 946's worked examples
+│  ├─ macrs-tables.js       # Pub. 946's MACRS percentage tables, read out of the publication (every column sums to 100)
+│  ├─ asset-records.js      # The asset register's rows and what can't be saved (pure, tested)
+│  ├─ asset-store.js        # The Assets tab, through the record store
+│  ├─ home-office.js        # The home office deduction, both methods (pure, tested)
+│  ├─ home-office-store.js  # The Home Office tab, through the record store
+│  ├─ rules.js              # The IRS thresholds and limits, each with its source and the date it was last verified
+│
+│  # Files and formats
+│  ├─ attachments.js        # File kinds, sizes, Drive-link parsing (tested)
 │  ├─ attachment-sources.js # Where files can come from — add an entry here to add a source
-│  ├─ drive-picker.js      # Google Drive Picker source: pick, then download as File objects
-│  ├─ evidence.js          # Uploading an entry's files (single file or folder), with resume
-│  ├─ pdf.js               # Lazy-loaded PDF.js: thumbnails and page rendering
-│  ├─ image.js             # Client-side photo downscale/recompress before upload
-│  ├─ mileage-rate.js      # IRS standard mileage rate table, by effective date
-│  ├─ categories.js        # Schedule C expense categories + payment methods
-│  ├─ format.js            # Currency/date/mileage display formatting, in the person's locale
-│  ├─ numeric.js           # Numeric-input sanitizing — digits and one decimal point, or comma (tested)
-│  ├─ group.js             # Month grouping and running totals for the Ledger (tested)
-│  └─ id.js                # ID generation, including the short form used in filenames
-└─ styles/app.css          # Design tokens and all styling, one file
+│  ├─ pdf.js                # Lazy-loaded PDF.js: thumbnails and page rendering
+│  ├─ image.js              # Client-side photo downscale/recompress before upload
+│  ├─ thumbnails.js         # The small previews an entry keeps after its files have uploaded
+│  ├─ download.js           # Hands a file to the person as a browser download
+│  ├─ zip.js                # A minimal ZIP writer, stored not compressed (tested)
+│  ├─ format.js             # Currency/date/mileage display formatting, in the person's locale
+│  ├─ money.js              # Whole-cent arithmetic shared by the Sheet, Ledger and summary (tested)
+│  ├─ numeric.js            # Numeric-input sanitizing — digits and one decimal point, or comma (tested)
+│  ├─ group.js              # Month grouping and running totals for the Ledger (tested)
+│  └─ id.js                 # ID generation, including the short form used in filenames
+└─ styles/app.css           # Design tokens and all styling, one file
 ```
 
 ### Tests and CI
 
-`test/` holds unit tests for the pure logic — the cases where a mistake is silent rather than loud. The most important pin the **row builders, the header lists, and the Ledger's parsers to one column layout** (a drift among those three files would quietly shift data into the wrong column), plus the write-to-Sheets-and-read-back round trip, the evidence filename rules, the mileage-rate table's effective dates, numeric-input sanitizing, and the month totals. They were also checked the other way around: each of those bugs was deliberately re-introduced to confirm a test fails. Also covered: the retry and backoff policy (what is retried, what never is, and how long it waits), the header check, whole-cent money maths, locale formatting and decimal-comma input, drafts, the receipt exception, and the PDF report's text in several locales.
+`test/` holds unit tests for the pure logic — the cases where a mistake is silent rather than loud. The most important pin the **row builders, the header lists, and the Ledger's parsers to one column layout** (a drift among those three files would quietly shift data into the wrong column), plus the write-to-Sheets-and-read-back round trip, the evidence filename rules, the mileage-rate table's effective dates, numeric-input sanitizing, and the month totals. They were also checked the other way around: each of those bugs was deliberately re-introduced to confirm a test fails. Also covered: the retry and backoff policy (what is retried, what never is, and how long it waits), the header check, whole-cent money maths, locale formatting and decimal-comma input, drafts, the receipt exception, the PDF report's text in several locales, the statement and mileage-log readers (against export shapes from several banks and a mileage app, including the awkward cases: another delimiter, lines above the header, either sign for spending, kilometres), the Catch up list, how late an entry was logged, and the README itself (every link, every file it names, the file tree and the Sheet's columns are checked against the code).
 
 The offline queue is tested as a whole, against an in-memory IndexedDB and a stand-in for Google (an entry going to the right tab, a failed send waiting and retrying, a lost response not adding a row twice), and so are the lazily-made tabs and the vehicle records. What isn't covered is the browser itself and real Google: offline sync in a real browser, token expiry mid-upload, and the Ledger's edit and delete path against the real API. They were exercised by hand against mocked API responses, and an end-to-end browser suite is the main gap. GitHub Actions runs `pnpm check`'s steps on every pull request and branch push (`.github/workflows/ci.yml`), on the oldest Node the app supports (24) and the one it's developed on (26), and the deploy workflow runs lint and tests before building and checks the size budget after, so a failing commit can't be published. ESLint covers the `.jsx` components as well as the `.js` files (the config names both, because an unnamed file type is silently skipped). Nothing updates dependencies automatically: run `pnpm outdated` now and then and bump them yourself, and keep an eye on the action versions in `.github/workflows/`.
 
@@ -762,6 +950,7 @@ Everything that's likely to differ between businesses or people lives in a few s
 - What you've half-typed in an entry form (and any files attached) is kept in IndexedDB on the device until you save or discard it — see [Logging entries](#logging-entries).
 - The OAuth scopes requested are `drive.file` (only files this app creates, plus any you explicitly pick in the Drive picker — never the rest of your Drive) and `spreadsheets`, plus the basic `openid`, `email` and `profile` identity scopes, used only to show which Google account is signed in. Your name, email and profile-picture URL are held in memory for the session and never stored. The picture itself is fetched from Google's avatar host (`googleusercontent.com`) when you open the Configuration screen; accounts without one show initials instead.
 - Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, attachments included (photos resized on-device first). Once an entry syncs, its files are dropped from the local record; only a lightweight activity entry — no files — is kept for the home screen, capped at the 50 most recent.
+- Your Catch up list (the receipts and photos you've brought in, the statement lines and mileage rows made into cards, and what you've typed into them) is held in IndexedDB on the device until you save a card or remove it. The CSV files themselves are read in the browser and aren't stored or sent anywhere.
 - Vehicle details (the Vehicles tab) are read when you open the Summary and kept on the device, like the Ledger, so the Summary works offline; they're dropped with their business.
 - The Ledger reads your Sheet each time it's opened, and keeps the last copy on the device (IndexedDB) so it can be opened offline and checked for duplicates; it's replaced on every read and dropped with its business. Changes made offline are held on the device until they're sent.
 - Your list of businesses is also stored as `bizlog-businesses.json` in your Drive's Bizlog folder (names and Drive/Sheet IDs only), and sharing a business uses Drive's permissions on its folder. Both use the existing `drive.file` scope; no new access is requested.
@@ -777,6 +966,7 @@ Everything that's likely to differ between businesses or people lives in a few s
 - **Testing-status sign-in expires weekly.** Until the OAuth app is approved by Google, expect to sign in again about every 7 days (see [Getting your app approved by Google](#getting-your-app-approved-by-google)).
 - **One Google account at a time.** Sign out in Configuration to switch accounts.
 - **Not everything the IRS has a rule for.** Bizlog doesn't model actual-expense vehicle deductions (a vehicle's own depreciation limits), the standard meal allowance, cost of goods sold, or anything for employees or other entity types. The depreciation worksheet doesn't do vehicles, the section 179 income limit and its carryover, straight-line or alternative methods, or a sale's gain or loss, and applies the special depreciation allowance only to property placed in service from 2025. The profit figure is a worksheet number, not a tax calculation. [docs/irs-rules.md](docs/irs-rules.md) lists what's unsettled.
+- **Catch up reads CSV files, not PDFs or bank connections.** See [what it can't do](#what-catch-up-cant-do). Mileage logs from a map's timeline or a PDF have to be entered a trip at a time, or by **Repeat a trip**.
 - **Income has no attachments, and no stored totals.** Keep invoices and 1099s where you already do. What's logged is what the Summary adds up; Bizlog can't know about money it wasn't told of.
 - **Vehicle details live only in the Sheet.** Unlike receipts, they aren't backed up on the device (the copy the Summary keeps there to work offline is only a cache, replaced on every read): if a Sheet is lost for good and rebuilt, the entries come back but the Vehicles tab starts empty and the details are entered again. Version history in Google Sheets can restore an earlier copy.
 
@@ -800,7 +990,7 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 **"This entry was changed in the Sheet after it was opened here" (or "…is no longer in your Sheet") when saving an edit or a delete.** Someone — possibly you, in another tab — edited or deleted that row directly in the Sheet while the form was open, so Bizlog refused to write over it. Nothing was overwritten; close the form, open the entry again to see its current version, and redo the change. Sorting, filtering or inserting rows doesn't cause this by itself: Bizlog finds the row again by its Entry ID (see [The Ledger](#the-ledger--viewing-and-editing-what-youve-already-logged)).
 
-**Install prompt never shows up on Android / no "Add to Home Screen" on iOS.** Installing needs the built app, served over HTTPS (or `localhost`): your published address, or `pnpm preview`. The dev server (`pnpm dev`) never offers it, since it doesn't generate the install manifest or the service worker at all.
+**No Install button, or no "Add to Home Screen" on iOS.** The button appears only when the browser says the app can be installed, which Chrome, Edge, Samsung Internet and other Chromium browsers do, and Safari and Firefox never do; Configuration shows where your browser keeps its own command, and the browser's menu always works. Installing needs the built app, served over HTTPS (or `localhost`): your published address, or `pnpm preview`. The dev server (`pnpm dev`) never offers it, since it doesn't generate the install manifest or the service worker at all.
 
 ---
 

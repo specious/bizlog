@@ -7,6 +7,9 @@ import FieldLabel from './FieldLabel.jsx'
 import InfoHint from './InfoHint.jsx'
 import DuplicateDialog from './DuplicateDialog.jsx'
 import DraftNotice from './DraftNotice.jsx'
+import LateNote from './LateNote.jsx'
+import CatchUpBanner from './CatchUpBanner.jsx'
+import CatchUpActions from './CatchUpActions.jsx'
 import Icon from './Icon.jsx'
 import { formatMoney, todayISO } from '../lib/format.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
@@ -57,10 +60,14 @@ const rememberReceivedVia = (via) => {
 export default function IncomeForm(props) {
   const isEdit = Boolean(props.entry || props.queued)
   const initial = (props.entry ?? props.queued)?.fields
+  // A card from Catch up (see ExpenseForm, and CatchUp.jsx): `prefill` is what it
+  // starts with and `catchUp` its context. It has no draft of its own, and
+  // leaving it keeps what was typed on the list.
+  const catchUp = props.catchUp
 
-  const [draft, setDraft] = createSignal(isEdit ? null : (props.draft ?? null))
-  const d = draft()?.data
-  const saver = isEdit ? null : createDraftSaver(props.business.id, 'income')
+  const [draft, setDraft] = createSignal(isEdit || props.prefill ? null : (props.draft ?? null))
+  const d = (props.prefill ?? draft())?.data
+  const saver = isEdit || catchUp ? null : createDraftSaver(props.business.id, 'income')
 
   const [amount, setAmount] = createSignal(initial ? String(initial.amount) : (d?.amount ?? ''))
   const [payer, setPayer] = createSignal(initial?.payer || d?.payer || '')
@@ -83,10 +90,10 @@ export default function IncomeForm(props) {
   const changeLater = () => Boolean(props.entry?.offline) || !(online() && state.signedIn)
   const ownId = () => props.entry?.id ?? (props.queued ? shortId(props.queued.id) : undefined)
 
-  const valid = () => Number(amount()) > 0 && payer().trim().length > 0
+  const valid = () => Number(amount()) > 0 && payer().trim().length > 0 && date() !== ''
 
   const dirty = () => {
-    if (saving() || deleting()) return false
+    if (saving() || deleting() || catchUp) return false
     return (
       amount() !== (initial ? String(initial.amount) : '') ||
       payer() !== (initial?.payer || '') ||
@@ -100,20 +107,23 @@ export default function IncomeForm(props) {
     )
   }
 
+  // What's typed so far, in the shape a draft (or a Catch up card) keeps.
+  const typedData = () => ({
+    amount: amount(),
+    payer: payer(),
+    kind: kind(),
+    receivedVia: via(),
+    form: form(),
+    date: date(),
+    dateTouched: dateTouched(),
+    description: description(),
+    notes: notes(),
+  })
+
   if (saver) {
     createEffect(() => {
       const next = {
-        data: {
-          amount: amount(),
-          payer: payer(),
-          kind: kind(),
-          receivedVia: via(),
-          form: form(),
-          date: date(),
-          dateTouched: dateTouched(),
-          description: description(),
-          notes: notes(),
-        },
+        data: typedData(),
         files: [],
         empty: isEmptyDraft(
           { amount: amount(), payer: payer(), description: description(), notes: notes() },
@@ -151,6 +161,7 @@ export default function IncomeForm(props) {
 
   function close() {
     saver?.clear()
+    if (catchUp && !saving()) catchUp.onKeep?.(typedData(), [])
     props.onClose()
   }
 
@@ -237,7 +248,7 @@ export default function IncomeForm(props) {
       saveFailed(err)
       return
     }
-    await saver.clear()
+    await saver?.clear()
     if (via()) rememberReceivedVia(via())
     showToast(`Logged ${formatMoney(amount())} · ${payer()}`)
     setSaving(false)
@@ -272,13 +283,20 @@ export default function IncomeForm(props) {
   return (
     <Sheet
       title={
-        isEdit ? `Edit income · ${props.business.name}` : `Log income · ${props.business.name}`
+        catchUp
+          ? catchUp.title
+          : isEdit
+            ? `Edit income · ${props.business.name}`
+            : `Log income · ${props.business.name}`
       }
       dirty={dirty()}
       onClose={close}
     >
       <Show when={draft()}>
         <DraftNotice updatedAt={draft().updatedAt} filesDropped={false} onStartOver={startOver} />
+      </Show>
+      <Show when={catchUp}>
+        <CatchUpBanner catchUp={catchUp} />
       </Show>
       <NumberField
         id="income-amount"
@@ -289,7 +307,7 @@ export default function IncomeForm(props) {
         placeholder="0.00"
         value={amount()}
         onInput={setAmount}
-        autofocus={!isEdit}
+        autofocus={!isEdit && !d?.amount}
         hint={
           <InfoHint
             title="what to enter as the amount"
@@ -400,6 +418,15 @@ export default function IncomeForm(props) {
           }}
         />
       </div>
+      <Show when={date() === ''}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>Enter the date to save this.</span>
+        </p>
+      </Show>
+      <Show when={!initial && !catchUp}>
+        <LateNote date={date()} evidence="an invoice, a bank deposit or a payment-app record" />
+      </Show>
 
       <div class="field">
         <FieldLabel for="income-description">What it was for (optional)</FieldLabel>
@@ -428,8 +455,18 @@ export default function IncomeForm(props) {
         onClick={handleSave}
         type="button"
       >
-        {saving() ? 'Saving…' : isEdit ? 'Save changes' : 'Save income'}
+        {saving()
+          ? 'Saving…'
+          : isEdit
+            ? 'Save changes'
+            : catchUp
+              ? catchUp.saveLabel
+              : 'Save income'}
       </button>
+
+      <Show when={catchUp}>
+        <CatchUpActions catchUp={catchUp} onLater={close} />
+      </Show>
 
       <Show when={isEdit}>
         <button

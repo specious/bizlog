@@ -55,6 +55,17 @@ export function formatDateShort(iso, locale = getLocale()) {
   return new Date(y, m - 1, d).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
 }
 
+// "Tue, Sep 15" — an ISO date (yyyy-mm-dd) with its weekday, for choosing among dates.
+export function formatWeekdayDate(iso, locale = getLocale()) {
+  if (!iso) return ''
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString(locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
+}
+
 // The line under an entry's title: its date, then what a bookkeeper would
 // want to know at a glance — category and payment method for an expense,
 // the purpose for a trip.

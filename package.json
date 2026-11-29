@@ -1,7 +1,7 @@
 {
   "name": "bizlog",
   "version": "1.0.0",
-  "description": "A business activity tracker for tax time: log cash purchases, mileage, expenses and income as they happen, and keep the time-stamped record the IRS looks for, in your own Google Sheet and Drive. Use all of it or just the parts you need.",
+  "description": "Log your business as it happens — cash purchases, mileage, expenses and income — and keep the time-stamped record the IRS looks for, in your own Google Sheet. Use all of it or just what you need.",
   "scripts": {
     "dev": "vite",
     "dev:usb": "vite --host 127.0.0.1 --strictPort",

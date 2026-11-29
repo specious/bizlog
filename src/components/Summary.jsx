@@ -19,6 +19,7 @@ import { registerForYear } from '../lib/depreciation.js'
 import { suggestRecord } from '../lib/vehicle-records.js'
 import { itemize, summarize, yearsWithEntries, entriesOfYear } from '../lib/summary.js'
 import { dollars } from '../lib/money.js'
+import { lateSentence } from '../lib/lateness.js'
 import { formatMoney, formatMiles, formatDateShort, todayISO } from '../lib/format.js'
 import { formatAgo } from '../lib/sync-status.js'
 import { saveBlob, safeFilename } from '../lib/download.js'
@@ -425,6 +426,7 @@ export default function Summary(props) {
           when={
             summary().missingReceipts.count > 0 ||
             summary().excusedReceipts.count > 0 ||
+            lateSentence(summary().late) ||
             summary().vehicleOverlap ||
             summary().gaps.total > 0 ||
             reportablePayees().length > 0 ||
@@ -449,6 +451,18 @@ export default function Summary(props) {
                   </button>
                 </span>
               </p>
+            </Show>
+            <Show when={lateSentence(summary().late)}>
+              {(sentence) => (
+                <p class="receipt-note">
+                  <Icon name="info" />
+                  <span>
+                    {sentence()} The Logged At column in your Sheet shows when each was made, and
+                    your accountant can see it too. A record made later generally needs stronger
+                    corroborating evidence, so a receipt or statement for each is worth having.
+                  </span>
+                </p>
+              )}
             </Show>
             <Show when={summary().excusedReceipts.count > 0}>
               <p class="receipt-note">

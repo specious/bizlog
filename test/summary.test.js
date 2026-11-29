@@ -472,3 +472,23 @@ test('profit takes off the deductions worked out elsewhere, such as depreciation
   assert.equal(withExtras.profitCents, 65000)
   assert.equal(withExtras.profitBeforeExtrasCents, 90000, 'the figure before them is still there')
 })
+
+test('the year says how many of its entries were logged more than a week after their date', () => {
+  const at = (y, m, d) => new Date(y, m - 1, d, 12).toISOString()
+  const logged = (date, loggedAt) => ({ ...expense(date, 'Supplies', 5), loggedAt })
+  const s = summarize(
+    [
+      logged('2026-03-01', at(2026, 3, 1)), // the same day
+      logged('2026-03-02', at(2026, 3, 9)), // 7 days: still at or near the time
+      logged('2026-03-02', at(2026, 3, 10)), // 8 days
+      { ...trip('2026-02-01', 10, 0.7), loggedAt: at(2026, 11, 28) }, // 300 days
+      logged('2025-01-01', at(2026, 11, 28)), // another year: not counted in 2026
+    ],
+    2026,
+  )
+  assert.deepEqual(s.late, { count: 2, of: 4 })
+})
+
+test('a year with nothing in it has nothing added later', () => {
+  assert.deepEqual(summarize([], 2026).late, { count: 0, of: 0 })
+})

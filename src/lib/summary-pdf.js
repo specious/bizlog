@@ -11,6 +11,7 @@ import { excusedReceipt, receiptReason } from './receipts.js'
 import { RULES, usd } from './rules.js'
 import { titleOf } from './entry-types.js'
 import { incomeLine } from './income.js'
+import { lateSentence } from './lateness.js'
 import { isMeal, MEAL_ON_TRAVEL, MEAL_WITH_ASSOCIATE } from './expense-details.js'
 
 //
@@ -351,6 +352,12 @@ export async function buildSummaryPdf({
     const n = summary.missingReceipts.count
     notes.push(
       `${n} ${n === 1 ? 'expense' : 'expenses'} (${money(summary.missingReceipts.cents)}) ${n === 1 ? 'has' : 'have'} no receipt attached, though the IRS asks for one on lodging and on expenses of ${usd(RULES.receiptThresholdCents.value)} or more.`,
+    )
+  }
+  const late = lateSentence(summary.late)
+  if (late) {
+    notes.push(
+      `${late} Each entry's Logged At in the Sheet shows when it was made; a record made later generally needs stronger corroborating evidence.`,
     )
   }
   if (summary.excusedReceipts.count > 0) {

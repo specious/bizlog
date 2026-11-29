@@ -13,6 +13,7 @@ import { overlayPending, pendingLabel } from '../lib/pending-overlay.js'
 import { missingReceipt } from '../lib/receipts.js'
 import { monthKey, groupByMonth } from '../lib/group.js'
 import { formatMoney, formatEntryDetail, formatMiles } from '../lib/format.js'
+import { addedLabel } from '../lib/lateness.js'
 import { tripCents } from '../lib/money.js'
 import { formatAgo } from '../lib/sync-status.js'
 import TypeFilter from './TypeFilter.jsx'
@@ -479,6 +480,7 @@ export default function Ledger(props) {
                             <span class="entry-title">{title(entry)}</span>
                             <span class="entry-sub">
                               {formatEntryDetail(entry)}
+                              {addedLabel(entry) ? ` · ${addedLabel(entry)}` : ''}
                               <Show when={entry.hasEvidence}>
                                 {' · '}
                                 <span class="entry-clip">

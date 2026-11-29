@@ -73,6 +73,8 @@ import UpdateBanner from './components/UpdateBanner.jsx'
 import Sheet from './components/Sheet.jsx'
 import Toast from './components/Toast.jsx'
 import ClockNotice from './components/ClockNotice.jsx'
+import InstallApp from './components/InstallApp.jsx'
+import CatchUpInvite from './components/CatchUpInvite.jsx'
 import { enabledModules } from './lib/modules.js'
 import { lazyScreen } from './components/LazyScreen.jsx'
 
@@ -80,6 +82,7 @@ import { lazyScreen } from './components/LazyScreen.jsx'
 const Configuration = lazyScreen(() => import('./components/Configuration.jsx'))
 const Ledger = lazyScreen(() => import('./components/Ledger.jsx'))
 const Summary = lazyScreen(() => import('./components/Summary.jsx'))
+const CatchUp = lazyScreen(() => import('./components/CatchUp.jsx'))
 const StorageRepair = lazyScreen(() => import('./components/StorageRepair.jsx'), { quiet: true })
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
@@ -588,10 +591,17 @@ export default function App() {
           </ErrorBoundary>
         </Show>
 
+        <Show when={mode() === 'catchup'}>
+          <ErrorBoundary fallback={screenCrashed}>
+            <CatchUp onLogged={handleLogged} />
+          </ErrorBoundary>
+        </Show>
+
         <Show when={mode() === 'home'}>
           <ErrorBoundary fallback={screenCrashed}>
             <main class="home">
               <ClockNotice skew={clockSkew()} />
+              <InstallApp variant="invite" />
               <Show when={activeBusiness()}>
                 <SyncStatus
                   info={syncInfo()}
@@ -606,6 +616,7 @@ export default function App() {
                 onTrip={() => openForm('trip')}
                 onIncome={() => openForm('income')}
               />
+              <CatchUpInvite onOpen={() => setMode('catchup')} />
               <Show
                 when={activeBusiness()}
                 fallback={

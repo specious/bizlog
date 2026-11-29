@@ -18,6 +18,7 @@ import {
   formatStamp,
 } from '../lib/format.js'
 import { tripCents } from '../lib/money.js'
+import { gapNote, loggedAtOf } from '../lib/lateness.js'
 import { KIND_META, displayName, formatBytes, kindOf } from '../lib/attachments.js'
 import { localFilesOf, receiptsLost } from '../lib/entry-files.js'
 import { createEntryEvidence } from '../lib/entry-evidence.js'
@@ -405,7 +406,10 @@ export default function EntryDetail(props) {
       <dl class="kv">
         <div>
           <dt>Logged</dt>
-          <dd>{formatStamp(item().createdAt)}</dd>
+          <dd>
+            {formatStamp(loggedAtOf(item()))}
+            <Show when={gapNote(item())}>{(note) => <> · {note()}</>}</Show>
+          </dd>
         </div>
         <Show when={item().syncedAt}>
           <div>

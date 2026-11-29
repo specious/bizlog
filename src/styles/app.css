@@ -4604,3 +4604,348 @@ button.att-preview:not(:disabled):active .att-tile {
   gap: 10px;
   margin-top: 12px;
 }
+
+/* The offer to install Bizlog, on the home screen and in Configuration. */
+
+.install-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.install-invite-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.install-invite-text .icon {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.install-invite-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.install-invite .btn {
+  min-height: 36px;
+  padding: 6px 14px;
+}
+
+.install-steps {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Catch up: bringing in old receipts and statements (see CatchUp.jsx). */
+
+.catchup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.catchup-intro p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.catchup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.catchup-head .btn {
+  min-height: 38px;
+  padding: 6px 14px;
+}
+
+.catchup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.catchup-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 4px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.catchup-list li:first-child .catchup-row {
+  border-top: 0;
+}
+
+.catchup-row:hover,
+.catchup-row:focus-visible {
+  background: var(--surface-hover);
+}
+
+.catchup-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: var(--text-tertiary);
+}
+
+.catchup-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.catchup-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.catchup-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.catchup-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.catchup-row-amount {
+  flex: none;
+  font-size: 14.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.catchup-empty {
+  text-align: center;
+}
+
+.catchup-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.catchup-link {
+  align-self: center;
+}
+
+.catchup-resume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.catchup-resume:hover,
+.catchup-resume:focus-visible {
+  background: var(--surface-hover);
+}
+
+.catchup-resume .icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.catchup-resume-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.catchup-resume-text span {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.att-source.is-disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Choosing the lines of a statement. */
+
+.statement-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.statement-tab {
+  flex: 1;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.statement-tab.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.statement-tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.statement-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.statement-bulk > span:last-child {
+  display: inline-flex;
+  gap: 16px;
+}
+
+.statement-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.statement-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.statement-lines li:first-child .statement-line {
+  border-top: 0;
+}
+
+.statement-line:has(input:checked) {
+  background: var(--accent-soft);
+}
+
+.statement-line.is-marked .statement-line-name {
+  color: var(--text-secondary);
+}
+
+.statement-line input {
+  flex: none;
+}
+
+.statement-line-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.statement-line-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.statement-line-sub {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.statement-line-amount {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.statement-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.statement-problem {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.catchup-group {
+  margin: 6px 0 -4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}

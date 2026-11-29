@@ -143,6 +143,12 @@ const ICONS = {
       <path d="M12 11v5M12 8v.1" />
     </>
   ),
+  install: () => (
+    <>
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <path d="M12 7.5v6M9.5 11l2.5 2.5 2.5-2.5" />
+    </>
+  ),
 }
 
 export default function Icon(props) {

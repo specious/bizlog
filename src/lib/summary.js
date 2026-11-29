@@ -15,6 +15,7 @@ import { partIV, sameVehicleName } from './vehicle-records.js'
 import { toCents, tripCents } from './money.js'
 import { RULES, contractorThresholdCents } from './rules.js'
 import { incomeParts } from './income.js'
+import { lateCount } from './lateness.js'
 
 //
 // The year-end rollup: what was spent by category and by month, the mileage
@@ -287,6 +288,10 @@ export function summarize(entries, year, vehicleRecords = [], extras = {}) {
     byCategory,
     byMonth: months,
     missingReceipts: missing,
+    // How many of the year's entries were logged more than a week after their
+    // date (see lateness.js) — a fact for the person and their accountant, not
+    // a fault: catching up on old receipts is ordinary.
+    late: lateCount(inYear),
     // Expenses the IRS asks a receipt for that went without, each with the
     // reason the person gave — not a problem to fix, but worth an accountant's eye.
     excusedReceipts: excused,

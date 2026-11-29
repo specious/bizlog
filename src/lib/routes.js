@@ -8,13 +8,20 @@
 // Pure, so it's tested; the part that talks to the browser is router.js.
 //
 
-export const ROUTES = ['home', 'ledger', 'summary', 'configuration']
+export const ROUTES = ['home', 'ledger', 'summary', 'catchup', 'configuration']
 
-const PATHS = { home: '/', ledger: '/ledger', summary: '/summary', configuration: '/configuration' }
+const PATHS = {
+  home: '/',
+  ledger: '/ledger',
+  summary: '/summary',
+  catchup: '/catch-up',
+  configuration: '/configuration',
+}
 const TITLES = {
-  home: 'Bizlog - Tax compliant expense log',
+  home: 'Bizlog — Log your business as it happens',
   ledger: 'Ledger · Bizlog',
   summary: 'Year summary · Bizlog',
+  catchup: 'Catch up · Bizlog',
   configuration: 'Configuration · Bizlog',
 }
 
@@ -37,10 +44,10 @@ export function urlOf(route, { pathname, search }) {
 
 export const titleOf = (route) => TITLES[route] ?? TITLES.home
 
-// Ledger and Summary are about a business; without one the only place worth
-// being is Configuration, where one is added.
+// Ledger, Summary and Catch up are about a business; without one the only place
+// worth being is Configuration, where one is added.
 export function visibleRoute(route, businessCount) {
-  return businessCount === 0 && (route === 'ledger' || route === 'summary')
+  return businessCount === 0 && ['ledger', 'summary', 'catchup'].includes(route)
     ? 'configuration'
     : route
 }

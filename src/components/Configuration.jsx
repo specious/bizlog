@@ -38,6 +38,7 @@ import {
 } from '../lib/modules.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
+import InstallApp from './InstallApp.jsx'
 
 const EMPTY_MANUAL = {
   name: '',
@@ -523,6 +524,7 @@ export default function Configuration() {
           </section>
         </div>
         <div class="config-col">
+          <InstallApp variant="card" />
           <section class="card backups-card">
             <h2>Receipt backups</h2>
             <label class="repair-check">
