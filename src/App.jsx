@@ -126,6 +126,10 @@ export default function App() {
   const [updateReady, setUpdateReady] = createSignal(false)
   let applyUpdate = null
   let updateCheck = null
+  let swRegistration = null
+  // Asks the published address whether there's a newer version. A failure (no
+  // signal, say) just means the next check will do.
+  const checkForUpdate = () => swRegistration?.update().catch(() => {})
   const [refreshTick, setRefreshTick] = createSignal(0)
   const [activityOpen, setActivityOpen] = createSignal(false)
   // Re-reads the clock for "Last sync 5 min ago" and token expiry, neither
@@ -426,12 +430,16 @@ export default function App() {
     })
 
     // New versions are offered, not forced (see UpdateBanner), and looked for
-    // now and then — an installed app can stay open for days.
+    // now and then — an installed app can stay open for days. The browser looks
+    // by itself when the page loads; this adds every hour, and each time the app
+    // comes back to the front (below), since a phone keeps an app it isn't
+    // showing suspended rather than reloading it.
     applyUpdate = registerSW({
       onNeedRefresh: () => setUpdateReady(true),
       onRegisteredSW: (_url, registration) => {
         if (!registration) return
-        updateCheck = setInterval(() => registration.update().catch(() => {}), 60 * 60 * 1000)
+        swRegistration = registration
+        updateCheck = setInterval(checkForUpdate, 60 * 60 * 1000)
       },
     })
     onCleanup(() => clearInterval(updateCheck))
@@ -455,6 +463,7 @@ export default function App() {
       trySync('foreground')
       checkAllHealth()
       syncBusinessListIfDue()
+      checkForUpdate()
     }
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)

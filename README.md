@@ -77,13 +77,28 @@ The end result is an icon on your home screen that opens full-screen like any ot
 
 ### Keeping your copy up to date
 
+Updating has two halves, and only the first is yours to do. Getting a new version into **your copy** is a sync on GitHub, below. Getting it from your copy onto **your phone** is automatic: the installed app notices a newly published version by itself and offers it, so there's nothing to reinstall and no icon to re-add.
+
 Your copy is Bizlog as it was the day you forked it. New features, fixes and, each year, the IRS's new standard mileage rate reach it when you sync:
 
 1. Open your fork's page on GitHub. When it has fallen behind, a banner above the file list says so.
 2. Choose **Sync fork → Update branch.**
-3. Open the **Actions** tab. A new **Deploy to GitHub Pages** run should be going; if there isn't one, start it with **Run workflow**, as in step 4. When it turns green, Bizlog offers **Update now** the next time it's opened on your phone. The bottom of **Configuration** shows which build you're on; after a sync, its short code (`a1b2c3d` in `0.0.0-dev-a1b2c3d`) is the one on the original repository's latest commit.
+3. Open the **Actions** tab. A new **Deploy to GitHub Pages** run should be going; if there isn't one, start it with **Run workflow**, as in step 4. When it turns green, your copy is publishing the new version, and your devices find it as described next.
 
-Syncing is safe. Your records are in your Google Drive, not in the copy, so an update can't touch them. And because you never edit files in your fork (every setting is a repository secret or variable), a sync is always a plain update with nothing to merge. A good rhythm is whenever the banner appears, and always in January: if the trip form says it doesn't have the IRS's rate for the year yet, a sync is what brings it.
+**How your phone finds out.** The installed app is a copy of Bizlog kept on the device, which is how it opens with no signal. It asks your published address whether there's a newer one each time it's opened or comes back to the front of your screen, and again every hour while it stays open. When there is, it downloads it quietly in the background and a banner appears at the top of the screen:
+
+> **A new version of Bizlog is ready.** [Update now]
+
+- **Tap Update now** and Bizlog reloads into the new version in a moment. Anything you were typing is kept as a draft and comes back.
+- **Or leave it.** Nothing is swapped in underneath you mid-entry, and the banner isn't a deadline: the new version takes over the next time you close the app and open it again.
+- **Every device finds out on its own**, so there's nothing to do per device but tap the banner.
+- **It needs a connection to look.** With no signal the app carries on as it was, and finds out the next time it's open with one.
+
+To check which version a device is running, see the bottom of **Configuration**. After a sync, its short code (`a1b2c3d` in `0.0.0-dev-a1b2c3d`) is the one on the original repository's latest commit.
+
+What the app can't do is see the original repository: it only knows what your copy has published. So the GitHub half is the one to remember, whenever your fork's page says it's behind. If you've synced and no banner comes, [Troubleshooting](#troubleshooting) has what to check.
+
+Syncing is safe. Your records are in your Google Drive, not in the copy, so an update can't touch them. And because you never edit files in your fork (every setting is a repository secret or variable), a sync is always a plain update with nothing to merge. A good rhythm is whenever GitHub's banner says your fork has fallen behind, and always in January: if the trip form says it doesn't have the IRS's rate for the year yet, a sync is what brings it.
 
 ---
 
@@ -207,7 +222,7 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 ## Also
 
 - **Works with no signal.** Entries queue on your phone and sync when you're back online.
-- **Installable.** Add it to your home screen and it opens like a native app, with an **Install Bizlog** button where your browser allows one — see [Put Bizlog on your phone](#put-bizlog-on-your-phone).
+- **Installable, and it finds its own updates.** Add it to your home screen and it opens like a native app, with an **Install Bizlog** button where your browser allows one — see [Put Bizlog on your phone](#put-bizlog-on-your-phone). Once your copy publishes a new version, the installed app notices and offers **Update now** ([how](#keeping-your-copy-up-to-date)).
 - **Catch up on the past.** Bring in a box of receipts, photos or a bank statement as a list of cards to finish, whenever you have a few minutes — see [Catching up on older entries](#catching-up-on-older-entries).
 - **Receipts of any kind.** Camera, photo library, PDFs and other files, or straight from Google Drive; preview them before you save.
 - **Lean.** The first load is under 100 KB of gzipped JavaScript; each screen comes in as it's opened, and the PDF tools only when you open a PDF or download the year's report. It's a static site to host.
@@ -574,7 +589,7 @@ The steps are in [Put Bizlog on your phone](#put-bizlog-on-your-phone) (step 5).
 - **The Install button.** When your browser says Bizlog can be installed (Chrome, Edge, Samsung Internet and other Chromium browsers do; Brave may), an **Install Bizlog** line appears on the home screen and a card in **Configuration** has the same button. **Not now** puts the home screen's line away for good; the card stays until Bizlog is installed. Safari and Firefox never say, so there's no button: Configuration tells you where that browser keeps its own command (Share → **Add to Home Screen** on an iPhone or iPad, File → **Add to Dock** in Safari on a Mac). If the button is missing in a browser that can install, the browser's menu always has the command, and installing that way works just as well. Open from the icon and the card is gone.
 - It opens full-screen, without browser chrome, and stays signed in between launches (subject to the 7-day re-auth note above).
 - **Sign in inside the installed app.** On an iPhone or iPad, a home-screen app keeps its storage separate from Safari's, so it starts signed out even if you'd signed in in the browser. Sign in once there and your businesses come back from Drive ([Backup and multiple devices](#backup-and-multiple-devices)).
-- **Updates arrive by themselves.** When a new version has been downloaded, a banner offers **Update now** (see [Troubleshooting](#troubleshooting)).
+- **Updates find you.** The installed app looks for a newer published version each time it's opened or comes back to the front, and every hour while it stays open, and a banner at the top offers **Update now** when one has been downloaded. There's nothing to reinstall ([how it works](#keeping-your-copy-up-to-date)).
 - To try the install flow while you're still developing, without deploying, see [Development](#development).
 
 ---
@@ -1071,7 +1086,9 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 **An entry keeps showing "Failed" and trying again.** That's the automatic retry. A failed entry is tried again after 30 seconds, then 1, 2, 4, 8 and 15 minutes (and every 15 minutes after that) for anything that can clear by itself — no signal, Google busy or slow. A request Google rejects outright (something a person has to fix) is tried five times and then waits for **Retry now**. Throttled requests are also retried within a moment, honouring the delay Google asks for. Tapping **Retry now** always goes straight away.
 
-**"A new version of Bizlog is ready."** Shown at the top after a new version has been downloaded in the background. It isn't swapped in under you; tap **Update now** when it suits (anything half-typed is kept and comes back), or it takes over the next time the app is opened fresh.
+**"A new version of Bizlog is ready."** Shown at the top after a new version has been downloaded in the background. It isn't swapped in under you; tap **Update now** when it suits (anything half-typed is kept and comes back), or it takes over the next time the app is closed and opened again. [How the app finds new versions](#keeping-your-copy-up-to-date).
+
+**You synced your fork, but no "new version" banner.** The app only sees what your copy has published, so first check that the **Deploy to GitHub Pages** run after the sync is green; a red run, or none, means nothing new went out (the entry above about a red run has the usual causes). Once it's green, open the app with a connection: it looks whenever it's opened or comes back to the front, and every hour while it stays open; the download takes a few seconds, and then the banner appears. If a banner came earlier and you let it be, the app may already have switched when you reopened it, with nothing more to show; the build code at the bottom of **Configuration** says which version you're on.
 
 **"This entry was changed in the Sheet after it was opened here" (or "…is no longer in your Sheet") when saving an edit or a delete.** Someone — possibly you, in another tab — edited or deleted that row directly in the Sheet while the form was open, so Bizlog refused to write over it. Nothing was overwritten; close the form, open the entry again to see its current version, and redo the change. Sorting, filtering or inserting rows doesn't cause this by itself: Bizlog finds the row again by its Entry ID (see [The Ledger](#the-ledger--viewing-and-editing-what-youve-already-logged)).
 
