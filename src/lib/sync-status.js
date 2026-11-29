@@ -1,4 +1,5 @@
 import { formatClockTime, formatDayOf } from './format.js'
+import { checkClientId, describeClientIdProblem } from './client-id.js'
 
 //
 // Turns "what's the state of things" into words a person can act on. The
@@ -10,7 +11,9 @@ import { formatClockTime, formatDayOf } from './format.js'
 // entry's own page all say the same thing. Pure, so it's tested.
 //
 // `ctx` is { configured, online, session, running, counts, lastSyncedAt }:
-//   configured    — this build has a Google client ID
+//   configured    — this build has a usable Google client ID
+//   clientIdProblem — when it doesn't, what's wrong: { title, detail, fix }
+//                   (see client-id.js); a missing ID is assumed if absent
 //   online        — navigator.onLine
 //   session       — 'ok' | 'expired' | 'signed-out' (see google-auth.js)
 //   running       — a sync pass is in progress
@@ -61,13 +64,14 @@ export function storageBlocker(ctx, businessId = null) {
 // that business — an entry only cares about its own.
 export function blockerOf(ctx, businessId = null) {
   if (!ctx.configured) {
+    const problem = ctx.clientIdProblem || describeClientIdProblem(checkClientId(undefined))
     return {
       kind: 'config',
       reason: 'sign-in is not set up',
       tone: 'error',
       icon: 'alert',
-      title: "Sign-in isn't set up",
-      detail: 'This build has no Google client ID, so nothing can sync. See the README.',
+      title: problem.title,
+      detail: `${problem.detail} ${problem.fix}`,
       action: null,
     }
   }
@@ -236,7 +240,7 @@ export function buildReport({ ctx, session, queue, events, now = new Date() }) {
     `Bizlog diagnostics — ${now.toISOString()}`,
     '',
     `Online: ${ctx.online ? 'yes' : 'no'}`,
-    `Sign-in configured: ${ctx.configured ? 'yes' : 'no'}`,
+    `Sign-in configured: ${ctx.configured ? 'yes' : `no (${ctx.clientIdProblem?.detail ?? 'this build has no Google client ID'})`}`,
     `Google session: ${session.state}${session.expiresAt ? ` (token expiry ${new Date(session.expiresAt).toISOString()})` : ''}`,
     `Last sign-in problem: ${session.error || 'none'}`,
     `Queue: ${queue.pending} pending, ${queue.syncing} syncing, ${queue.failed} failed`,

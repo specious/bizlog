@@ -7,6 +7,7 @@ import {
   showToast,
   storageHealth,
   setRepairBusinessId,
+  signInProblem,
 } from '../lib/store.js'
 import { signIn, signOut, isSignedIn } from '../lib/google-auth.js'
 import { provisionBusiness, verifySpreadsheet, verifyFolder } from '../lib/google-api.js'
@@ -39,6 +40,7 @@ import {
 import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
 import InstallApp from './InstallApp.jsx'
+import { SignInHint, SignInSetupCard } from './SignInNotices.jsx'
 
 const EMPTY_MANUAL = {
   name: '',
@@ -258,7 +260,10 @@ export default function Configuration() {
 
   return (
     <main class="configuration">
-      <Show when={!state.signedIn}>
+      <Show when={!state.signedIn && signInProblem()}>
+        <SignInSetupCard />
+      </Show>
+      <Show when={!state.signedIn && !signInProblem()}>
         <div class="card auth-card">
           <p class="account-status">
             <span class="status-dot status-dot-off" aria-hidden="true" />
@@ -281,6 +286,7 @@ export default function Configuration() {
                 : 'Sign in with Google'
               : 'Loading…'}
           </button>
+          <SignInHint />
         </div>
       </Show>
 

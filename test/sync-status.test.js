@@ -7,6 +7,7 @@ import {
   formatAgo,
   buildReport,
 } from '../src/lib/sync-status.js'
+import { checkClientId, describeClientIdProblem } from '../src/lib/client-id.js'
 
 const NOW = Date.parse('2026-11-09T12:00:00Z')
 const ready = {
@@ -50,6 +51,30 @@ test('a build with no client ID says so, even with nothing waiting', () => {
   const s = describeSync(ctx({ configured: false }))
   assert.equal(s.tone, 'error')
   assert.match(s.title, /isn't set up/)
+  // It says what to do, and offers no Sign in button that could not work.
+  assert.match(s.detail, /VITE_GOOGLE_CLIENT_ID/)
+  assert.equal(s.action, null)
+})
+
+test('a build with a client ID that is plainly wrong says that, and what is wrong with it', () => {
+  const clientIdProblem = describeClientIdProblem(checkClientId('GOCSPX-abcdef'))
+  const s = describeSync(ctx({ configured: false, clientIdProblem }))
+  assert.equal(s.tone, 'error')
+  assert.match(s.title, /looks wrong/)
+  assert.match(s.detail, /is a client secret/)
+  assert.match(s.detail, /VITE_GOOGLE_CLIENT_ID/)
+  assert.equal(s.action, null)
+})
+
+test('entries waiting on a build that cannot sign in are counted, and nothing else is blamed', () => {
+  const clientIdProblem = describeClientIdProblem(checkClientId(undefined))
+  const s = describeSync(
+    ctx({ configured: false, clientIdProblem, session: 'signed-out', counts: { pending: 2 } }),
+  )
+  assert.equal(s.title, "Sign-in isn't set up · 2 waiting")
+  assert.equal(s.action, null)
+  const entry = describeEntry({ status: 'pending', businessId: 'b1' }, ctx({ configured: false }))
+  assert.match(entry.title, /sign-in is not set up/)
 })
 
 test('failed entries offer a retry; waiting ones offer a sync', () => {
@@ -115,7 +140,26 @@ test('the report lists events oldest first and states the connection facts', () 
   assert.match(text, /Online: no/)
   assert.match(text, /Google session: expired/)
   assert.match(text, /Last sign-in problem: popup_failed_to_open/)
+  assert.match(text, /Sign-in configured: yes/)
   assert.ok(text.indexOf('first') < text.indexOf('second'))
+})
+
+test('the report says why sign-in is not configured, for whoever is helping', () => {
+  const clientIdProblem = describeClientIdProblem(
+    checkClientId('"123-abc.apps.googleusercontent.com"'),
+  )
+  const base = {
+    session: { state: 'signed-out', expiresAt: null, error: null },
+    queue: { pending: 0, syncing: 0, failed: 0 },
+    events: [],
+    now: new Date(NOW),
+  }
+  const wrong = buildReport({ ...base, ctx: { ...ready, configured: false, clientIdProblem } })
+  assert.match(wrong, /Sign-in configured: no \(The client ID in this build has quotation marks/)
+  // The ID itself is not echoed into a report people paste into messages.
+  assert.doesNotMatch(wrong, /123-abc/)
+  const missing = buildReport({ ...base, ctx: { ...ready, configured: false } })
+  assert.match(missing, /Sign-in configured: no \(this build has no Google client ID\)/)
 })
 
 const broken = (over = {}) => ({

@@ -1,5 +1,13 @@
 import { createSignal, createMemo, createEffect, onCleanup, For, Show, untrack } from 'solid-js'
-import { state, session, activeBusiness, storageHealth, online, showToast } from '../lib/store.js'
+import {
+  state,
+  session,
+  activeBusiness,
+  storageHealth,
+  online,
+  showToast,
+  signInProblem,
+} from '../lib/store.js'
 import { signIn } from '../lib/google-auth.js'
 import {
   fetchLedger,
@@ -24,6 +32,7 @@ import PendingChange from './PendingChange.jsx'
 import StorageNotice from './StorageNotice.jsx'
 import Icon from './Icon.jsx'
 import SignInLink from './SignInLink.jsx'
+import { SignInHint, SignInSetupCard } from './SignInNotices.jsx'
 
 // How many rows are drawn at first, and how many more each time the end of
 // the list scrolls into view. The list is only ever as long as the person has
@@ -319,7 +328,10 @@ export default function Ledger(props) {
 
   return (
     <main class="ledger">
-      <Show when={!state.signedIn}>
+      <Show when={!state.signedIn && signInProblem()}>
+        <SignInSetupCard />
+      </Show>
+      <Show when={!state.signedIn && !signInProblem()}>
         <div class="card auth-card">
           <Show when={session().state === 'expired'}>
             <p class="account-status">
@@ -344,6 +356,7 @@ export default function Ledger(props) {
                 : 'Sign in with Google'
               : 'Loading…'}
           </button>
+          <SignInHint />
         </div>
       </Show>
 

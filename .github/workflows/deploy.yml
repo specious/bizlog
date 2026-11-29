@@ -27,6 +27,14 @@ jobs:
           node-version: 26
           cache: pnpm
 
+      # Stops here, with the fix in the message, if the Google client ID secret is
+      # missing or plainly wrong: without it the site publishes fine and then can't
+      # sign anyone in. A new fork's first run lands here until the secret is added.
+      - name: Check the Google client ID
+        run: node scripts/check-client-id.js
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+
       - run: pnpm install --frozen-lockfile
 
       # Publishing is gated on the same checks CI runs elsewhere.

@@ -41,6 +41,15 @@ export const [online, setOnline] = createSignal(
   typeof navigator === 'undefined' || navigator.onLine,
 )
 export const [syncRunning, setSyncRunning] = createSignal(false)
+// What's wrong with the Google client ID this build was made with, as
+// { title, detail, fix } (see client-id.js), or null when it's usable. A build
+// with a problem can't sign anyone in, so the screens that would offer a Sign
+// in button say so instead.
+export const [signInProblem, setSignInProblem] = createSignal(null)
+// How the last sign-in someone asked for ended without a token: Google's name
+// for it (popup_closed, access_denied…), or null. Cleared by a sign-in that
+// works. See sign-in-trouble.js.
+export const [signInTrouble, setSignInTrouble] = createSignal(null)
 // { at, trigger, result } of the most recent sync attempt this session,
 // including the ones that stopped before sending anything (and why).
 export const [lastAttempt, setLastAttempt] = createSignal(null)

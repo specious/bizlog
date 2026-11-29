@@ -2849,6 +2849,37 @@ button.att-preview:not(:disabled):active .att-tile {
   box-shadow: 0 0 0 3px var(--surface-hover);
 }
 
+.status-dot-error {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+/* What stands in for the Sign in button when the build can't sign anyone in,
+   and what follows a sign-in that ended without a token (SignInNotices.jsx). */
+
+.sign-in-setup p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.sign-in-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.sign-in-hint {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .account-identity {
   display: flex;
   align-items: center;

@@ -36,6 +36,10 @@ let expiryTimer = null
 // Set once the app has been told the held token lapsed, so it hears about
 // it once rather than on every check.
 let expiryReported = false
+// Set when someone taps Sign in, until Google answers (with a token or without
+// one), so the app can tell a window they just opened and closed from a quiet
+// background refresh that failed. Only the first deserves a message.
+let interactive = false
 
 // Whether this browser has ever completed a sign-in. Browsers hold the
 // token only in memory, so a returning launch has to ask Google for a
@@ -124,13 +128,15 @@ function loadScript(src) {
 }
 
 function handleTokenResponse(resp) {
+  const asked = interactive
+  interactive = false
   if (resp.error) {
     accessToken = null
     tokenExpiresAt = 0
     lastError = resp.error
     persistToken()
     scheduleExpiry()
-    notify({ signedIn: false, error: resp.error })
+    notify({ signedIn: false, error: resp.error, interactive: asked })
     return false
   }
   accessToken = resp.access_token
@@ -139,7 +145,7 @@ function handleTokenResponse(resp) {
   rememberSession(true)
   persistToken()
   scheduleExpiry()
-  notify({ signedIn: true })
+  notify({ signedIn: true, interactive: asked })
   return true
 }
 
@@ -151,9 +157,11 @@ function handleTokenResponse(resp) {
 // nothing about the token we already hold, so it's left alone.
 //
 function handleTokenError(err) {
+  const asked = interactive
+  interactive = false
   lastError = err?.type || 'unknown'
   failPending?.()
-  notify({ signedIn: isSignedIn(), error: lastError })
+  notify({ signedIn: isSignedIn(), error: lastError, interactive: asked })
 }
 
 //
@@ -191,6 +199,7 @@ export function signIn({ chooseAccount = false } = {}) {
   // reminder of something already granted, and re-showing it on every
   // re-sign-in is friction for exactly the person trying to get unstuck.
   const prompt = chooseAccount ? 'select_account' : hasPriorSession() ? '' : 'consent'
+  interactive = true
   tokenClient.requestAccessToken({ prompt })
 }
 

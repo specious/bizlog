@@ -22,6 +22,9 @@ import {
   setOnline,
   syncRunning,
   setSyncRunning,
+  signInProblem,
+  setSignInProblem,
+  setSignInTrouble,
   setLastAttempt,
   toast,
   showToast,
@@ -57,6 +60,8 @@ import { refreshHealth, setRecoveryHandler } from './lib/storage-repair.js'
 import { logActivity } from './lib/activity.js'
 import { describeSkew, subscribeClock } from './lib/clock.js'
 import { describeSync } from './lib/sync-status.js'
+import { checkClientId, describeClientIdProblem } from './lib/client-id.js'
+import { describeSignInTrouble } from './lib/sign-in-trouble.js'
 import { latestDraft, loadDraft } from './lib/drafts.js'
 import { nextRetryTime } from './lib/retry.js'
 import { registerSW } from 'virtual:pwa-register'
@@ -85,7 +90,14 @@ const Summary = lazyScreen(() => import('./components/Summary.jsx'))
 const CatchUp = lazyScreen(() => import('./components/CatchUp.jsx'))
 const StorageRepair = lazyScreen(() => import('./components/StorageRepair.jsx'), { quiet: true })
 
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
+// The client ID this build was made with. One that is missing or plainly wrong
+// can't sign anyone in, so it's set aside here and the app says so (see
+// client-id.js); CLIENT_ID is null then, and everything that needs a sign-in
+// treats the build as not configured.
+const CLIENT = checkClientId(import.meta.env.VITE_GOOGLE_CLIENT_ID)
+const CLIENT_ID = CLIENT.id
+// Before anything is drawn, so a screen never shows a Sign in button first.
+setSignInProblem(describeClientIdProblem(CLIENT))
 
 // An entry left unfinished this recently is reopened when the app starts.
 const RESUME_DRAFT_WITHIN_MS = 15 * 60 * 1000
@@ -185,6 +197,7 @@ export default function App() {
 
   const syncCtx = createMemo(() => ({
     configured: Boolean(CLIENT_ID),
+    clientIdProblem: signInProblem(),
     online: online(),
     session: session().state,
     running: syncRunning(),
@@ -459,16 +472,19 @@ export default function App() {
     })
 
     if (!CLIENT_ID) {
-      console.warn('VITE_GOOGLE_CLIENT_ID is not set — see README to configure Google sign-in.')
+      const problem = signInProblem()
+      console.warn(`${problem.title}. ${problem.detail} ${problem.fix}`)
+      logActivity('error', `${problem.title} — ${problem.detail}`)
       return
     }
 
     let firstResponse = true
-    initAuth(CLIENT_ID, ({ signedIn, error, expired }) => {
+    initAuth(CLIENT_ID, ({ signedIn, error, expired, interactive }) => {
       const wasSignedIn = state.signedIn
       syncSession()
       setSignedIn(signedIn)
       if (signedIn) {
+        setSignInTrouble(null)
         loadProfile()
         // This callback also fires on every silent token refresh; only a
         // change of state (or an explicit sign-in) is a reason to sync.
@@ -490,6 +506,12 @@ export default function App() {
               ? `Google sign-in didn't complete (${error})`
               : 'Not signed in to Google',
         )
+        // Only for a sign-in someone asked for: a refresh that fails quietly
+        // in the background is the status strip's to report, not a toast's.
+        if (error && interactive) {
+          setSignInTrouble(error)
+          showToast(describeSignInTrouble(error).short, 'error')
+        }
       }
       signInRequested = false
       firstResponse = false

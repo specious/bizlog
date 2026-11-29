@@ -58,7 +58,10 @@ The end result is an icon on your home screen that opens full-screen like any ot
    1. **Settings → Secrets and variables → Actions → New repository secret.** Name it `VITE_GOOGLE_CLIENT_ID` and paste the Client ID as its value.
    2. **Settings → Pages.** Set **Source** to **GitHub Actions**.
    3. **Actions** tab. GitHub switches workflows off in a new fork; click the green button to enable them.
-4. **Publish** (one click, then a few minutes' wait). **Actions → Deploy to GitHub Pages → Run workflow.** When the run turns green, your copy is live at `https://<your-github-username>.github.io/bizlog/`. If it turns red, see [Troubleshooting](#troubleshooting).
+4. **Publish** (one click, then a few minutes' wait). **Actions → Deploy to GitHub Pages → Run workflow.** When the run turns green, your copy is live at `https://<your-github-username>.github.io/bizlog/`.
+
+   **A red run before you've finished step 3 is expected, and the fix is always the same: add the secret, then run the deployment again.** GitHub can start one on its own the first time your fork's workflows are on. The deploy stops at its first step, **Check the Google client ID**, and says so in the run's message: a site published without a Client ID can't sign anyone in, so it refuses to build one. Add the secret (and set Pages, if you haven't), then press **Run workflow** again. Anything else red: [Troubleshooting](#troubleshooting).
+
 5. **Put it on your phone** (a minute). Open that address on your phone and add it to your home screen:
    - **iPhone or iPad (Safari)**: tap the Share icon → **Add to Home Screen**.
    - **Android (Chrome, Brave, Samsung Internet)**: tap **Install Bizlog** on the home screen if your browser offers it there, or open the ⋮ menu → **Install app** (or **Add to Home screen**).
@@ -273,7 +276,7 @@ cp .env.example .env  # then fill in VITE_GOOGLE_CLIENT_ID — see Google Cloud 
 pnpm dev
 ```
 
-The dev server prints a `localhost` URL. Note that it ends in `/bizlog/` — that's the app's base path (see [Deploying your own copy](#deploying-your-own-copy)) — so open `http://localhost:5173/bizlog/`, not just the host and port. Sign in with Google and add your first business.
+The dev server prints a `localhost` URL. Note that it ends in `/bizlog/` — that's the app's base path (see [Deploying your own copy](#deploying-your-own-copy)) — so open `http://localhost:5173/bizlog/`, not just the host and port. Sign in with Google and add your first business. Without `VITE_GOOGLE_CLIENT_ID` the app still runs, signed out, and says plainly that sign-in can't work: handy for trying the forms and the screens that don't need Google, since entries wait on the device.
 
 To use it on your phone, see [Put Bizlog on your phone](#put-bizlog-on-your-phone). To try it on a real phone while you work on the code, see [Development](#development).
 
@@ -718,7 +721,7 @@ Whatever address your copy ends up at, its origin has to be in your OAuth client
 
 ### Other settings
 
-If you set up the optional Drive picker, add `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` as repository secrets, the same way as the Client ID. The attachment limits are repository _variables_ (see [Customizing](#customizing)). Every setting the build reads is explained in `.env.example`.
+`VITE_GOOGLE_CLIENT_ID` is the one setting that is required: the deploy stops with a message if it's missing or plainly wrong. If you set up the optional Drive picker, add `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` as repository secrets, the same way as the Client ID. The attachment limits are repository _variables_ (see [Customizing](#customizing)). Every setting the build reads is explained in `.env.example`.
 
 ### Hosting it somewhere else
 
@@ -866,6 +869,7 @@ src/
 │  ├─ ConfirmDialog.jsx     # A confirmation in the app's own look, safe by default, in place of the browser's confirm()
 │  ├─ Icon.jsx              # One stroke-icon family for the whole UI, drawn in the text colour
 │  ├─ SignInLink.jsx        # "Sign in" wherever there's no button of its own: a link to Configuration
+│  ├─ SignInNotices.jsx     # What stands in for the Sign in button when the build has no usable client ID, and the note after a sign-in that didn't finish
 │  ├─ ClockNotice.jsx       # Says so when this device's clock is well off Google's
 │  ├─ InstallApp.jsx        # The Install button: an invitation on the home screen, a card in Configuration
 │  ├─ UpdateBanner.jsx      # "A new version is ready", applied when the person chooses
@@ -888,6 +892,8 @@ src/
 │
 │  # Google
 │  ├─ google-auth.js        # GIS token client — sign-in, refresh, request de-duplication
+│  ├─ client-id.js          # Whether the Google client ID this build was made with is missing or plainly wrong, and the words for it (pure, tested; the deploy workflow runs it too)
+│  ├─ sign-in-trouble.js    # What to say when a sign-in someone asked for ended without a token (pure, tested)
 │  ├─ google-api.js         # Sheets/Drive REST calls: create, append, read, update, delete
 │  ├─ retry.js              # Retry/backoff inside a request and across sync passes (pure, tested)
 │  ├─ sheet-schema.js       # Header-row check before reading or writing by column; makes room for new columns (pure, tested)
@@ -982,6 +988,8 @@ src/
 
 The offline queue is tested as a whole, against an in-memory IndexedDB and a stand-in for Google (an entry going to the right tab, a failed send waiting and retrying, a lost response not adding a row twice), and so are the lazily-made tabs and the vehicle records. What isn't covered is the browser itself and real Google: offline sync in a real browser, token expiry mid-upload, and the Ledger's edit and delete path against the real API. They were exercised by hand against mocked API responses, and an end-to-end browser suite is the main gap. GitHub Actions runs `pnpm check`'s steps on every pull request and branch push (`.github/workflows/ci.yml`), on the oldest Node the app supports (24) and the one it's developed on (26), and the deploy workflow runs lint and tests before building and checks the size budget after, so a failing commit can't be published. ESLint covers the `.jsx` components as well as the `.js` files (the config names both, because an unnamed file type is silently skipped). Nothing updates dependencies automatically: run `pnpm outdated` now and then and bump them yourself, and keep an eye on the action versions in `.github/workflows/`.
 
+The deploy workflow's first step (`scripts/check-client-id.js`) stops a build whose Google client ID secret is missing or plainly wrong, with the fix in the message; it's the same check (`src/lib/client-id.js`) the app uses to say so when it's running. Pushes to other branches build without one, since nobody signs in to those.
+
 A separate workflow (`.github/workflows/rules-review.yml`) runs once a year, in November when the IRS publishes the next year's adjustments, and opens a single issue listing any figure in `src/lib/rules.js` not re-verified in the last twelve months. It never opens a pull request.
 
 ---
@@ -1032,11 +1040,13 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 ## Troubleshooting
 
-**Stuck on "Sign in" / nothing happens when I tap it, or `origin_mismatch`.** Check that `VITE_GOOGLE_CLIENT_ID` is set and that the page's exact origin — scheme, host, **and port** — is in the OAuth client's Authorized JavaScript origins list in Google Cloud Console (`http://localhost:5173` and `http://localhost:4173` are different origins, and neither is covered by plain `http://localhost`). Google rejects raw IP addresses and non-HTTPS origins other than localhost, so sign-in can't work from a LAN address like `http://192.168.1.20:5173`. The Authorized redirect URIs field is unrelated to any of this — Bizlog never uses it (see [Google Cloud setup](#google-cloud-setup)) — so leaving it empty is correct.
+**"Sign-in isn't set up" or "The Google client ID looks wrong".** The home screen's status strip says this, and Configuration and the Ledger say it where the Sign in button would be. The build you're running has no usable Google client ID: it is missing, or something other than the ID was put in its place (the client _secret_, an API key, the whole `VITE_GOOGLE_CLIENT_ID=…` line, quotation marks, a space), and the message says which. Nothing can sign in until it's fixed, and nothing you log meanwhile is lost: entries wait on the device. On a published copy, correct the `VITE_GOOGLE_CLIENT_ID` repository secret ([step 3](#put-bizlog-on-your-phone)) and **run the deployment again** (step 4), because the Client ID is built into the site, then reload the page or tap **Update now** if Bizlog offers it. The deploy refuses to publish in this state, so you meet it on a copy built some other way. On your computer, put the ID in `.env` and restart the dev server.
+
+**"Sign-in didn't finish", a Google error page when I tap Sign in, or `origin_mismatch`.** After a tap on Sign in, Google's window closed without signing you in, and Bizlog says so under the button. If you closed it yourself, tap again. If Google showed an error page, its code says what is off: `origin_mismatch` means the page's address isn't in the OAuth client's Authorized JavaScript origins; `invalid_client` means Google has no client with the ID in this build (the ID of another project, or a client that was deleted), so copy it again from **Clients** in Google Cloud Console; `access_denied` or "This app is blocked" is the next entry. Bizlog can tell that an ID is plainly wrong, as above, but only Google can tell that a well-formed one isn't real, which is why this one shows up only when you try. For `origin_mismatch`, check that the page's exact origin — scheme, host, **and port** — is in the OAuth client's Authorized JavaScript origins list in Google Cloud Console (`http://localhost:5173` and `http://localhost:4173` are different origins, and neither is covered by plain `http://localhost`). Google rejects raw IP addresses and non-HTTPS origins other than localhost, so sign-in can't work from a LAN address like `http://192.168.1.20:5173`. The Authorized redirect URIs field is unrelated to any of this — Bizlog never uses it (see [Google Cloud setup](#google-cloud-setup)) — so leaving it empty is correct.
 
 **"This app is blocked" instead of the expected warning screen.** Your Google account isn't in the Test users list yet — add it under OAuth consent screen → Audience → Test users.
 
-**The "Deploy to GitHub Pages" run is red.** Open the run and see which step failed. If it's the last one (**deploy**), Pages isn't switched to **GitHub Actions** yet: do **Settings → Pages → Source → GitHub Actions** (step 3 of [Put Bizlog on your phone](#put-bizlog-on-your-phone)) and **Re-run** it. If **lint** or **test** failed, the deploy stopped there on purpose, since it only publishes code that passes them. A fork nobody has edited should pass; if you changed something in yours, undo it or sync the fork back to the original ([Keeping your copy up to date](#keeping-your-copy-up-to-date)), and if you didn't, open an issue with a link to the run.
+**The "Deploy to GitHub Pages" run is red.** Open the run and see which step failed. If it's **Check the Google client ID**, the `VITE_GOOGLE_CLIENT_ID` secret is missing or isn't a Client ID; the run's message says which and what to do ([step 3](#put-bizlog-on-your-phone)), and then you run it again. If it's the last one (**deploy**), Pages isn't switched to **GitHub Actions** yet: do **Settings → Pages → Source → GitHub Actions** (step 3 of [Put Bizlog on your phone](#put-bizlog-on-your-phone)) and run it again. If **lint** or **test** failed, the deploy stopped there on purpose, since it only publishes code that passes them. A fork nobody has edited should pass; if you changed something in yours, undo it or sync the fork back to the original ([Keeping your copy up to date](#keeping-your-copy-up-to-date)), and if you didn't, open an issue with a link to the run.
 
 **Blank page after deploying to GitHub Pages.** Almost always a base-path mismatch — the `BIZLOG_BASE` variable doesn't match your site's address; see [The path your copy is served from](#the-path-your-copy-is-served-from).
 
