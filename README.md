@@ -1,26 +1,88 @@
 # Bizlog
 
-### Log your business as it happens — cash purchases and mileage included — and keep the time-stamped record the IRS looks for, in your own Google Sheet.
+### There's no receipt for a mile, and none for cash. Write it down when it happens.
+
+**Log your business as it happens — cash purchases and mileage included — and keep the time-stamped record the IRS looks for, in your own Google Sheet.**
 
 Bizlog is for a small business that will file taxes: a freelancer, a contractor, a shop owner, someone driving for DoorDash or Uber. Log what you're paid, what you spend and where you drive, in a few seconds, on your phone, with or without a signal. Each entry lands in a Google Sheet and Drive folder that you own, stamped with the moment you logged it, with the details the IRS asks a proprietor to keep and a plain explanation of each one, so you learn the rules by using it instead of finding them out at tax time.
 
-It earns its keep on the things that come with no receipt to fall back on, [cash purchases and business mileage](#records-nobody-hands-you), and on keeping the record [at the time](#a-record-made-at-the-time) instead of rebuilding it from memory in April. And if you're already behind, [**Catch up**](#catching-up-on-older-entries) brings in a box of receipts, a bank statement or a mileage log, a card at a time. **Use only the parts you need** — each business turns on what it tracks. **No backend, no database, no subscription — just Google Drive and Sheets**, which you can open, edit, or export whenever you like.
+**Use only the parts you need** — each business turns on what it tracks. **No backend, no database, no subscription — just Google Drive and Sheets**, which you can open, edit, or export whenever you like.
 
 ![Storage: Google Sheets + Drive](https://img.shields.io/badge/storage-Google%20Sheets%20%2B%20Drive-1a8754)
 ![Backend: none](https://img.shields.io/badge/backend-none-lightgrey)
 ![PWA](https://img.shields.io/badge/installable-PWA-5A0FC8)
 ![License: ISC](https://img.shields.io/badge/license-ISC-3178c6)
 
+## Is this you?
+
+- **You pay cash.** Parts from a stranger on Marketplace, a market stall, a handshake deal: no receipt, no statement line, nothing in your inbox. Unless you write it down then, it's gone. [More](#records-nobody-hands-you)
+- **You drive for work.** Deliveries, client sites, supply runs. There's no receipt for a mile; your log is the only evidence there is, and the IRS asks for the date, the place, the reason and the miles of each trip. [More](#records-nobody-hands-you)
+- **You'd rather not rebuild a year from memory in April.** The regulations say a record made at the time "has a high degree of credibility not present with respect to a statement prepared subsequent thereto". Bizlog makes the record at the time the easy thing to do. [More](#a-record-made-at-the-time)
+- **You're already behind.** A shoebox of receipts, a camera roll, a bank statement, last year's mileage app: [**Catch up**](#catching-up-on-older-entries) turns the pile into cards you finish at your own pace.
+- **You want your records to be yours.** A Google Sheet and Drive folder in your own account: no subscription, no server, no company that can shut down or raise its price. Open it, filter it, hand it to your accountant.
+
+If that's you, the one-time setup is the only effort it asks for: about twenty minutes.
+
+<p align="center">
+
+[![Put Bizlog on your phone: about 20 minutes, once](https://img.shields.io/badge/Put_Bizlog_on_your_phone-about_20_minutes%2C_once-1a8754?style=for-the-badge)](#put-bizlog-on-your-phone)
+
+</p>
+
 > [!TIP]
-> **Want it on your phone? → [Put Bizlog on your phone](#put-bizlog-on-your-phone).** That's the whole path, from nothing to an icon on your home screen, in one place. It starts with about ten minutes in Google's console, and [here's why that's the simple way](#why-you-set-it-up-yourself).
+> **Before you start**
+>
+> - **You'll need** a Google account, a free GitHub account, and about twenty minutes. It's all clicking in a browser: nothing to install, no terminal, no code to edit. Each step below says what to do and how long it takes.
+> - **It's for US businesses.** The categories follow IRS Schedule C, the mileage rates are the IRS's, and amounts are US dollars.
+> - **What it costs you** is a one-time setup in two web consoles, a sign-in tap about once a week until you get your Google app approved, and a Google "hasn't verified this app" screen, because you made the app. [Here's why that's the price of owning your data](#why-you-set-it-up-yourself).
 
 **Find your way**
 
-- **Getting it onto your phone:** [Put Bizlog on your phone](#put-bizlog-on-your-phone)
+- **Getting it onto your phone:** [Put Bizlog on your phone](#put-bizlog-on-your-phone) · [Keeping your copy up to date](#keeping-your-copy-up-to-date)
 - **Using it day to day:** [Logging entries](#logging-entries) · [Catching up on older entries](#catching-up-on-older-entries) · [The Ledger](#the-ledger--viewing-and-editing-what-youve-already-logged) · [Year summary, PDF and receipts](#year-summary-pdf-and-receipts)
 - **How far the records can be trusted:** [A record made at the time](#a-record-made-at-the-time) · [What the IRS asks for](#what-the-irs-asks-for) · [Sheet schema](#sheet-schema)
 - **Running or changing your own copy:** [Deploying your own copy](#deploying-your-own-copy) · [Development](#development) · [Customizing](#customizing)
 - **Everything else:** the [Contents](#contents)
+
+---
+
+## Put Bizlog on your phone
+
+The end result is an icon on your home screen that opens full-screen like any other app, and logs an expense or a trip in a few seconds, with or without a signal. There's no app store listing and no hosted copy, so you publish your own once: it's your fork of this repository, published by GitHub for free. After that, every phone, tablet or computer you use just opens its address.
+
+**You'll need** a Google account, a free [GitHub account](https://github.com/signup) and about twenty minutes. Everything below happens in a browser.
+
+1. **Fork this repository** (a minute). [**Fork it**](https://github.com/specious/bizlog/fork) into your GitHub account and **keep the name `bizlog`**, because the address your copy is published at is built from it ([a different name works too](#the-path-your-copy-is-served-from)). Your copy is now at `github.com/<your-github-username>/bizlog`.
+2. **Create your Google sign-in** (about ten minutes, the longest step and the only one in Google's console). Follow [Google Cloud setup](#google-cloud-setup). When it asks for **Authorized JavaScript origins**, enter `https://<your-github-username>.github.io`, where your copy will live. You finish with a **Client ID**, a long string ending in `.apps.googleusercontent.com`. [Why you do this yourself](#why-you-set-it-up-yourself).
+3. **Hand your copy the Client ID and switch on publishing** (three minutes), in your fork on GitHub:
+   1. **Settings → Secrets and variables → Actions → New repository secret.** Name it `VITE_GOOGLE_CLIENT_ID` and paste the Client ID as its value.
+   2. **Settings → Pages.** Set **Source** to **GitHub Actions**.
+   3. **Actions** tab. GitHub switches workflows off in a new fork; click the green button to enable them.
+4. **Publish** (one click, then a few minutes' wait). **Actions → Deploy to GitHub Pages → Run workflow.** When the run turns green, your copy is live at `https://<your-github-username>.github.io/bizlog/`. If it turns red, see [Troubleshooting](#troubleshooting).
+5. **Put it on your phone** (a minute). Open that address on your phone and add it to your home screen:
+   - **iPhone or iPad (Safari)**: tap the Share icon → **Add to Home Screen**.
+   - **Android (Chrome, Brave, Samsung Internet)**: tap **Install Bizlog** on the home screen if your browser offers it there, or open the ⋮ menu → **Install app** (or **Add to Home screen**).
+   - **A computer (Chrome, Edge, Brave)**: the install icon at the right end of the address bar, or **Install Bizlog** in the browser's menu.
+6. **Sign in and make your first business** (two minutes). Open Bizlog from its new icon, go to **Configuration** and tap **Sign in with Google**. Google will say it hasn't verified the app, which is expected, since you made it: tap **Advanced → Go to Bizlog (unsafe)** ([what that screen means](#why-you-set-it-up-yourself)). Then create your first business ([Adding a business](#adding-a-business)). Back on the home screen, **Add expense**, **Add income** and **Add mileage trip** are at the bottom, under your thumb.
+7. **Another phone, a tablet, a laptop?** Repeat steps 5 and 6 with the same address and the same Google account. Your businesses are already there, and everything logged on any device lands in the same Sheet ([Backup and multiple devices](#backup-and-multiple-devices)).
+
+> [!NOTE]
+> Use the published address, not `pnpm dev`. The dev server is for working on the code: it runs on your computer, so a home-screen icon pointing at it stops working whenever the computer is off, and Google won't sign you in from a LAN address (see [Troubleshooting](#troubleshooting)).
+
+> [!TIP]
+> Until Google approves your OAuth app, expect to tap **Sign in** about once a week on each device. Entries you log in the meantime wait safely on the phone. See [Getting your app approved by Google](#getting-your-app-approved-by-google).
+
+### Keeping your copy up to date
+
+Your copy is Bizlog as it was the day you forked it. New features, fixes and, each year, the IRS's new standard mileage rate reach it when you sync:
+
+1. Open your fork's page on GitHub. When it has fallen behind, a banner above the file list says so.
+2. Choose **Sync fork → Update branch.**
+3. Open the **Actions** tab. A new **Deploy to GitHub Pages** run should be going; if there isn't one, start it with **Run workflow**, as in step 4. When it turns green, Bizlog offers **Update now** the next time it's opened on your phone.
+
+Syncing is safe. Your records are in your Google Drive, not in the copy, so an update can't touch them. And because you never edit files in your fork (every setting is a repository secret or variable), a sync is always a plain update with nothing to merge. A good rhythm is whenever the banner appears, and always in January: if the trip form says it doesn't have the IRS's rate for the year yet, a sync is what brings it.
+
+---
 
 ## Records nobody hands you
 
@@ -150,7 +212,7 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 ## Things to know up front
 
 - **US only.** Categories mirror IRS Schedule C, the mileage rates are the IRS standard rates, and amounts are US dollars.
-- **You set it up yourself.** Bizlog is self-hosted against your own Google account, which is what keeps your data yours ([why](#why-you-set-it-up-yourself)). The one-time Google Cloud setup takes about ten minutes — see [Put Bizlog on your phone](#put-bizlog-on-your-phone) for the whole path. There's no hosted instance, and none is planned.
+- **You set it up yourself.** Bizlog is self-hosted against your own Google account, which is what keeps your data yours ([why](#why-you-set-it-up-yourself)). The one-time setup takes about twenty minutes, about ten of them in Google's console — see [Put Bizlog on your phone](#put-bizlog-on-your-phone) for the whole path. There's no hosted instance, and none is planned.
 - **Sign-in lasts about a week** until the OAuth app is approved by Google — see [Getting your app approved by Google](#getting-your-app-approved-by-google).
 - **Entries are sent while the app is open and signed in.** They're safe on your phone until then.
 
@@ -158,6 +220,8 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 
 ## Contents
 
+- [Is this you?](#is-this-you)
+- [Put Bizlog on your phone](#put-bizlog-on-your-phone) (and [keeping your copy up to date](#keeping-your-copy-up-to-date))
 - [Records nobody hands you](#records-nobody-hands-you)
 - [It tells you everything and never gets in your way](#it-tells-you-everything-and-never-gets-in-your-way)
 - [A record made at the time](#a-record-made-at-the-time)
@@ -169,7 +233,6 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 - [Minimal underpinnings](#minimal-underpinnings)
 - [Also](#also)
 - [Things to know up front](#things-to-know-up-front)
-- [Put Bizlog on your phone](#put-bizlog-on-your-phone)
 - [Quick start](#quick-start) (on your computer)
 - [Google Cloud setup](#google-cloud-setup)
 - [Adding a business](#adding-a-business)
@@ -196,27 +259,6 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 
 ---
 
-## Put Bizlog on your phone
-
-This is how most people will use it: an icon on your home screen that opens full-screen like any other app, and logs an expense or a trip in a few seconds, with or without a signal. There's no app store listing and no hosted copy, so you publish your own once. After that, every phone, tablet or computer you use just opens its address.
-
-1. **Set up Google sign-in** (about ten minutes, once — [why you do this yourself](#why-you-set-it-up-yourself)). Follow [Google Cloud setup](#google-cloud-setup) to get a Client ID. When it asks for **Authorized JavaScript origins**, add `https://<your-github-username>.github.io` — where your copy will live.
-2. **Publish your copy** (once). Put the code in a GitHub repository of your own and follow [Deploying your own copy](#deploying-your-own-copy): turn on Pages, add your Client ID as a secret, set `BIZLOG_BASE` if your address isn't `/bizlog/`, push. When the Actions run is green, your copy is at `https://<your-github-username>.github.io/<repo>/` — `/bizlog/` if you kept the name.
-3. **Open that address on your phone and add it to your home screen.**
-   - **iPhone or iPad (Safari)**: tap the Share icon → **Add to Home Screen**.
-   - **Android (Chrome, Brave, Samsung Internet)**: tap **Install Bizlog** on the home screen if your browser offers it there, or open the ⋮ menu → **Install app** (or **Add to Home screen**).
-   - **A computer (Chrome, Edge, Brave)**: the install icon at the right end of the address bar, or **Install Bizlog** in the browser's menu.
-4. **Open Bizlog from its new icon.** Go to **Configuration**, tap **Sign in with Google**, then create your first business ([Adding a business](#adding-a-business)). Back on the home screen, **Add expense**, **Add income** and **Add mileage trip** are at the bottom, under your thumb.
-5. **Another phone, a tablet, a laptop?** Repeat steps 3 and 4 with the same address and the same Google account. Your businesses are already there, and everything logged on any device lands in the same Sheet ([Backup and multiple devices](#backup-and-multiple-devices)).
-
-> [!NOTE]
-> Use the published address, not `pnpm dev`. The dev server is for working on the code: it runs on your computer, so a home-screen icon pointing at it stops working whenever the computer is off, and Google won't sign you in from a LAN address (see [Troubleshooting](#troubleshooting)).
-
-> [!TIP]
-> Until Google approves your OAuth app, expect to tap **Sign in** about once a week on each device. Entries you log in the meantime wait safely on the phone. See [Getting your app approved by Google](#getting-your-app-approved-by-google).
-
----
-
 ## Quick start
 
 > **This runs Bizlog on your computer**, to try it out or work on the code. To use it on your phone day to day, follow [Put Bizlog on your phone](#put-bizlog-on-your-phone) instead: it covers the same Google setup, then publishes your copy so the phone can reach it.
@@ -239,11 +281,18 @@ To use it on your phone, see [Put Bizlog on your phone](#put-bizlog-on-your-phon
 
 ## Google Cloud setup
 
-Bizlog talks to Google Sheets and Google Drive directly from your browser — there's no server in between. To do that, it needs its own OAuth client ID. This takes about ten minutes and is a one-time setup per deployment (if you fork this for your own use, you make your own — see [Deploying your own copy](#deploying-your-own-copy)).
+Bizlog talks to Google Sheets and Google Drive directly from your browser, with no server in between, and for that it needs its own sign-in: an **OAuth client ID**. You make one, once, in your own Google account. It takes about ten minutes, costs nothing and needs no billing. (If you fork this for your own use, you make your own; see [Deploying your own copy](#deploying-your-own-copy).)
+
+The seven steps, in short: make a project, switch on two APIs, say who you are, add yourself as a tester, name the two permissions Bizlog asks for, create the Client ID, and keep it.
+
+<details>
+<summary>About these steps: Google's console layout, and a script for the first two</summary>
 
 Google reorganized this part of the console during 2025–2026 into what it now calls the **Google Auth Platform** — four tabs (Branding / Audience / Data access / Clients) instead of the old single "OAuth consent screen" page. The steps below match that current layout; if Google reshuffles it again, the same four concepts (who you are, who can sign in, what you're asking for, and the actual client ID) will still exist somewhere under **APIs & Services**.
 
 Steps 1–2 below (creating the project and enabling the two APIs) are the only parts of this Google actually exposes an API for, so they can be scripted — run `./scripts/gcp-setup.sh` if you have the [gcloud CLI](https://cloud.google.com/sdk/docs/install) installed and want to skip ahead to step 3. Everything from step 3 onward is console-only: there's no supported API or Terraform resource for OAuth consent screen configuration or client creation. (The one that used to exist for this, the IAP OAuth Admin API, was shut down entirely in March 2026 — and even before that, it only produced internal-only clients locked to IAP with no way to set JavaScript origins, so it was never actually usable for a public single-page app like this one anyway.)
+
+</details>
 
 1. Go to [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate) and create a new project. Billing is not required for any of this. After it's created, make sure the project switcher at the top of the console actually shows your new project selected — every link below acts on whichever project is currently selected.
 2. **APIs & Services → Library**: search for and enable both **Google Sheets API** and **Google Drive API**. The first time you enable an API in a project through the console, Google may show a short one-time helper asking how you'll use it — pick the option about **accessing user data** (as opposed to a service account or API key for your own app-internal data). Bizlog reads and writes the _signed-in user's own_ Sheets and Drive files, so that's the correct path either way the prompt is worded. (This prompt is a console-UI nicety only — it doesn't appear, and doesn't matter, if you enable the APIs via the script or `gcloud` directly.)
@@ -262,10 +311,10 @@ Steps 1–2 below (creating the project and enabling the two APIs) are the only 
    → **Add to table** → **Update**.
 6. **Create the OAuth client** — [console.cloud.google.com/auth/clients/create](https://console.cloud.google.com/auth/clients/create) (or the **Clients** tab → **Create Client**):
    - Application type: **Web application**.
-   - **Authorized JavaScript origins**: add `http://localhost:5173` (the dev server), `http://localhost:4173` (the production preview — see [Development](#development)), and your GitHub Pages URL once you know it, e.g. `https://yourname.github.io`. An origin is scheme + host + port, so each port is its own entry. Google accepts only `https://` origins and `localhost`; raw IP addresses (a LAN address, say) can never be registered.
+   - **Authorized JavaScript origins**: add `https://<your-github-username>.github.io`, which is where your published copy will live. It's the origin only: no `/bizlog/` and no trailing slash. If you'll also run Bizlog on your computer ([Quick start](#quick-start)), add `http://localhost:5173` (the dev server) and `http://localhost:4173` (the production preview — see [Development](#development)) too. An origin is scheme + host + port, so each port is its own entry, and a custom domain is its own origin. Google accepts only `https://` origins and `localhost`; raw IP addresses (a LAN address, say) can never be registered.
    - **Authorized redirect URIs**: **leave this blank**. It doesn't apply here — that field is for server-side apps that get redirected back to a callback URL. Bizlog runs entirely in the browser and uses Google Identity Services' popup-based token flow, which never redirects anywhere; it only checks the JavaScript origin. (Google's own reference docs for this API spell it out directly: the redirect URI parameter is "required for redirect UX" and explicitly "ignored" by the popup flow this app uses.)
    - Click **Create**, then copy the **Client ID** (ends in `.apps.googleusercontent.com`). Unlike a server-side OAuth client, there's no secret to protect here — a Client ID is safe to embed in a public browser bundle, which is exactly what happens next.
-7. Paste that Client ID into `.env` as `VITE_GOOGLE_CLIENT_ID`.
+7. Keep the Client ID. For your published copy it goes into a GitHub secret named `VITE_GOOGLE_CLIENT_ID` ([step 3 of Put Bizlog on your phone](#put-bizlog-on-your-phone)); to run Bizlog on your computer, paste it into `.env` as `VITE_GOOGLE_CLIENT_ID`.
 
 **Optional — attaching files from Google Drive.** The **Drive** button in the attachment tray uses Google's own file Picker, which needs two more values; without them the button simply doesn't appear, and everything else works the same:
 
@@ -517,7 +566,7 @@ Dialogs fade out as they fade in. (With "reduce motion" set on the device, neith
 
 ## Installing to your home screen
 
-The steps are in [Put Bizlog on your phone](#put-bizlog-on-your-phone) (step 3). What's worth knowing once it's installed:
+The steps are in [Put Bizlog on your phone](#put-bizlog-on-your-phone) (step 5). What's worth knowing once it's installed:
 
 - **The Install button.** When your browser says Bizlog can be installed (Chrome, Edge, Samsung Internet and other Chromium browsers do; Brave may), an **Install Bizlog** line appears on the home screen and a card in **Configuration** has the same button. **Not now** puts the home screen's line away for good; the card stays until Bizlog is installed. Safari and Firefox never say, so there's no button: Configuration tells you where that browser keeps its own command (Share → **Add to Home Screen** on an iPhone or iPad, File → **Add to Dock** in Safari on a Mac). If the button is missing in a browser that can install, the browser's menu always has the command, and installing that way works just as well. Open from the icon and the card is gone.
 - It opens full-screen, without browser chrome, and stays signed in between launches (subject to the 7-day re-auth note above).
@@ -652,21 +701,30 @@ Every evidence file is named `<date> <vendor or route> [<entry id>].<ext>` — f
 
 ## Deploying your own copy
 
-This ships with a GitHub Actions workflow that builds and deploys to GitHub Pages automatically.
+This ships with a GitHub Actions workflow that builds and deploys to GitHub Pages automatically. The steps are in [Put Bizlog on your phone](#put-bizlog-on-your-phone): fork (or push this code to a repository of your own), add the Client ID as a secret, set Pages to **GitHub Actions**, run the workflow. They're the same for a fork and for a repository you made yourself. This section is what they leave out.
 
-1. Push this repo to GitHub.
-2. In the repo, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. In **Settings → Secrets and variables → Actions**, add a repository secret named `VITE_GOOGLE_CLIENT_ID` with your OAuth client ID from the setup above. If you set up the optional Drive picker, add `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` the same way.
-4. Tell the build where your site lives. If your URL is `https://<user>.github.io/bizlog/`, skip this step. Otherwise, in **Settings → Secrets and variables → Actions → Variables**, add a repository **variable** (not a secret) named `BIZLOG_BASE`:
-   - `https://<user>.github.io/<repo>/` → `/<repo>/`
-   - `https://<user>.github.io/` (a user/org page) or a custom domain → `/`
+### The path your copy is served from
 
-   You never edit the code for this, so pulling updates from the original never conflicts with your setup. For local runs on a non-default path, put the same line in `.env`.
+If your address is `https://<user>.github.io/bizlog/` (a fork, or a repository, named `bizlog`), skip this. Otherwise the build has to be told where your site lives. In **Settings → Secrets and variables → Actions → Variables**, add a repository **variable** (not a secret) named `BIZLOG_BASE`:
 
-5. Push to `main`. The Actions tab will show the build; once it's green, your site is live at the Pages URL.
-6. Go back to your OAuth client in Google Cloud Console and add that URL to **Authorized JavaScript origins** (step 6 in [Google Cloud setup](#google-cloud-setup)) — the app won't be able to sign in until this matches exactly.
+- `https://<user>.github.io/<repo>/` → `/<repo>/`
+- `https://<user>.github.io/` (a user/org page) or a custom domain → `/`
+
+You never edit the code for this, so pulling updates from the original never conflicts with your setup. For local runs on a non-default path, put the same line in `.env`.
+
+A value that isn't a plain path stops the build with a message. One that is a path but the wrong one shows as a blank page after deploying (see [Troubleshooting](#troubleshooting)).
+
+Whatever address your copy ends up at, its origin has to be in your OAuth client's **Authorized JavaScript origins** (step 6 in [Google Cloud setup](#google-cloud-setup)), and the app can't sign in until it matches exactly. `https://<user>.github.io` covers every repository under your account; a custom domain is its own entry.
+
+### Other settings
+
+If you set up the optional Drive picker, add `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` as repository secrets, the same way as the Client ID. The attachment limits are repository _variables_ (see [Customizing](#customizing)). Every setting the build reads is explained in `.env.example`.
+
+### Hosting it somewhere else
 
 If you'd rather build and push `dist/` by hand instead of using Actions, `pnpm build` produces a static `dist/` folder you can host anywhere that serves static files.
+
+### Content Security Policy
 
 The built page carries a Content Security Policy (a `<meta>` tag added at build time — GitHub Pages can't send headers; the dev server doesn't get one, since hot reload needs inline scripts). It's defined in `vite.config.js`. If you change anything it covers — a new Google API host, another script — check, on the built app (`pnpm preview`), that **sign-in**, **attaching from Drive** (if configured), **opening a PDF receipt** and **installing** still work; a blocked request shows up in the browser console as _Refused to connect/load … Content Security Policy_.
 
@@ -978,7 +1036,9 @@ Everything that's likely to differ between businesses or people lives in a few s
 
 **"This app is blocked" instead of the expected warning screen.** Your Google account isn't in the Test users list yet — add it under OAuth consent screen → Audience → Test users.
 
-**Blank page after deploying to GitHub Pages.** Almost always a base-path mismatch — the `BIZLOG_BASE` variable doesn't match your site's address; see step 4 under [Deploying your own copy](#deploying-your-own-copy).
+**The "Deploy to GitHub Pages" run is red.** Open the run and see which step failed. If it's the last one (**deploy**), Pages isn't switched to **GitHub Actions** yet: do **Settings → Pages → Source → GitHub Actions** (step 3 of [Put Bizlog on your phone](#put-bizlog-on-your-phone)) and **Re-run** it. If **lint** or **test** failed, the deploy stopped there on purpose, since it only publishes code that passes them. A fork nobody has edited should pass; if you changed something in yours, undo it or sync the fork back to the original ([Keeping your copy up to date](#keeping-your-copy-up-to-date)), and if you didn't, open an issue with a link to the run.
+
+**Blank page after deploying to GitHub Pages.** Almost always a base-path mismatch — the `BIZLOG_BASE` variable doesn't match your site's address; see [The path your copy is served from](#the-path-your-copy-is-served-from).
 
 **An entry won't sync.** Look at the status strip at the top of the home screen — it names the reason. **Google session expired / Not signed in**: tap **Sign in**. **Offline**: nothing to do; it sends when you're back online. **Failed**: tap the entry to see the full error and the step it failed on (also in the activity log, behind the strip), then **Retry now**. Usually the cause is an expired sign-in; a deleted Drive folder or Sheet is caught and offered a fix (see [If something happens to your Drive files](#if-something-happens-to-your-drive-files)). If you're asking someone for help, **Copy report** in the activity panel gives them everything they'd need.
 
