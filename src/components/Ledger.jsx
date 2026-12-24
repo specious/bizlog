@@ -17,6 +17,10 @@ import {
 } from '../lib/ledger.js'
 import { loadLedgerCache, saveLedgerCache } from '../lib/ledger-cache.js'
 import { listPendingEdits } from '../lib/pending-edits.js'
+import { listEntries } from '../lib/outbox.js'
+import { shortId } from '../lib/id.js'
+import { compact } from '../lib/media.js'
+import EntryCard from './EntryCard.jsx'
 import { overlayPending, pendingLabel } from '../lib/pending-overlay.js'
 import { missingReceipt } from '../lib/receipts.js'
 import { monthKey, groupByMonth } from '../lib/group.js'
@@ -123,6 +127,27 @@ export default function Ledger(props) {
     const firstKey = list[0] && monthKey(list[0].fields.date)
     if (firstKey && expanded().size === 0) setExpanded(new Set([firstKey]))
   }
+
+  // The pictures this device still holds for entries it logged, by Entry ID. The
+  // Sheet knows only that there's a file; a phone's card can show which.
+  const [localFiles, setLocalFiles] = createSignal(new Map())
+  createEffect(() => {
+    const business = activeBusiness()
+    if (!business || !compact()) return
+    listEntries()
+      .then((items) =>
+        setLocalFiles(
+          new Map(
+            items
+              .filter((i) => i.businessId === business.id && i.attachments?.length)
+              .map((i) => [shortId(i.id), i.attachments]),
+          ),
+        ),
+      )
+      // Without them the cards show a tile for the kind of entry, as they would
+      // for one logged on another device.
+      .catch(() => {})
+  })
 
   // Reacts to sign-in and to going back online rather than guessing with a
   // timer: this fires once on mount, and again the moment either changes.
@@ -330,6 +355,47 @@ export default function Ledger(props) {
 
   const title = (e) => titleOf(e)
 
+  // What a row or a card points out about an entry, in the order it matters.
+  const flagsOf = (entry) => {
+    const stuck = entry.pending?.status === 'conflict' || entry.pending?.status === 'error'
+    return [
+      entry.pending && {
+        tone: stuck ? 'error' : 'wait',
+        icon: stuck ? 'alert' : 'clock',
+        text: pendingLabel(entry.pending),
+      },
+      needsDetails(entry) && { tone: 'warn', icon: 'alert', text: missingLabel(entry) },
+      needsReceipt(entry) && { tone: 'warn', icon: 'alert', text: 'Needs receipt' },
+    ].filter(Boolean)
+  }
+
+  const entryCard = (entry) => {
+    // A file taken off in the Sheet since isn't shown from memory.
+    const files = () => (entry.hasEvidence ? (localFiles().get(entry.id) ?? []) : [])
+    return (
+      <EntryCard
+        entry={entry}
+        files={files()}
+        attached={entry.hasEvidence}
+        doomed={doomed(entry)}
+        busy={opening() === entry}
+        disabled={opening() !== null && opening() !== entry}
+        onOpen={() => openEntry(entry)}
+        label={[
+          `Open ${title(entry)}`,
+          formatFigure(entry),
+          formatEntryDetail(entry),
+          entry.hasEvidence && attachmentLabel(entry),
+          ...flagsOf(entry).map((f) => f.text),
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        extraMeta={addedLabel(entry)}
+        flags={flagsOf(entry)}
+      />
+    )
+  }
+
   return (
     <main class="ledger">
       <Show when={!state.signedIn && signInProblem()}>
@@ -493,95 +559,78 @@ export default function Ledger(props) {
               </button>
 
               <Show when={isOpen(group.key)}>
-                <ul class="entry-list" id={`month-panel-${group.key}`}>
-                  <For each={rows}>
-                    {(entry) => (
-                      <li>
-                        <button
-                          type="button"
-                          class="entry-row entry-row-button"
-                          classList={{ 'is-doomed': doomed(entry) }}
-                          aria-busy={opening() === entry || undefined}
-                          disabled={opening() !== null && opening() !== entry}
-                          onClick={() => openEntry(entry)}
-                        >
-                          <span class={`entry-icon ${iconClassOf(entry.type)}`}>
-                            <Icon name={iconOf(entry.type)} />
-                          </span>
-                          <div class="entry-main">
-                            <span class="entry-title">{title(entry)}</span>
-                            <span class="entry-sub">
-                              {formatEntryDetail(entry)}
-                              {addedLabel(entry) ? ` · ${addedLabel(entry)}` : ''}
-                              <Show when={entry.hasEvidence}>
-                                {' · '}
-                                <span class="entry-clip">
-                                  <Icon name="paperclip" /> {attachmentLabel(entry)}
+                <Show
+                  when={!compact()}
+                  fallback={
+                    <ul class="card-list" id={`month-panel-${group.key}`}>
+                      <For each={rows}>{entryCard}</For>
+                    </ul>
+                  }
+                >
+                  <ul class="entry-list" id={`month-panel-${group.key}`}>
+                    <For each={rows}>
+                      {(entry) => (
+                        <li>
+                          <button
+                            type="button"
+                            class="entry-row entry-row-button"
+                            classList={{ 'is-doomed': doomed(entry) }}
+                            aria-busy={opening() === entry || undefined}
+                            disabled={opening() !== null && opening() !== entry}
+                            onClick={() => openEntry(entry)}
+                          >
+                            <span class={`entry-icon ${iconClassOf(entry.type)}`}>
+                              <Icon name={iconOf(entry.type)} />
+                            </span>
+                            <div class="entry-main">
+                              <span class="entry-title">{title(entry)}</span>
+                              <span class="entry-sub">
+                                {formatEntryDetail(entry)}
+                                {addedLabel(entry) ? ` · ${addedLabel(entry)}` : ''}
+                                <Show when={entry.hasEvidence}>
+                                  {' · '}
+                                  <span class="entry-clip">
+                                    <Icon name="paperclip" /> {attachmentLabel(entry)}
+                                  </span>
+                                </Show>
+                              </span>
+                              <Show
+                                when={
+                                  (entry.type === 'expense' || entry.type === 'income') &&
+                                  entry.fields.description
+                                }
+                              >
+                                <span class="entry-note">{entry.fields.description}</span>
+                              </Show>
+                              <Show when={flagsOf(entry).length > 0}>
+                                <span class="entry-flags">
+                                  <For each={flagsOf(entry)}>
+                                    {(flag) => (
+                                      <span class="entry-flag" data-tone={flag.tone}>
+                                        <Icon name={flag.icon} /> {flag.text}
+                                      </span>
+                                    )}
+                                  </For>
+                                </span>
+                              </Show>
+                            </div>
+                            <span class="entry-figures">
+                              <span class="entry-amount">{formatFigure(entry)}</span>
+                              <Show when={entry.type === 'mileage' && tripCents(entry.fields) > 0}>
+                                <span class="entry-sub">
+                                  {formatMoney(tripCents(entry.fields) / 100)}
                                 </span>
                               </Show>
                             </span>
-                            <Show
-                              when={
-                                (entry.type === 'expense' || entry.type === 'income') &&
-                                entry.fields.description
-                              }
-                            >
-                              <span class="entry-note">{entry.fields.description}</span>
-                            </Show>
-                            <Show
-                              when={entry.pending || needsReceipt(entry) || needsDetails(entry)}
-                            >
-                              <span class="entry-flags">
-                                <Show when={entry.pending}>
-                                  <span
-                                    class="entry-flag"
-                                    data-tone={
-                                      entry.pending.status === 'conflict' ||
-                                      entry.pending.status === 'error'
-                                        ? 'error'
-                                        : 'wait'
-                                    }
-                                  >
-                                    <Icon
-                                      name={
-                                        entry.pending.status === 'conflict' ||
-                                        entry.pending.status === 'error'
-                                          ? 'alert'
-                                          : 'clock'
-                                      }
-                                    />
-                                    {pendingLabel(entry.pending)}
-                                  </span>
-                                </Show>
-                                <Show when={needsDetails(entry)}>
-                                  <span class="entry-flag" data-tone="warn">
-                                    <Icon name="alert" /> {missingLabel(entry)}
-                                  </span>
-                                </Show>
-                                <Show when={needsReceipt(entry)}>
-                                  <span class="entry-flag" data-tone="warn">
-                                    <Icon name="alert" /> Needs receipt
-                                  </span>
-                                </Show>
-                              </span>
-                            </Show>
-                          </div>
-                          <span class="entry-figures">
-                            <span class="entry-amount">{formatFigure(entry)}</span>
-                            <Show when={entry.type === 'mileage' && tripCents(entry.fields) > 0}>
-                              <span class="entry-sub">
-                                {formatMoney(tripCents(entry.fields) / 100)}
-                              </span>
-                            </Show>
-                          </span>
-                          <span class="entry-edit-chevron">
-                            <Icon name={opening() === entry ? 'sync' : 'chevron-right'} />
-                          </span>
-                        </button>
-                      </li>
-                    )}
-                  </For>
-                </ul>
+                            <span class="entry-edit-chevron">
+                              <Icon name={opening() === entry ? 'sync' : 'chevron-right'} />
+                            </span>
+                          </button>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
                 <Show when={truncated}>
                   <p class="month-more">More of {group.label} below…</p>
                 </Show>

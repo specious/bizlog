@@ -98,6 +98,18 @@ export function formatEntryDetail(item, locale) {
   return parts.join(' · ')
 }
 
+// The same for a phone's card, which has room for the entry's own words on a
+// line of their own: `meta` is the date and how to file it, `note` what it was
+// for. A trip's card has its purpose as the note, not tacked onto the date.
+export function formatCardLines(item, locale) {
+  const f = item.fields
+  if (item.type === 'mileage') {
+    const meta = [formatDateShort(f.date, locale), f.vehicle].filter(Boolean).join(' · ')
+    return { meta, note: f.purpose || '' }
+  }
+  return { meta: formatEntryDetail(item, locale), note: f.description || '' }
+}
+
 // "September 2026" — a month and year, as a group heading.
 export function formatMonthYear(year, month, locale = getLocale()) {
   return new Date(year, month - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })

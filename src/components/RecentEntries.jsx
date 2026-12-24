@@ -19,10 +19,16 @@ import EntryFilesViewer from './EntryFilesViewer.jsx'
 import EntryDetail from './EntryDetail.jsx'
 import ConfirmDelete from './ConfirmDelete.jsx'
 import PendingChange from './PendingChange.jsx'
+import EntryCard from './EntryCard.jsx'
 import { formFor } from './entry-forms.js'
+import { compact } from '../lib/media.js'
+import { describeEntryFiles } from '../lib/entry-files.js'
 
 const STATUS_ICON = { pending: 'clock', syncing: 'sync', synced: 'check', error: 'alert' }
 const STATUS_TEXT = { pending: 'Waiting to sync', syncing: 'Syncing…' }
+// A card says where every entry stands in words, not only the ones in transit.
+const CARD_STATUS = { ...STATUS_TEXT, synced: 'Synced', error: 'Not sent' }
+const CARD_TONE = { synced: 'ok', error: 'error' }
 const FILTER_KEY = 'bizlog.logFilter'
 const FILTERS = ['all', 'expense', 'mileage']
 const EMPTY_FOR = { expense: 'expenses', mileage: 'trips' }
@@ -318,6 +324,103 @@ export default function RecentEntries(props) {
   const folderUrl = () =>
     activeBusiness() && `https://drive.google.com/drive/folders/${activeBusiness().driveFolderId}`
 
+  // Why an entry that didn't go out didn't, in a phrase.
+  const trouble = (item) => (heldBy(item) ? `waiting — ${heldBy(item).reason}` : item.error)
+
+  // What Retry or "Fix this" does for one that failed, on a row or a card.
+  const retryButton = (item) => (
+    <Show when={item.status === 'error'}>
+      <Show
+        when={heldBy(item)}
+        fallback={
+          <button class="retry-btn" type="button" onClick={() => props.onAction('retry', item)}>
+            Retry
+          </button>
+        }
+      >
+        <button class="retry-btn" type="button" onClick={() => props.onAction('repair', item)}>
+          Fix this
+        </button>
+      </Show>
+    </Show>
+  )
+
+  // Edit and Delete, on a row or a card. `spelled` writes the word beside Edit.
+  const rowActions = (item, spelled) => (
+    <div class="entry-actions">
+      <button
+        type="button"
+        class="icon-btn"
+        disabled={item.status === 'syncing' || locating() !== null}
+        title={item.status === 'syncing' ? 'Syncing right now' : 'Edit'}
+        aria-label={`Edit ${rowName(item)}`}
+        onClick={() => editFromRow(item)}
+      >
+        <Icon name="edit" />
+        <Show when={spelled}>
+          <span>Edit</span>
+        </Show>
+      </button>
+      <button
+        type="button"
+        class="icon-btn icon-btn-danger"
+        disabled={item.status === 'syncing' || locating() !== null}
+        title={item.status === 'syncing' ? 'Syncing right now' : 'Delete'}
+        aria-label={`Delete ${rowName(item)}`}
+        aria-busy={locating() === item.id || undefined}
+        onClick={() => deleteFromRow(item)}
+      >
+        <Icon name={locating() === item.id ? 'sync' : 'trash'} />
+      </button>
+    </div>
+  )
+
+  const openLabel = (item) =>
+    [`Open ${rowName(item)}`, item.status, missingLabel(item)].filter(Boolean).join(', ')
+
+  // What a card has to point out: why it isn't sent, and what it still lacks.
+  const cardFlags = (item) =>
+    [
+      item.status === 'error' && { tone: 'error', icon: 'alert', text: trouble(item) },
+      missingLabel(item) && { tone: 'warn', icon: 'alert', text: missingLabel(item) },
+      describeEntryFiles(item).lost && {
+        tone: 'warn',
+        icon: 'alert',
+        text: 'Receipt not recovered',
+      },
+    ].filter(Boolean)
+
+  const entryCard = (item) => {
+    const files = () => describeEntryFiles(item)
+    const waiting = () => item.pending
+    return (
+      <EntryCard
+        entry={item}
+        files={files().files}
+        attached={files().unknownCount}
+        lost={files().lost}
+        onOpen={() => open(item.id)}
+        onView={files().lost ? undefined : () => setViewing({ entry: unwrap(item), index: 0 })}
+        label={openLabel(item)}
+        flags={cardFlags(item)}
+        footer={
+          <>
+            <span
+              class="ecard-status"
+              data-tone={waiting() ? 'busy' : (CARD_TONE[item.status] ?? 'busy')}
+              data-status={item.status}
+            >
+              <Icon name={waiting() ? 'clock' : STATUS_ICON[item.status]} />
+              {waiting() ? pendingLabel(waiting()) : CARD_STATUS[item.status]}
+            </span>
+            {retryButton(item)}
+            {rowActions(item, true)}
+          </>
+        }
+      />
+    )
+  }
+
   return (
     <div class="recent">
       <div class="quick-links">
@@ -356,101 +459,65 @@ export default function RecentEntries(props) {
             <p class="empty-hint">No {EMPTY_FOR[filter()]} logged from this device lately.</p>
           }
         >
-          <ul class="entry-list">
-            <For each={visible()}>
-              {(item) => (
-                <li class={`entry-row entry-row-split status-${item.status}`}>
-                  <div class="entry-line">
-                    <button
-                      type="button"
-                      class="entry-open"
-                      onClick={() => open(item.id)}
-                      aria-label={[`Open ${rowName(item)}`, item.status, missingLabel(item)]
-                        .filter(Boolean)
-                        .join(', ')}
-                    >
-                      <span class={`entry-icon ${iconClassOf(item.type)}`}>
-                        <Icon name={iconOf(item.type)} />
-                      </span>
-                      <div class="entry-main">
-                        <span class="entry-title">{titleOf(item)}</span>
-                        <span class="entry-sub">
-                          {formatEntryDetail(item)}
-                          {item.status === 'error'
-                            ? ` · ${heldBy(item) ? `waiting — ${heldBy(item).reason}` : item.error}`
-                            : STATUS_TEXT[item.status]
-                              ? ` · ${STATUS_TEXT[item.status]}`
-                              : ''}
-                          {item.pending ? ` · ${pendingLabel(item.pending)}` : ''}
+          <Show
+            when={!compact()}
+            fallback={
+              <ul class="card-list">
+                <For each={visible()}>{entryCard}</For>
+              </ul>
+            }
+          >
+            <ul class="entry-list">
+              <For each={visible()}>
+                {(item) => (
+                  <li class={`entry-row entry-row-split status-${item.status}`}>
+                    <div class="entry-line">
+                      <button
+                        type="button"
+                        class="entry-open"
+                        onClick={() => open(item.id)}
+                        aria-label={openLabel(item)}
+                      >
+                        <span class={`entry-icon ${iconClassOf(item.type)}`}>
+                          <Icon name={iconOf(item.type)} />
                         </span>
-                        <Show when={missingLabel(item)}>
-                          <span class="entry-flags">
-                            <span class="entry-flag" data-tone="warn">
-                              <Icon name="alert" /> {missingLabel(item)}
-                            </span>
+                        <div class="entry-main">
+                          <span class="entry-title">{titleOf(item)}</span>
+                          <span class="entry-sub">
+                            {formatEntryDetail(item)}
+                            {item.status === 'error'
+                              ? ` · ${trouble(item)}`
+                              : STATUS_TEXT[item.status]
+                                ? ` · ${STATUS_TEXT[item.status]}`
+                                : ''}
+                            {item.pending ? ` · ${pendingLabel(item.pending)}` : ''}
                           </span>
-                        </Show>
-                      </div>
-                      <span class="entry-amount">{formatFigure(item)}</span>
-                      <span class="entry-status" role="img" aria-label={item.status}>
-                        <Icon name={STATUS_ICON[item.status]} />
-                      </span>
-                    </button>
-                    <Show when={item.status === 'error'}>
-                      <Show
-                        when={heldBy(item)}
-                        fallback={
-                          <button
-                            class="retry-btn"
-                            type="button"
-                            onClick={() => props.onAction('retry', item)}
-                          >
-                            Retry
-                          </button>
-                        }
-                      >
-                        <button
-                          class="retry-btn"
-                          type="button"
-                          onClick={() => props.onAction('repair', item)}
-                        >
-                          Fix this
-                        </button>
-                      </Show>
-                    </Show>
-                    <div class="entry-actions">
-                      <button
-                        type="button"
-                        class="icon-btn"
-                        disabled={item.status === 'syncing' || locating() !== null}
-                        title={item.status === 'syncing' ? 'Syncing right now' : 'Edit'}
-                        aria-label={`Edit ${rowName(item)}`}
-                        onClick={() => editFromRow(item)}
-                      >
-                        <Icon name="edit" />
+                          <Show when={missingLabel(item)}>
+                            <span class="entry-flags">
+                              <span class="entry-flag" data-tone="warn">
+                                <Icon name="alert" /> {missingLabel(item)}
+                              </span>
+                            </span>
+                          </Show>
+                        </div>
+                        <span class="entry-amount">{formatFigure(item)}</span>
+                        <span class="entry-status" role="img" aria-label={item.status}>
+                          <Icon name={STATUS_ICON[item.status]} />
+                        </span>
                       </button>
-                      <button
-                        type="button"
-                        class="icon-btn icon-btn-danger"
-                        disabled={item.status === 'syncing' || locating() !== null}
-                        title={item.status === 'syncing' ? 'Syncing right now' : 'Delete'}
-                        aria-label={`Delete ${rowName(item)}`}
-                        aria-busy={locating() === item.id || undefined}
-                        onClick={() => deleteFromRow(item)}
-                      >
-                        <Icon name={locating() === item.id ? 'sync' : 'trash'} />
-                      </button>
+                      {retryButton(item)}
+                      {rowActions(item)}
                     </div>
-                  </div>
-                  <EntryFiles
-                    item={item}
-                    onOpen={(index) => setViewing({ entry: unwrap(item), index })}
-                    onExplain={() => open(item.id)}
-                  />
-                </li>
-              )}
-            </For>
-          </ul>
+                    <EntryFiles
+                      item={item}
+                      onOpen={(index) => setViewing({ entry: unwrap(item), index })}
+                      onExplain={() => open(item.id)}
+                    />
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
         </Show>
       </Show>
 

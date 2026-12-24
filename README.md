@@ -221,6 +221,7 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 
 ## Also
 
+- **Made for the phone.** On a phone, entries are cards with a large picture of the receipt and figures you can read at arm's length, the buttons for a new entry sit under your thumb, and a form keeps **Save** on screen while you fill it in. A wider screen gets a compact list instead.
 - **Works with no signal.** Entries queue on your phone and sync when you're back online.
 - **Installable, and it finds its own updates.** Add it to your home screen and it opens like a native app, with an **Install Bizlog** button where your browser allows one — see [Put Bizlog on your phone](#put-bizlog-on-your-phone). Once your copy publishes a new version, the installed app notices and offers **Update now** ([how](#keeping-your-copy-up-to-date)).
 - **Catch up on the past.** Bring in a box of receipts, photos or a bank statement as a list of cards to finish, whenever you have a few minutes — see [Catching up on older entries](#catching-up-on-older-entries).
@@ -881,6 +882,7 @@ src/
 │  # Entries
 │  ├─ EntryDetail.jsx       # One entry's page: status, files, Sheet/Drive links, edit, delete
 │  ├─ TypeFilter.jsx        # All / Expenses / Trips / Income toggle buttons (home list and Ledger)
+│  ├─ EntryCard.jsx         # One entry as a phone shows it: a card with its picture, figure and details
 │  ├─ PendingChange.jsx     # A change waiting for the Sheet: what it will do, why it hasn't, what can be done
 │  ├─ ConfirmDelete.jsx     # The one "delete this entry" confirmation, worded for where the entry actually is
 │
@@ -926,6 +928,7 @@ src/
 │  ├─ config-sync.js        # How the list of businesses is merged with the copy in Drive (pure, tested)
 │  ├─ business-sync.js      # Keeps this device's businesses in step with the shared copy in Drive: when to sync, what to protect
 │  ├─ locale.js             # The browser's locale for formatting; decimal/group separators
+│  ├─ media.js              # Whether the screen is phone-sized, where a phone gets a different layout
 │  ├─ modules.js            # What a business tracks, and what's offered because of it (pure, tested)
 │  ├─ install.js            # Whether the app can be installed and how, from what the browser says (pure parts tested)
 │

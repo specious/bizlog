@@ -4,8 +4,13 @@
     <meta charset="UTF-8" />
     <!-- No maximum-scale / user-scalable=no: blocking pinch-zoom is an
          accessibility failure (WCAG 1.4.4). Inputs are 16px, which is
-         what actually prevents iOS from zooming on focus. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+         what actually prevents iOS from zooming on focus.
+         resizes-content makes Android shrink the page for the keyboard, so a
+         form's Save button stays above it instead of under it. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <!-- Matches the top bar's surface in each color scheme. -->
     <meta name="theme-color" content="#f8f9fe" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#090c15" media="(prefers-color-scheme: dark)" />

@@ -14,7 +14,13 @@ import CatchUpActions from './CatchUpActions.jsx'
 import NoReceiptReason from './NoReceiptReason.jsx'
 import Icon from './Icon.jsx'
 import SaveBar from './SaveBar.jsx'
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS, categoryTip } from '../lib/categories.js'
+import {
+  EXPENSE_CATEGORIES,
+  PAYMENT_METHODS,
+  categoryTip,
+  shortCategoryList,
+} from '../lib/categories.js'
+import { compact } from '../lib/media.js'
 import { RULES, usd } from '../lib/rules.js'
 import { figureText, formatMoney, todayISO } from '../lib/format.js'
 import { anythingEntered, listInWords, missingBasics } from '../lib/completeness.js'
@@ -56,6 +62,29 @@ function rememberPaymentMethod(id) {
     localStorage.setItem(LAST_PAYMENT_KEY, id)
   } catch {
     // Not remembered; the next expense starts on the default.
+  }
+}
+
+// The categories picked most recently, newest first, so a phone can offer
+// them without the whole list. Forgotten without harm if storage refuses.
+const RECENT_CATEGORIES_KEY = 'bizlog.recentCategories'
+
+function recentCategories() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RECENT_CATEGORIES_KEY))
+    return Array.isArray(saved) ? saved : []
+  } catch {
+    return []
+  }
+}
+
+function rememberCategory(category) {
+  if (!category) return
+  try {
+    const next = [category, ...recentCategories().filter((c) => c !== category)].slice(0, 5)
+    localStorage.setItem(RECENT_CATEGORIES_KEY, JSON.stringify(next))
+  } catch {
+    // Not remembered; the short list starts from the top of the full one.
   }
 }
 
@@ -102,6 +131,8 @@ export default function ExpenseForm(props) {
   const [amount, setAmount] = createSignal(initial ? figureText(initial.amount) : (d?.amount ?? ''))
   const [vendor, setVendor] = createSignal(initial?.vendor || d?.vendor || '')
   const [category, setCategory] = createSignal(initial?.category || d?.category || blankCategory)
+  // Worked out once, so the chips don't shuffle as one is picked.
+  const shortCategories = shortCategoryList(category(), recentCategories())
   const [paymentMethod, setPaymentMethod] = createSignal(initialPaymentId)
   // A date nobody picked is "today", so a draft from yesterday doesn't carry
   // yesterday's date into an entry that is being logged now.
@@ -436,6 +467,7 @@ export default function ExpenseForm(props) {
     }
     await saver?.clear()
     rememberPaymentMethod(paymentMethod())
+    rememberCategory(category())
     const missing = missingBasics({ type: 'expense', fields })
     showToast(
       missing.length > 0
@@ -551,6 +583,8 @@ export default function ExpenseForm(props) {
         options={EXPENSE_CATEGORIES}
         value={category()}
         onChange={setCategory}
+        shortlist={compact() ? shortCategories : undefined}
+        moreLabel={`All ${EXPENSE_CATEGORIES.length} categories`}
         hint={
           <InfoHint title="expense categories" href="https://www.irs.gov/instructions/i1040sc">
             These mirror the expense categories on Schedule C (Form 1040), Part II — the form most

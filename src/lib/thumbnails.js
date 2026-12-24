@@ -8,7 +8,8 @@ import { renderPdfThumbnail } from './pdf.js'
 // few KB each. Files with no picture (a Word file, a CSV) get null, and
 // the list draws the same colour-coded type tile the tray does.
 //
-const THUMB_PX = 160
+// Sharp at the size a phone's cards show them, on a dense screen.
+const THUMB_PX = 256
 
 async function imageThumbnail(file) {
   const bitmap = await createImageBitmap(file)
