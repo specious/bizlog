@@ -2,24 +2,48 @@
 
 ### There's no receipt for a mile, and none for cash. Write it down when it happens.
 
-**Log your business as it happens — cash purchases and mileage included — and keep the time-stamped record the IRS looks for, in your own Google Sheet.**
+**Bizlog is an app for your phone that logs a small business's expenses, mileage and income into a Google Sheet you own.** Tap, put down what you have, snap the receipt, done, with or without a signal. It's for US businesses, from a side gig to a shop: freelancers, contractors, shop owners, DoorDash and Uber drivers.
 
-Bizlog is for a small business that will file taxes: a freelancer, a contractor, a shop owner, someone driving for DoorDash or Uber. Log what you're paid, what you spend and where you drive, in a few seconds, on your phone, with or without a signal. Each entry lands in a Google Sheet and Drive folder that you own, stamped with the moment you logged it, with the details the IRS asks a proprietor to keep and a plain explanation of each one, so you learn the rules by using it instead of finding them out at tax time.
-
-**Use only the parts you need** — each business turns on what it tracks. **No backend, no database, no subscription — just Google Drive and Sheets**, which you can open, edit, or export whenever you like.
+It's an open-source web app that you publish for yourself (free, on GitHub) and add to your home screen. Your entries go into a Google Sheet and Drive folder in your own account, which you can open, edit or export whenever you like. **No subscription, no backend, no company in the middle.**
 
 ![Storage: Google Sheets + Drive](https://img.shields.io/badge/storage-Google%20Sheets%20%2B%20Drive-1a8754)
 ![Backend: none](https://img.shields.io/badge/backend-none-lightgrey)
 ![PWA](https://img.shields.io/badge/installable-PWA-5A0FC8)
 ![License: ISC](https://img.shields.io/badge/license-ISC-3178c6)
 
-## Is this you?
+## Who it's for
 
-- **You pay cash.** Parts from a stranger on Marketplace, a market stall, a handshake deal: no receipt, no statement line, nothing in your inbox. Unless you write it down then, it's gone. [More](#records-nobody-hands-you)
-- **You drive for work.** Deliveries, client sites, supply runs. There's no receipt for a mile; your log is the only evidence there is, and the IRS asks for the date, the place, the reason and the miles of each trip. [More](#records-nobody-hands-you)
-- **You'd rather not rebuild a year from memory in April.** The regulations say a record made at the time "has a high degree of credibility not present with respect to a statement prepared subsequent thereto". Bizlog makes the record at the time the easy thing to do. [More](#a-record-made-at-the-time)
-- **You're already behind.** A shoebox of receipts, a camera roll, a bank statement, last year's mileage app: [**Catch up**](#catching-up-on-older-entries) turns the pile into cards you finish at your own pace.
-- **You want your records to be yours.** A Google Sheet and Drive folder in your own account: no subscription, no server, no company that can shut down or raise its price. Open it, filter it, hand it to your accountant.
+Any one of these is reason enough:
+
+- **You just want an easy way to track what your business spends.** A few seconds per purchase, on the spot. No particular field has to be filled in: save a bare amount, or just a photo of the receipt, and finish it when you have a minute.
+- **You're serious about tracking expenses the tax-compliant way**, and don't mind some setup once so that it's simple on the go afterwards. Entries are stamped when you save them, the forms ask for the business purpose and the rest of what the IRS wants to see, and the receipt stays with its entry. The regulations say a record made at the time "has a high degree of credibility not present with respect to a statement prepared subsequent thereto" ([more](#a-record-made-at-the-time)).
+- **You want to learn the tax rules as you keep track.** The **ⓘ** beside a field says what the IRS asks and why, with a link to the source; the forms point out the traps as you reach them (a meal you eat alone near home doesn't count, and neither does commuting); and the year's summary shows the Schedule C line each category usually lands on.
+
+## What it makes easy, once it's set up
+
+**On the spot**
+
+- Logging a purchase in seconds, one-handed, with no signal if need be.
+- Recording **cash purchases**, which leave no paper trail at all unless you make one ([why that matters](#records-nobody-hands-you)).
+- Logging **business miles** at the IRS rate for the day, with odometer readings if you like: note the first as you set off and the second when you arrive.
+- Keeping each receipt with its entry: from the camera, your photos, or a file such as a PDF.
+- Noting what you're paid, and which Form 1099 to expect for it.
+
+**When you have a minute**
+
+- Finishing what you saved in a hurry, and seeing what still lacks a vendor, a receipt or who a meal was with.
+- [Catching up](#catching-up-on-older-entries) on a shoebox of receipts, a bank statement or a mileage log.
+- Finding and fixing anything, in the app or straight in the Sheet.
+- Not logging the same purchase twice: the app asks when one looks familiar.
+
+**At tax time**
+
+- Seeing the year by Schedule C category, as a [PDF report with every receipt](#year-summary-pdf-and-receipts) in ZIP files.
+- [Giving your accountant access](#sharing-with-your-accountant) to a business's folder.
+- Checking your [estimated tax payments](#estimated-tax-payments) against the due dates and what avoids a penalty.
+- Working out [home office, depreciation and amortization](#assets-depreciation-and-home-office) worksheets.
+
+And it does this for as many businesses as you run, each with its own Sheet and only the parts it needs, on every phone and computer you sign in on.
 
 If that's you, the one-time setup is the only effort it asks for: about twenty minutes.
 
@@ -132,9 +156,9 @@ What the IRS asks for isn't a tidy spreadsheet; it's a record made **at or near 
 
 This makes the habit easy; it can't make a record unquestionable, and it isn't tax advice ([a community project, not a guarantee](#a-community-project-not-a-guarantee)). The rules are written out, with their sources, in [what the IRS asks for](#what-the-irs-asks-for).
 
-## Who it's for
+## If setting it up isn't for you
 
-Bizlog is built for people who are comfortable setting it up themselves: a one-time Google Cloud project (about ten minutes), a static site to host, and a Google Sheet you're happy to open and look at. There's no hosted version and no sign-up, because that's what keeps your records in your hands, and nothing about how it works is hidden.
+Bizlog asks you to be comfortable setting it up: a one-time Google Cloud project (about ten minutes), a fork to publish, and a Google Sheet you're happy to open and look at. There's no hosted version and no sign-up, because that's what keeps your records in your hands, and nothing about how it works is hidden.
 
 If that isn't you, it's not a failing of yours — plenty of commercial apps will do this for you. But the real answer to all of this being hard isn't a better app. The world deserves a tax system simple enough that none of this record-keeping is strictly necessary — or, better still, one that asks for nothing at all. Until then, tools like this exist to cope.
 
@@ -239,12 +263,13 @@ That's the whole system. Bizlog is a static web page that talks straight to Goog
 
 ## Contents
 
-- [Is this you?](#is-this-you)
+- [Who it's for](#who-its-for)
+- [What it makes easy, once it's set up](#what-it-makes-easy-once-its-set-up)
 - [Put Bizlog on your phone](#put-bizlog-on-your-phone) (and [keeping your copy up to date](#keeping-your-copy-up-to-date))
 - [Records nobody hands you](#records-nobody-hands-you)
 - [It tells you everything and never gets in your way](#it-tells-you-everything-and-never-gets-in-your-way)
 - [A record made at the time](#a-record-made-at-the-time)
-- [Who it's for](#who-its-for)
+- [If setting it up isn't for you](#if-setting-it-up-isnt-for-you)
 - [Why you set it up yourself](#why-you-set-it-up-yourself)
 - [A community project, not a guarantee](#a-community-project-not-a-guarantee)
 - [How it works](#how-it-works)
