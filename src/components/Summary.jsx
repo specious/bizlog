@@ -429,6 +429,7 @@ export default function Summary(props) {
             lateSentence(summary().late) ||
             summary().vehicleOverlap ||
             summary().gaps.total > 0 ||
+            summary().incomplete > 0 ||
             reportablePayees().length > 0 ||
             summary().bigPurchases.length > 0 ||
             summary().gifts.over.length > 0
@@ -436,6 +437,19 @@ export default function Summary(props) {
         >
           <section class="card summary-card" aria-label="Worth a second look">
             <h2>Worth a second look</h2>
+            <Show when={summary().incomplete > 0}>
+              <p class="receipt-note">
+                <Icon name="alert" />
+                <span>
+                  {summary().incomplete}{' '}
+                  {summary().incomplete === 1 ? 'entry isn’t' : 'entries aren’t'} filled in yet (an
+                  amount, a name or the miles). The totals here leave out whatever is missing.{' '}
+                  <button type="button" class="text-btn" onClick={() => props.onOpenLedger?.()}>
+                    Finish them in the Ledger
+                  </button>
+                </span>
+              </p>
+            </Show>
             <Show when={summary().missingReceipts.count > 0}>
               <p class="receipt-note">
                 <Icon name="alert" />

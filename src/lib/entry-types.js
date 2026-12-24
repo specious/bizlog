@@ -66,17 +66,18 @@ export const takesFiles = (type) => entryType(type).folder !== null
 //
 // What an entry is called in a list or a log: the vendor, the route, the payer.
 // `arrow` is the word or symbol between a trip's ends ("→" on screen, "to" in a
-// filename or a PDF, whose font can't draw the arrow).
+// filename or a PDF, whose font can't draw the arrow). An entry saved before
+// that was filled in says so, rather than showing as a blank line.
 //
 export function titleOf(entry, arrow = '→') {
   const f = entry.fields
   switch (entry.type) {
     case 'expense':
-      return f.vendor
+      return f.vendor || 'No vendor yet'
     case 'mileage':
-      return `${f.from} ${arrow} ${f.to}`
+      return f.from || f.to ? `${f.from || '…'} ${arrow} ${f.to || '…'}` : 'Trip, no route yet'
     case 'income':
-      return f.payer
+      return f.payer || 'No payer yet'
     default:
       entryType(entry.type) // throws for a type that isn't registered
       return ''

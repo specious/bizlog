@@ -113,7 +113,7 @@ Everything else (expenses with receipts, income, estimated tax payments, a home 
 
 ## It tells you everything and never gets in your way
 
-Your taxes are between you and the IRS. Bizlog's job is to help you with them as much as it can: it asks for what the IRS asks a proprietor to keep, explains why, flags what's missing, and shows the rule behind it. Then it steps back. **Nothing in it blocks a save, forces a choice or tells you what to claim.** A flag is information, never a gate, and what you record and how you present it is yours to decide and yours to answer for.
+Your taxes are between you and the IRS. Bizlog's job is to help you with them as much as it can: it asks for what the IRS asks a proprietor to keep, explains why, flags what's missing, and shows the rule behind it. Then it steps back. **Nothing in it holds a save back over a rule, forces a choice or tells you what to claim.** A flag is information, never a gate, and what you record and how you present it is yours to decide and yours to answer for.
 
 That applies to how honest the log is, too, and the answer is the simple one: it's honest by default and there's nothing to declare. Every entry has the day it happened and, separately, the moment you logged it, so an entry made today for something that happened last spring says so by itself, with no special mode to switch on ([more](#a-record-made-at-the-time)).
 
@@ -406,6 +406,14 @@ From the home screen, tap **Add expense**, **Add mileage trip** or **Add income*
 - **Expense**: amount (numeric keypad opens automatically), vendor or payee, a category chip, how you paid, and optional attachments (see below). Works fine for a Home Depot receipt, an online order, or a cash purchase from someone on Facebook Marketplace — for the last one, a screenshot of the listing or chat is good enough evidence. The categories follow Schedule C and include the ones gig workers lean on: **Commissions & fees** (what a delivery or rideshare platform keeps), **Parking & tolls**, **Phone & internet**.
 - **Mileage trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js), kept current by a [weekly check against the IRS](#customizing)) and is editable if you need to override it. If the table doesn't have the IRS's rate for that year yet, the form says so instead of presenting a guess as the IRS's number. A collapsed **Odometer and vehicle** section takes optional start and end readings (the miles fill in from them, and a mismatch is pointed out) and a vehicle name if you use more than one car. A round trip or a whole delivery shift can be one entry; say what it was in the purpose.
 
+### Save what you have, finish later
+
+No particular field has to be filled in. Type the amount and nothing else, or just snap the receipt, and save: the entry is stamped now, which is the part that can't be added later. The button stays greyed out only while there's nothing in the form at all (or while something contradicts itself, like a trip that returns before it leaves), and the line above it says why.
+
+What's still missing of the basics (amount or miles, who or where, category, date) is said wherever the entry is listed, as **Needs amount and vendor** and the like, until you open it and fill it in. The Ledger has a **Needs details** toggle that shows just those, and the year summary and PDF count them, since their totals leave out whatever isn't there yet. In the Sheet, a figure that hasn't been filled in is an empty cell, not a 0.
+
+A trip works the same way: save it with the starting odometer reading, add the ending one when you arrive, and the miles work themselves out.
+
 More in this section: [Income](#income) · [Estimated tax payments](#estimated-tax-payments) · [Assets, depreciation and home office](#assets-depreciation-and-home-office) · [Vehicle details](#vehicle-details) · [Meals and travel](#meals-and-travel) · [Attachments](#attachments) · [Seeing what's going on](#seeing-whats-going-on). Behind on logging? See [Catching up on older entries](#catching-up-on-older-entries).
 
 ### Income
@@ -545,7 +553,7 @@ Entries made this way carry the date the thing happened and are logged as of tod
 
 ## The Ledger — viewing and editing what you've already logged
 
-Tap **Ledger** in the top bar to see everything logged for the current business — not just the recent local activity on the home screen, but the full history, read straight from the Sheet. It's grouped by month with a running total (expenses and miles) per month, searches across vendor/route/purpose/notes, and filters by type.
+Tap **Ledger** in the top bar to see everything logged for the current business — not just the recent local activity on the home screen, but the full history, read straight from the Sheet. It's grouped by month with a running total (expenses and miles) per month, searches across vendor/route/purpose/notes, and filters by type, by **Needs receipt** and, when something was saved unfinished, by **Needs details**.
 
 The Ledger opens at once from the copy saved last time (it says how old it is) while the fresh one loads, and it's what you see with no connection. Only as many rows as you've scrolled to are drawn, so a business with years of history opens as fast as a new one; month totals are always worked out over everything.
 
@@ -857,6 +865,7 @@ src/
 │  ├─ FieldLabel.jsx        # Shared label+hint row for every field
 │  ├─ NoReceiptReason.jsx   # "I don't have a receipt" — the reason that clears a receipt flag
 │  ├─ DraftNotice.jsx       # "Picked up where you left off" on a restored form
+│  ├─ SaveBar.jsx           # A form's Save button, with why it can't be pressed or what can be filled in later
 │  ├─ LateNote.jsx          # The note under a new entry's date when it's far enough back to be added later
 │  ├─ DuplicateDialog.jsx   # "This looks like one you already logged": what it found, and the choice to save anyway
 │
@@ -953,6 +962,7 @@ src/
 │  # Entries
 │  ├─ entry-types.js        # The kinds of entry (expense, trip, income): tab, noun, icon, folder — one table, no "else it's a trip"
 │  ├─ entry-format.js       # Row/filename formatting shared by outbox.js and ledger.js
+│  ├─ completeness.js       # What an entry still lacks of the basics, and whether a form is blank (pure, tested)
 │  ├─ entry-files.js        # What a home-screen entry knows about its files, in every state (tested)
 │  ├─ entry-evidence.js     # An entry's files as viewer items, wherever they are: on the device or in Drive
 │  ├─ evidence.js           # Uploading an entry's files (single file or folder), with resume

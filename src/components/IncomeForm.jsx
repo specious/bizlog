@@ -11,12 +11,14 @@ import LateNote from './LateNote.jsx'
 import CatchUpBanner from './CatchUpBanner.jsx'
 import CatchUpActions from './CatchUpActions.jsx'
 import Icon from './Icon.jsx'
-import { formatMoney, todayISO } from '../lib/format.js'
+import SaveBar from './SaveBar.jsx'
+import { figureText, formatMoney, todayISO } from '../lib/format.js'
+import { anythingEntered, listInWords, missingBasics } from '../lib/completeness.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { online, showToast, state } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
-import { createDraftSaver, isEmptyDraft } from '../lib/drafts.js'
+import { createDraftSaver } from '../lib/drafts.js'
 import { checkForDuplicates } from '../lib/known-entries.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
 import {
@@ -69,12 +71,11 @@ export default function IncomeForm(props) {
   const d = (props.prefill ?? draft())?.data
   const saver = isEdit || catchUp ? null : createDraftSaver(props.business.id, 'income')
 
-  const [amount, setAmount] = createSignal(initial ? String(initial.amount) : (d?.amount ?? ''))
+  const [amount, setAmount] = createSignal(initial ? figureText(initial.amount) : (d?.amount ?? ''))
   const [payer, setPayer] = createSignal(initial?.payer || d?.payer || '')
   const [kind, setKind] = createSignal(initial?.kind || d?.kind || DEFAULT_INCOME_KIND)
-  const [via, setVia] = createSignal(
-    initial?.receivedVia || d?.receivedVia || lastReceivedVia() || '',
-  )
+  const blankVia = lastReceivedVia() || ''
+  const [via, setVia] = createSignal(initial?.receivedVia || d?.receivedVia || blankVia)
   const [form, setForm] = createSignal(initial?.form || d?.form || '')
   // A date nobody picked is "today" (see ExpenseForm).
   const [dateTouched, setDateTouched] = createSignal(Boolean(d?.dateTouched))
@@ -90,20 +91,51 @@ export default function IncomeForm(props) {
   const changeLater = () => Boolean(props.entry?.offline) || !(online() && state.signedIn)
   const ownId = () => props.entry?.id ?? (props.queued ? shortId(props.queued.id) : undefined)
 
-  const valid = () => Number(amount()) > 0 && payer().trim().length > 0 && date() !== ''
+  // Anything typed or chosen (see ExpenseForm).
+  const started = () =>
+    anythingEntered([
+      amount(),
+      payer(),
+      description(),
+      notes(),
+      form(),
+      kind() !== DEFAULT_INCOME_KIND,
+      via() !== blankVia,
+      dateTouched(),
+    ])
+
+  // Why this can't be saved as it stands, or null.
+  const blocker = () => {
+    if (!isEdit && !started()) {
+      return 'Enter anything (an amount, who paid) and you can save it. The rest can wait.'
+    }
+    return date() === '' ? 'Enter the date to save this.' : null
+  }
+  const valid = () => blocker() === null
+
+  // What could still be filled in, said beside a button that can be pressed.
+  const later = () => {
+    const missing = missingBasics({
+      type: 'income',
+      fields: { amount: amount(), payer: payer(), date: date() },
+    })
+    return missing.length > 0 && !isEdit
+      ? `You can save now and add the ${listInWords(missing)} later.`
+      : null
+  }
 
   const dirty = () => {
     if (saving() || deleting() || catchUp) return false
+    if (!isEdit) return started()
     return (
-      amount() !== (initial ? String(initial.amount) : '') ||
-      payer() !== (initial?.payer || '') ||
-      description() !== (initial?.description || '') ||
-      notes() !== (initial?.notes || '') ||
-      (isEdit &&
-        (kind() !== (initial.kind || DEFAULT_INCOME_KIND) ||
-          via() !== (initial.receivedVia || '') ||
-          form() !== (initial.form || '') ||
-          date() !== initial.date))
+      amount() !== figureText(initial.amount) ||
+      payer() !== (initial.payer || '') ||
+      description() !== (initial.description || '') ||
+      notes() !== (initial.notes || '') ||
+      kind() !== (initial.kind || DEFAULT_INCOME_KIND) ||
+      via() !== (initial.receivedVia || '') ||
+      form() !== (initial.form || '') ||
+      date() !== initial.date
     )
   }
 
@@ -122,14 +154,7 @@ export default function IncomeForm(props) {
 
   if (saver) {
     createEffect(() => {
-      const next = {
-        data: typedData(),
-        files: [],
-        empty: isEmptyDraft(
-          { amount: amount(), payer: payer(), description: description(), notes: notes() },
-          [],
-        ),
-      }
+      const next = { data: typedData(), files: [], empty: !started() }
       if (!saving()) saver.save(next)
     })
     const flush = () => document.visibilityState !== 'visible' && saver.flush()
@@ -250,7 +275,12 @@ export default function IncomeForm(props) {
     }
     await saver?.clear()
     if (via()) rememberReceivedVia(via())
-    showToast(`Logged ${formatMoney(amount())} · ${payer()}`)
+    const missing = missingBasics({ type: 'income', fields })
+    showToast(
+      missing.length > 0
+        ? `Saved — add the ${listInWords(missing)} whenever you like`
+        : `Logged ${formatMoney(amount())} · ${payer()}`,
+    )
     setSaving(false)
     props.onLogged()
   }
@@ -449,20 +479,21 @@ export default function IncomeForm(props) {
         />
       </div>
 
-      <button
-        class="btn btn-primary btn-block"
-        disabled={!valid() || saving()}
-        onClick={handleSave}
-        type="button"
-      >
-        {saving()
-          ? 'Saving…'
-          : isEdit
-            ? 'Save changes'
-            : catchUp
-              ? catchUp.saveLabel
-              : 'Save income'}
-      </button>
+      <SaveBar
+        blocker={blocker()}
+        later={later()}
+        busy={saving()}
+        onSave={handleSave}
+        label={
+          saving()
+            ? 'Saving…'
+            : isEdit
+              ? 'Save changes'
+              : catchUp
+                ? catchUp.saveLabel
+                : 'Save income'
+        }
+      />
 
       <Show when={catchUp}>
         <CatchUpActions catchUp={catchUp} onLater={close} />

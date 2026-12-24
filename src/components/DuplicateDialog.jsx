@@ -1,11 +1,9 @@
 import { For, Show } from 'solid-js'
 import ConfirmDialog from './ConfirmDialog.jsx'
-import { formatDateShort, formatMiles, formatMoney, formatStamp } from '../lib/format.js'
+import { formatDateShort, formatFigure, formatStamp } from '../lib/format.js'
 import { titleOf } from '../lib/entry-types.js'
 
 const title = (e) => titleOf(e)
-const amount = (e) =>
-  e.type === 'mileage' ? formatMiles(e.fields.miles) : formatMoney(e.fields.amount)
 
 // Why this one was picked out, in a few words.
 function why(match) {
@@ -54,7 +52,7 @@ export default function DuplicateDialog(props) {
               <span class="dup-main">
                 <strong>{title(match.entry)}</strong>
                 <span>
-                  {formatDateShort(match.entry.fields.date)} · {amount(match.entry)}
+                  {formatDateShort(match.entry.fields.date)} · {formatFigure(match.entry)}
                 </span>
               </span>
               <span class="dup-sub">

@@ -20,7 +20,8 @@ import { listPendingEdits } from '../lib/pending-edits.js'
 import { overlayPending, pendingLabel } from '../lib/pending-overlay.js'
 import { missingReceipt } from '../lib/receipts.js'
 import { monthKey, groupByMonth } from '../lib/group.js'
-import { formatMoney, formatEntryDetail, formatMiles } from '../lib/format.js'
+import { formatMoney, formatEntryDetail, formatFigure, formatMiles } from '../lib/format.js'
+import { missingLabel } from '../lib/completeness.js'
 import { addedLabel } from '../lib/lateness.js'
 import { tripCents } from '../lib/money.js'
 import { formatAgo } from '../lib/sync-status.js'
@@ -62,6 +63,7 @@ export default function Ledger(props) {
   const [search, setSearch] = createSignal('')
   const [typeFilter, setTypeFilter] = createSignal('all')
   const [needsReceiptOnly, setNeedsReceiptOnly] = createSignal(false)
+  const [needsDetailsOnly, setNeedsDetailsOnly] = createSignal(false)
   const [expanded, setExpanded] = createSignal(new Set())
   const [limit, setLimit] = createSignal(PAGE_SIZE)
   // The entry whose form is open, as the form wants it (see openEntry); the one
@@ -165,15 +167,17 @@ export default function Ledger(props) {
 
   const doomed = (e) => e.pending?.op === 'delete'
   const needsReceipt = (e) => !doomed(e) && missingReceipt(e) !== null
-  const filtering = () => search().trim() !== '' || needsReceiptOnly()
+  // Saved before its amount, name or miles were filled in (see completeness.js).
+  const needsDetails = (e) => !doomed(e) && missingLabel(e) !== null
+  const flagged = (e) =>
+    (!needsReceiptOnly() || needsReceipt(e)) && (!needsDetailsOnly() || needsDetails(e))
+  const filtering = () => search().trim() !== '' || needsReceiptOnly() || needsDetailsOnly()
 
   const filtered = createMemo(() => {
     const q = search().trim().toLowerCase()
     return shown().filter(
       (e) =>
-        (typeFilter() === 'all' || e.type === typeFilter()) &&
-        matchesSearch(e, q) &&
-        (!needsReceiptOnly() || needsReceipt(e)),
+        (typeFilter() === 'all' || e.type === typeFilter()) && matchesSearch(e, q) && flagged(e),
     )
   })
 
@@ -181,9 +185,7 @@ export default function Ledger(props) {
   // search — the numbers answer "what would I get if I tapped this".
   const typeCounts = createMemo(() => {
     const q = search().trim().toLowerCase()
-    const matching = shown().filter(
-      (e) => matchesSearch(e, q) && (!needsReceiptOnly() || needsReceipt(e)),
-    )
+    const matching = shown().filter((e) => matchesSearch(e, q) && flagged(e))
     return {
       all: matching.length,
       expense: matching.filter((e) => e.type === 'expense').length,
@@ -193,6 +195,7 @@ export default function Ledger(props) {
   })
 
   const receiptCount = createMemo(() => shown().filter(needsReceipt).length)
+  const detailsCount = createMemo(() => shown().filter(needsDetails).length)
 
   // Months, with totals over everything in them; then only as many rows as
   // have been scrolled to. A collapsed month costs a row (its header); an open
@@ -202,6 +205,7 @@ export default function Ledger(props) {
     search()
     typeFilter()
     needsReceiptOnly()
+    needsDetailsOnly()
     setLimit(PAGE_SIZE)
   })
 
@@ -391,6 +395,19 @@ export default function Ledger(props) {
             >
               <Icon name="alert" /> Needs receipt <span class="seg-count">{receiptCount()}</span>
             </button>
+            {/* Only there when there's something to finish. */}
+            <Show when={detailsCount() > 0 || needsDetailsOnly()}>
+              <button
+                type="button"
+                class="flag-toggle"
+                classList={{ 'is-active': needsDetailsOnly() }}
+                aria-pressed={needsDetailsOnly()}
+                onClick={() => setNeedsDetailsOnly(!needsDetailsOnly())}
+                title="Entries saved before their amount, name or miles were filled in"
+              >
+                <Icon name="edit" /> Needs details <span class="seg-count">{detailsCount()}</span>
+              </button>
+            </Show>
             <button type="button" class="flag-toggle" onClick={() => props.onOpenSummary?.()}>
               <Icon name="summary" /> Year summary
             </button>
@@ -442,9 +459,11 @@ export default function Ledger(props) {
 
         <Show when={entries().length > 0 && filtered().length === 0}>
           <p class="empty-hint">
-            {needsReceiptOnly() && search().trim() === ''
-              ? 'Every expense that needs a receipt has one.'
-              : 'No entries match that search.'}
+            {needsDetailsOnly() && detailsCount() === 0
+              ? 'Every entry has its details filled in.'
+              : needsReceiptOnly() && !needsDetailsOnly() && search().trim() === ''
+                ? 'Every expense that needs a receipt has one.'
+                : 'No entries match those filters.'}
           </p>
         </Show>
 
@@ -509,7 +528,9 @@ export default function Ledger(props) {
                             >
                               <span class="entry-note">{entry.fields.description}</span>
                             </Show>
-                            <Show when={entry.pending || needsReceipt(entry)}>
+                            <Show
+                              when={entry.pending || needsReceipt(entry) || needsDetails(entry)}
+                            >
                               <span class="entry-flags">
                                 <Show when={entry.pending}>
                                   <span
@@ -532,6 +553,11 @@ export default function Ledger(props) {
                                     {pendingLabel(entry.pending)}
                                   </span>
                                 </Show>
+                                <Show when={needsDetails(entry)}>
+                                  <span class="entry-flag" data-tone="warn">
+                                    <Icon name="alert" /> {missingLabel(entry)}
+                                  </span>
+                                </Show>
                                 <Show when={needsReceipt(entry)}>
                                   <span class="entry-flag" data-tone="warn">
                                     <Icon name="alert" /> Needs receipt
@@ -541,11 +567,7 @@ export default function Ledger(props) {
                             </Show>
                           </div>
                           <span class="entry-figures">
-                            <span class="entry-amount">
-                              {entry.type === 'mileage'
-                                ? formatMiles(entry.fields.miles)
-                                : formatMoney(entry.fields.amount)}
-                            </span>
+                            <span class="entry-amount">{formatFigure(entry)}</span>
                             <Show when={entry.type === 'mileage' && tripCents(entry.fields) > 0}>
                               <span class="entry-sub">
                                 {formatMoney(tripCents(entry.fields) / 100)}

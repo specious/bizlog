@@ -16,6 +16,7 @@ import { toCents, tripCents } from './money.js'
 import { RULES, contractorThresholdCents } from './rules.js'
 import { incomeParts } from './income.js'
 import { lateCount } from './lateness.js'
+import { missingBasics } from './completeness.js'
 
 //
 // The year-end rollup: what was spent by category and by month, the mileage
@@ -288,6 +289,9 @@ export function summarize(entries, year, vehicleRecords = [], extras = {}) {
     byCategory,
     byMonth: months,
     missingReceipts: missing,
+    // Entries saved without everything that says what they were and adds them up
+    // (see completeness.js): the totals leave out whatever hasn't been filled in.
+    incomplete: inYear.filter((e) => missingBasics(e).length > 0).length,
     // How many of the year's entries were logged more than a week after their
     // date (see lateness.js) — a fact for the person and their accountant, not
     // a fault: catching up on old receipts is ordinary.

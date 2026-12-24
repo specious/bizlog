@@ -7,7 +7,8 @@ import { offlineEntryOf, overlayPendingOnOutbox, pendingLabel } from '../lib/pen
 import { deleteEntry, deleteSituation, locateSheetEntry } from '../lib/delete-entry.js'
 import { entryEvidenceUrl } from '../lib/evidence.js'
 import { updateBackup } from '../lib/backups.js'
-import { formatMoney, formatEntryDetail, formatMiles } from '../lib/format.js'
+import { formatEntryDetail, formatFigure } from '../lib/format.js'
+import { missingLabel } from '../lib/completeness.js'
 import { storageBlocker } from '../lib/sync-status.js'
 import Icon from './Icon.jsx'
 import TypeFilter from './TypeFilter.jsx'
@@ -364,7 +365,9 @@ export default function RecentEntries(props) {
                       type="button"
                       class="entry-open"
                       onClick={() => open(item.id)}
-                      aria-label={`Open ${rowName(item)}, ${item.status}`}
+                      aria-label={[`Open ${rowName(item)}`, item.status, missingLabel(item)]
+                        .filter(Boolean)
+                        .join(', ')}
                     >
                       <span class={`entry-icon ${iconClassOf(item.type)}`}>
                         <Icon name={iconOf(item.type)} />
@@ -380,12 +383,15 @@ export default function RecentEntries(props) {
                               : ''}
                           {item.pending ? ` · ${pendingLabel(item.pending)}` : ''}
                         </span>
+                        <Show when={missingLabel(item)}>
+                          <span class="entry-flags">
+                            <span class="entry-flag" data-tone="warn">
+                              <Icon name="alert" /> {missingLabel(item)}
+                            </span>
+                          </span>
+                        </Show>
                       </div>
-                      <span class="entry-amount">
-                        {item.type === 'mileage'
-                          ? formatMiles(item.fields.miles)
-                          : formatMoney(item.fields.amount)}
-                      </span>
+                      <span class="entry-amount">{formatFigure(item)}</span>
                       <span class="entry-status" role="img" aria-label={item.status}>
                         <Icon name={STATUS_ICON[item.status]} />
                       </span>

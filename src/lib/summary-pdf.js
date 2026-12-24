@@ -1,5 +1,6 @@
 import {
   formatDateLong,
+  formatFigure,
   formatMiles,
   formatMoney,
   formatMonthName,
@@ -348,6 +349,12 @@ export async function buildSummaryPdf({
 
   // --- Worth a second look -------------------------------------------------
   const notes = []
+  if (summary.incomplete > 0) {
+    const n = summary.incomplete
+    notes.push(
+      `${n} ${n === 1 ? 'entry is' : 'entries are'} not filled in yet (an amount, a name or the miles); these figures leave out whatever is missing.`,
+    )
+  }
   if (summary.missingReceipts.count > 0) {
     const n = summary.missingReceipts.count
     notes.push(
@@ -424,8 +431,8 @@ export async function buildSummaryPdf({
       room(reasonLines.length * 11 + 22)
       y -= 15
       text(e.fields.date, MARGIN, 8.5, { color: muted })
-      text(e.fields.vendor, MARGIN + 62, 8.5, { maxW: 280 })
-      text(formatMoney(e.fields.amount, locale), PAGE.w - MARGIN, 8.5, { align: 'right' })
+      text(titleOf(e), MARGIN + 62, 8.5, { maxW: 280 })
+      text(formatFigure(e, locale), PAGE.w - MARGIN, 8.5, { align: 'right' })
       for (const l of reasonLines) {
         y -= 11
         text(l, MARGIN + 62, 8.5, { color: muted })
@@ -473,8 +480,8 @@ export async function buildSummaryPdf({
       room(lines.length * 11 + 22)
       y -= 15
       text(f.date, MARGIN, 8.5, { color: muted })
-      text(`${f.vendor} (${f.category})`, MARGIN + 62, 8.5, { maxW: 280 })
-      text(formatMoney(f.amount, locale), PAGE.w - MARGIN, 8.5, { align: 'right' })
+      text(`${titleOf(e)} (${f.category})`, MARGIN + 62, 8.5, { maxW: 280 })
+      text(formatFigure(e, locale), PAGE.w - MARGIN, 8.5, { align: 'right' })
       for (const l of lines.flatMap((line) => wrap(line, 8.5, CONTENT_W - 74))) {
         y -= 11
         text(l, MARGIN + 62, 8.5, { color: muted })
@@ -749,7 +756,7 @@ export async function buildSummaryPdf({
     text(titleOf(e, 'to'), cols.what, 8.5, { maxW: 194 })
     text(
       isTrip
-        ? `Mileage, ${miles(e.fields.miles)}`
+        ? `Mileage, ${Number(e.fields.miles) ? miles(e.fields.miles) : '— mi'}`
         : e.type === 'income'
           ? `Income, ${e.fields.kind || 'unspecified'}`
           : e.fields.category || 'Uncategorized',
@@ -758,7 +765,11 @@ export async function buildSummaryPdf({
       { maxW: 156 },
     )
     text(
-      isTrip ? money(tripCents(e.fields)) : formatMoney(e.fields.amount, locale),
+      !Number(isTrip ? e.fields.miles : e.fields.amount)
+        ? '—'
+        : isTrip
+          ? money(tripCents(e.fields))
+          : formatMoney(e.fields.amount, locale),
       cols.amt,
       8.5,
       {

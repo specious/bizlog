@@ -11,6 +11,7 @@ import AttachmentViewer from './AttachmentViewer.jsx'
 import { session, online, showToast, storageHealth } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
 import {
+  formatFigure,
   formatMoney,
   formatMiles,
   formatDateShort,
@@ -18,6 +19,7 @@ import {
   formatStamp,
 } from '../lib/format.js'
 import { tripCents } from '../lib/money.js'
+import { listInWords, missingBasics } from '../lib/completeness.js'
 import { gapNote, loggedAtOf } from '../lib/lateness.js'
 import { KIND_META, displayName, formatBytes, kindOf } from '../lib/attachments.js'
 import { localFilesOf, receiptsLost } from '../lib/entry-files.js'
@@ -89,9 +91,9 @@ function fieldRows(item) {
             ['From', f.from],
             ['To', f.to],
             ['Purpose', f.purpose],
-            ['Distance', formatMiles(f.miles)],
+            ['Distance', Number(f.miles) ? formatMiles(f.miles) : ''],
             ['Rate', formatRatePerMile(f.rate)],
-            ['Deduction', formatMoney(tripCents(f) / 100)],
+            ['Deduction', Number(f.miles) ? formatMoney(tripCents(f) / 100) : ''],
             ['Vehicle', f.vehicle],
             ['Odometer', odometerRange(f)],
             ['Notes', f.notes],
@@ -313,12 +315,18 @@ export default function EntryDetail(props) {
           <strong>{title()}</strong>
           <span>{formatDateShort(item().fields.date)}</span>
         </div>
-        <span class="detail-amount">
-          {item().type === 'mileage'
-            ? formatMiles(item().fields.miles)
-            : formatMoney(item().fields.amount)}
-        </span>
+        <span class="detail-amount">{formatFigure(item())}</span>
       </header>
+
+      <Show when={missingBasics(item()).length > 0}>
+        <p class="receipt-note" role="note">
+          <Icon name="alert" />
+          <span>
+            Still to fill in: {listInWords(missingBasics(item()))}. Tap Edit below whenever you’re
+            ready.
+          </span>
+        </p>
+      </Show>
 
       <section class="detail-status" data-tone={status().tone} aria-live="polite">
         <span class="detail-status-icon" classList={{ 'is-spinning': status().tone === 'busy' }}>

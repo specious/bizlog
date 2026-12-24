@@ -95,7 +95,9 @@ export function fieldChanges(type, before, after) {
     const numeric = key === 'amount' || key === 'miles' || key === 'rate'
     const same = numeric ? Number(a) === Number(b) : String(a).trim() === String(b).trim()
     if (same) continue
-    const show = (v) => (String(v).trim() === '' ? '(none)' : format(v))
+    // A figure that was never filled in reads back from the Sheet as 0.
+    const show = (v) =>
+      String(v).trim() === '' || (numeric && Number(v) === 0) ? '(none)' : format(v)
     changes.push({ label, from: show(a), to: show(b) })
   }
   return changes

@@ -48,6 +48,19 @@ export function formatMiles(miles, locale = getLocale()) {
   return `${formatNumber(miles, 1, locale)} mi`
 }
 
+// An entry's headline figure: what it cost or brought in, or how far it went.
+// One not filled in yet shows a dash, so it can't be read as zero.
+export function formatFigure(entry, locale) {
+  if (entry.type === 'mileage') {
+    return Number(entry.fields.miles) ? formatMiles(entry.fields.miles, locale) : '— mi'
+  }
+  return Number(entry.fields.amount) ? formatMoney(entry.fields.amount, locale) : '—'
+}
+
+// A stored figure as a form field holds it: '' when it was never filled in
+// (which the Sheet reads back as 0).
+export const figureText = (value) => (Number(value) ? String(value) : '')
+
 // "Sep 15" — an ISO date (yyyy-mm-dd) without its year.
 export function formatDateShort(iso, locale = getLocale()) {
   if (!iso) return ''

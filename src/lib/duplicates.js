@@ -18,6 +18,11 @@
 // A trip is the same idea on route and distance. A round trip is two
 // different entries (A → B, then B → A), so a reversed route is not a match.
 //
+// An entry can be saved before its amount (or a trip before its miles) is
+// known. Two blanks are not "the same amount", but the same place on the same
+// day with one still blank may well be the entry someone came back to finish —
+// and made again instead — so that is 'possible'.
+//
 
 const SUFFIXES = new Set(['inc', 'llc', 'ltd', 'co', 'corp', 'corporation', 'company', 'the'])
 
@@ -89,8 +94,9 @@ export function daysBetween(a, b) {
   return Math.abs(Math.round((t(a) - t(b)) / 86400000))
 }
 
-const sameAmount = (a, b) => Math.round(Number(a) * 100) === Math.round(Number(b) * 100)
-const sameDistance = (a, b) => Math.abs(Number(a) - Number(b)) <= 0.1
+const sameAmount = (a, b) =>
+  Number(a) !== 0 && Math.round(Number(a) * 100) === Math.round(Number(b) * 100)
+const sameDistance = (a, b) => Number(a) > 0 && Math.abs(Number(a) - Number(b)) <= 0.1
 const sameText = (a, b) => {
   const x = normalizeText(a)
   return x !== '' && x === normalizeText(b)
@@ -138,6 +144,14 @@ export function findDuplicates(candidate, known, { fileMatches = new Set(), excl
       if (days === 0) level = 'likely'
       else if (days <= NEAR_DAYS && !habitual && samePurpose(candidate, k)) level = 'possible'
     } else if (
+      days === 0 &&
+      (!figureOf(candidate) || !figureOf(k)) &&
+      (isTrip
+        ? routeMatch(candidate.fields, k.fields) >= MATCH
+        : similarity(nameOf(candidate), nameOf(k)) >= MATCH)
+    ) {
+      level = 'possible'
+    } else if (
       // Same amount, same day, and a vendor that's plausibly the same place
       // written differently.
       isExpense &&
@@ -160,6 +174,9 @@ export function findDuplicates(candidate, known, { fileMatches = new Set(), excl
 // Whose name an entry carries: the vendor an expense was paid to, or the payer
 // of income. (Trips have a route instead.)
 const nameOf = (entry) => (entry.type === 'income' ? entry.fields.payer : entry.fields.vendor)
+
+const figureOf = (entry) =>
+  Number(entry.type === 'mileage' ? entry.fields.miles : entry.fields.amount) || 0
 
 const samePurpose = (a, b) =>
   a.type === 'mileage'

@@ -351,3 +351,21 @@ test('a report with an asset register shows the worksheet', async () => {
   })
   assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-')
 })
+
+test('entries still to be filled in are reported as such, with dashes and no zeros', async () => {
+  const bytes = await build([
+    expense(1, { vendor: '', amount: 0, category: 'Meals (50%)' }),
+    {
+      type: 'mileage',
+      id: 'tripid02',
+      loggedAt: '2026-02-02T00:00:00Z',
+      fields: { date: '2026-02-02', from: '', to: '', miles: 0, rate: 0.7 },
+    },
+  ])
+  const text = await pageText(bytes)
+  assert.match(text, /not filled in yet/)
+  assert.match(text, /No vendor yet/)
+  assert.match(text, /Trip, no route yet/)
+  assert.match(text, /Mileage, \S+ mi/)
+  assert.doesNotMatch(text, /Mileage, 0 mi/)
+})

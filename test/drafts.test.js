@@ -16,20 +16,14 @@ mock.module('idb-keyval', {
   },
 })
 
-const { clearDraft, createDraftSaver, isEmptyDraft, latestDraft, loadDraft } =
+const { clearDraft, createDraftSaver, latestDraft, loadDraft } =
   await import('../src/lib/drafts.js')
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const snapshot = (amount, files = []) => ({
   data: { amount },
   files,
-  empty: isEmptyDraft({ amount }, files),
-})
-
-test('a draft with nothing typed and nothing attached is empty', () => {
-  assert.equal(isEmptyDraft({ amount: '', vendor: '' }), true)
-  assert.equal(isEmptyDraft({ amount: '', vendor: 'x' }), false)
-  assert.equal(isEmptyDraft({ amount: '' }, [{}]), false)
+  empty: !amount && files.length === 0,
 })
 
 test('typing is written a moment later, and only the last state', async () => {

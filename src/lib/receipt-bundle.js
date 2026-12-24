@@ -87,7 +87,10 @@ function indexRow(entry, files, status) {
     INDEX_TYPE_NAME[entry.type] ?? labelOf(entry.type),
     titleOf(entry, 'to'),
     isTrip ? '' : (f.category ?? ''),
-    ((isTrip ? tripCents(f) : toCents(f.amount)) / 100).toFixed(2),
+    // Left empty, not 0.00, while the amount (or miles) hasn't been filled in.
+    Number(isTrip ? f.miles : f.amount)
+      ? ((isTrip ? tripCents(f) : toCents(f.amount)) / 100).toFixed(2)
+      : '',
     files.map((x) => x.name).join('; '),
     status,
   ]

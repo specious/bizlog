@@ -13,13 +13,13 @@ const OPTIONS = [...NO_RECEIPT_REASONS, { id: OTHER_REASON, label: 'Something el
 
 //
 // What an expense the IRS wants a receipt for says when there isn't one to
-// attach — the way to set the "needs receipt" flag aside. Saying why is
-// required: a flag that could be waved away with one tap would stop meaning
-// anything. The reason is kept in the Sheet with the entry, and listed on the
+// attach — the way to set the "needs receipt" flag aside. It takes saying why:
+// a flag that could be waved away with one tap would stop meaning anything.
+// (The expense saves without one; it just stays flagged.) The reason is kept in the Sheet with the entry, and listed on the
 // year's report. It doesn't replace the receipt, and the note says so.
 //
-// Controlled by the form (which also needs to know whether it's complete):
-// `excusing` is whether the choice is open, `choice` and `other` its answers.
+// Controlled by the form: `excusing` is whether the choice is open, `choice`
+// and `other` its answers, and `given` whether those add up to a reason.
 //
 export default function NoReceiptReason(props) {
   return (
@@ -28,9 +28,11 @@ export default function NoReceiptReason(props) {
         <Icon name="alert" />
         <span>
           {receiptRuleText(props.rule)}{' '}
-          {props.excusing
-            ? 'You’ve said why there isn’t one; it stays flagged only if you take that back.'
-            : 'Attach it now, or add it later from the Ledger — it will be flagged there until you do.'}
+          {!props.excusing
+            ? 'Attach it now, or add it later from the Ledger — it will be flagged there until you do.'
+            : props.given
+              ? 'You’ve said why there isn’t one, so it won’t be flagged.'
+              : 'Say why there isn’t one. It stays flagged until you do.'}
         </span>
       </p>
 

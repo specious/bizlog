@@ -17,12 +17,6 @@ const SAVE_DELAY_MS = 400
 
 const keyOf = (businessId, kind) => `${businessId}:${kind}`
 
-// A draft with nothing in it isn't worth keeping (and shouldn't be offered).
-// `content` is whatever fields the form counts as typed-in, as strings.
-export function isEmptyDraft(content, files = []) {
-  return files.length === 0 && Object.values(content).every((v) => !v)
-}
-
 export async function loadDraft(businessId, kind) {
   try {
     return (await get(keyOf(businessId, kind), store)) ?? null

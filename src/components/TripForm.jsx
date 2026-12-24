@@ -11,7 +11,9 @@ import DraftNotice from './DraftNotice.jsx'
 import LateNote from './LateNote.jsx'
 import CatchUpBanner from './CatchUpBanner.jsx'
 import CatchUpActions from './CatchUpActions.jsx'
-import { todayISO, formatMiles, formatMoney } from '../lib/format.js'
+import SaveBar from './SaveBar.jsx'
+import { todayISO, figureText, formatMiles, formatMoney } from '../lib/format.js'
+import { anythingEntered, listInWords, missingBasics } from '../lib/completeness.js'
 import { mileageRateFor, mileageRateStatus } from '../lib/mileage-rate.js'
 import { dollars, tripCents } from '../lib/money.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
@@ -20,7 +22,7 @@ import { entryEvidenceUrl, trashEvidence } from '../lib/evidence.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { online, showToast, state } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
-import { createDraftSaver, isEmptyDraft } from '../lib/drafts.js'
+import { createDraftSaver } from '../lib/drafts.js'
 import { checkForDuplicates } from '../lib/known-entries.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
 import { milesDisagree, odometerMiles, odometerProblem } from '../lib/mileage-log.js'
@@ -60,7 +62,7 @@ export default function TripForm(props) {
   const [from, setFrom] = createSignal(initial?.from || d?.from || '')
   const [to, setTo] = createSignal(initial?.to || d?.to || '')
   const [purpose, setPurpose] = createSignal(initial?.purpose || d?.purpose || '')
-  const [miles, setMiles] = createSignal(initial ? String(initial.miles) : (d?.miles ?? ''))
+  const [miles, setMiles] = createSignal(initial ? figureText(initial.miles) : (d?.miles ?? ''))
   const [rate, setRate] = createSignal(
     String(initial?.rate ?? (d?.rateTouched ? d.rate : mileageRateFor(todayISO()))),
   )
@@ -72,15 +74,18 @@ export default function TripForm(props) {
   const [notes, setNotes] = createSignal(initial?.notes || d?.notes || '')
   // Which car, and its odometer at each end (see mileage-log.js). A new trip
   // starts on the car used last.
-  const [vehicle, setVehicle] = createSignal(
-    initial?.vehicle ?? d?.vehicle ?? (isEdit ? '' : lastVehicle()),
-  )
+  const blankVehicle = isEdit ? '' : lastVehicle()
+  const [vehicle, setVehicle] = createSignal(initial?.vehicle ?? d?.vehicle ?? blankVehicle)
   const [odoStart, setOdoStart] = createSignal(
     readingText(initial?.odometerStart ?? d?.odometerStart),
   )
   const [odoEnd, setOdoEnd] = createSignal(readingText(initial?.odometerEnd ?? d?.odometerEnd))
-  // Miles follow the two readings until the person types their own.
-  const [milesTouched, setMilesTouched] = createSignal(isEdit || Boolean(d?.milesTouched))
+  // Miles follow the two readings until the person types their own. A trip saved
+  // with only its starting reading still has no miles of its own, so adding the
+  // ending one later works them out.
+  const [milesTouched, setMilesTouched] = createSignal(
+    isEdit ? Number(initial.miles) > 0 : Boolean(d?.milesTouched),
+  )
   const [files, setFiles] = createSignal([])
   // Remounts the tray for "Start over", which can't clear it from outside.
   const [trayKey, setTrayKey] = createSignal(0)
@@ -108,27 +113,59 @@ export default function TripForm(props) {
 
   const rateKnown = () => mileageRateStatus(date()).known
   const amount = () => dollars(tripCents({ miles: miles(), rate: rate() }))
-  const valid = () =>
-    Number(miles()) > 0 &&
-    from().trim().length > 0 &&
-    to().trim().length > 0 &&
-    date() !== '' &&
-    !odoProblem()
+  // Anything typed, attached or chosen (see ExpenseForm).
+  const started = () =>
+    anythingEntered([
+      miles(),
+      from(),
+      to(),
+      purpose(),
+      notes(),
+      odoStart(),
+      odoEnd(),
+      vehicle().trim() !== blankVehicle.trim(),
+      dateTouched(),
+      rateTouched(),
+      files().length > 0,
+    ])
+
+  // Why this can't be saved as it stands, or null.
+  const blocker = () => {
+    if (!isEdit && !started()) {
+      return 'Enter anything (miles, a place, an odometer reading) and you can save it. The rest can wait.'
+    }
+    if (date() === '') return 'Enter the date to save this.'
+    return odoProblem()
+  }
+  const valid = () => !blocker()
+
+  // What could still be filled in, said beside a button that can be pressed.
+  const later = () => {
+    const missing = missingBasics({
+      type: 'mileage',
+      fields: { miles: miles(), from: from(), to: to(), date: date() },
+    })
+    return missing.length > 0 && !isEdit
+      ? `You can save now and add the ${listInWords(missing)} later.`
+      : null
+  }
 
   // Whether closing would throw something away — see ExpenseForm.
   const dirty = () => {
     if (saving() || deleting() || catchUp) return false
+    if (!isEdit) return started()
     if (files().length > 0) return true
     return (
-      from() !== (initial?.from || '') ||
-      to() !== (initial?.to || '') ||
-      purpose() !== (initial?.purpose || '') ||
-      miles() !== (initial ? String(initial.miles) : '') ||
-      notes() !== (initial?.notes || '') ||
-      vehicle().trim() !== (initial?.vehicle || '') ||
-      odoStart() !== readingText(initial?.odometerStart) ||
-      odoEnd() !== readingText(initial?.odometerEnd) ||
-      (isEdit && (date() !== initial.date || rate() !== String(initial.rate)))
+      from() !== (initial.from || '') ||
+      to() !== (initial.to || '') ||
+      purpose() !== (initial.purpose || '') ||
+      miles() !== figureText(initial.miles) ||
+      notes() !== (initial.notes || '') ||
+      vehicle().trim() !== (initial.vehicle || '') ||
+      odoStart() !== readingText(initial.odometerStart) ||
+      odoEnd() !== readingText(initial.odometerEnd) ||
+      date() !== initial.date ||
+      rate() !== String(initial.rate)
     )
   }
 
@@ -152,14 +189,7 @@ export default function TripForm(props) {
   // What's typed is kept on this device as it goes (see drafts.js).
   if (saver) {
     createEffect(() => {
-      const next = {
-        data: typedData(),
-        files: files(),
-        empty: isEmptyDraft(
-          { from: from(), to: to(), purpose: purpose(), miles: miles(), notes: notes() },
-          files(),
-        ),
-      }
+      const next = { data: typedData(), files: files(), empty: !started() }
       if (!saving()) saver.save(next)
     })
     // The last chance to write before a phone may discard the page.
@@ -309,7 +339,12 @@ export default function TripForm(props) {
     }
     await saver?.clear()
     rememberVehicle(vehicle())
-    showToast(`Logged ${formatMiles(miles())} · ${formatMoney(amount())}`)
+    const missing = missingBasics({ type: 'mileage', fields })
+    showToast(
+      missing.length > 0
+        ? `Saved — add the ${listInWords(missing)} whenever you like`
+        : `Logged ${formatMiles(miles())} · ${formatMoney(amount())}`,
+    )
     setSaving(false)
     props.onLogged()
   }
@@ -619,22 +654,23 @@ export default function TripForm(props) {
         />
       </div>
 
-      <button
-        class="btn btn-primary btn-block"
-        disabled={!valid() || saving() || attachBusy()}
-        onClick={handleSave}
-        type="button"
-      >
-        {saving()
-          ? 'Saving…'
-          : attachBusy()
-            ? 'Preparing files…'
-            : isEdit
-              ? 'Save changes'
-              : catchUp
-                ? catchUp.saveLabel
-                : 'Save mileage trip'}
-      </button>
+      <SaveBar
+        blocker={blocker()}
+        later={later()}
+        busy={saving() || attachBusy()}
+        onSave={handleSave}
+        label={
+          saving()
+            ? 'Saving…'
+            : attachBusy()
+              ? 'Preparing files…'
+              : isEdit
+                ? 'Save changes'
+                : catchUp
+                  ? catchUp.saveLabel
+                  : 'Save mileage trip'
+        }
+      />
 
       <Show when={catchUp}>
         <CatchUpActions catchUp={catchUp} onLater={close} />

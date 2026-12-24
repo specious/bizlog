@@ -13,16 +13,18 @@ import CatchUpBanner from './CatchUpBanner.jsx'
 import CatchUpActions from './CatchUpActions.jsx'
 import NoReceiptReason from './NoReceiptReason.jsx'
 import Icon from './Icon.jsx'
+import SaveBar from './SaveBar.jsx'
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, categoryTip } from '../lib/categories.js'
 import { RULES, usd } from '../lib/rules.js'
-import { formatMoney, todayISO } from '../lib/format.js'
+import { figureText, formatMoney, todayISO } from '../lib/format.js'
+import { anythingEntered, listInWords, missingBasics } from '../lib/completeness.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
 import { localFilesOf } from '../lib/entry-files.js'
 import { entryEvidenceUrl, trashEvidence } from '../lib/evidence.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { online, showToast, state } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
-import { createDraftSaver, isEmptyDraft } from '../lib/drafts.js'
+import { createDraftSaver } from '../lib/drafts.js'
 import { checkForDuplicates } from '../lib/known-entries.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
 import { reasonFrom, receiptRule, stateFrom } from '../lib/receipts.js'
@@ -90,15 +92,16 @@ export default function ExpenseForm(props) {
   const d = (props.prefill ?? draft())?.data
   const saver = isEdit || catchUp ? null : createDraftSaver(props.business.id, 'expense')
 
+  // What the chips of a blank form start on, to tell a choice from a default.
+  const blankPayment = lastPaymentMethod() || 'card'
+  const blankCategory = catchUp ? '' : EXPENSE_CATEGORIES[0]
   const initialPaymentId = initial
     ? PAYMENT_METHODS.find((m) => m.label === initial.paymentMethod)?.id || 'card'
-    : d?.paymentMethod || lastPaymentMethod() || 'card'
+    : d?.paymentMethod || blankPayment
 
-  const [amount, setAmount] = createSignal(initial ? String(initial.amount) : (d?.amount ?? ''))
+  const [amount, setAmount] = createSignal(initial ? figureText(initial.amount) : (d?.amount ?? ''))
   const [vendor, setVendor] = createSignal(initial?.vendor || d?.vendor || '')
-  const [category, setCategory] = createSignal(
-    initial?.category || d?.category || (catchUp ? '' : EXPENSE_CATEGORIES[0]),
-  )
+  const [category, setCategory] = createSignal(initial?.category || d?.category || blankCategory)
   const [paymentMethod, setPaymentMethod] = createSignal(initialPaymentId)
   // A date nobody picked is "today", so a draft from yesterday doesn't carry
   // yesterday's date into an entry that is being logged now.
@@ -145,9 +148,6 @@ export default function ExpenseForm(props) {
   // missing. Attaching one, or lowering the amount below the line, makes it moot.
   const noReceiptReason = () =>
     receiptNeeded() && excusing() ? reasonFrom(reasonChoice(), otherReason()) : ''
-  // The person opened "I don't have a receipt" but hasn't said why yet.
-  const reasonIncomplete = () => receiptNeeded() && excusing() && noReceiptReason() === ''
-
   // The expense as the IRS-facing questions see it: only what applies to its
   // category is kept (see tidyDetails), and what's still unanswered is listed.
   const details = () =>
@@ -165,22 +165,61 @@ export default function ExpenseForm(props) {
   const tip = () => (isMeal(category()) ? null : categoryTip(category(), date().slice(0, 4)))
   const datesBackwards = () => travelDatesBackwards(travelStart(), travelEnd())
 
-  const valid = () =>
-    Number(amount()) > 0 &&
-    vendor().trim().length > 0 &&
-    date() !== '' &&
-    category() !== '' &&
-    !reasonIncomplete() &&
-    !(travelApplies(details()) && datesBackwards())
+  // Anything typed, attached or chosen. Nothing in particular is needed to
+  // save — see completeness.js — only that the entry isn't blank.
+  const started = () =>
+    anythingEntered([
+      amount(),
+      vendor(),
+      description(),
+      notes(),
+      reasonFrom(reasonChoice(), otherReason()),
+      mealType(),
+      associates(),
+      destination(),
+      travelStart(),
+      travelEnd(),
+      category() !== blankCategory,
+      paymentMethod() !== blankPayment,
+      dateTouched(),
+      files().length > 0,
+    ])
+
+  // Why this can't be saved as it stands, or null. Only what would make the row
+  // meaningless or self-contradictory: blank, undated, or a trip that ends
+  // before it starts.
+  const blocker = () => {
+    if (!isEdit && !started()) {
+      return 'Enter anything (an amount, a vendor, a photo) and you can save it. The rest can wait.'
+    }
+    if (date() === '') return 'Enter the date to save this.'
+    if (travelApplies(details()) && datesBackwards()) {
+      return 'The return date is before the date you left. Fix that to save.'
+    }
+    return null
+  }
+  const valid = () => blocker() === null
+
+  // What could still be filled in, said beside a button that can be pressed.
+  const later = () => {
+    const missing = missingBasics({
+      type: 'expense',
+      fields: { amount: amount(), vendor: vendor(), category: category(), date: date() },
+    })
+    return missing.length > 0 && !isEdit
+      ? `You can save now and add the ${listInWords(missing)} later.`
+      : null
+  }
 
   // Whether there's anything here that closing would throw away: something
   // typed or attached, or, when editing, anything changed. Not while saving or
   // deleting — by then it's being kept, or is going.
   const dirty = () => {
     if (saving() || deleting() || catchUp) return false
+    if (!isEdit) return started()
     if (files().length > 0) return true
     const typed =
-      amount() !== (initial ? String(initial.amount) : '') ||
+      amount() !== figureText(initial.amount) ||
       vendor() !== (initial?.vendor || '') ||
       description() !== (initial?.description || '') ||
       notes() !== (initial?.notes || '') ||
@@ -192,10 +231,9 @@ export default function ExpenseForm(props) {
       details().travelEnd !== (initial?.travelEnd || '')
     return (
       typed ||
-      (isEdit &&
-        (category() !== (initial.category || EXPENSE_CATEGORIES[0]) ||
-          paymentMethod() !== initialPaymentId ||
-          date() !== initial.date))
+      category() !== (initial.category || blankCategory) ||
+      paymentMethod() !== initialPaymentId ||
+      date() !== initial.date
     )
   }
 
@@ -235,16 +273,7 @@ export default function ExpenseForm(props) {
       otherReason: otherReason(),
     },
     files: files(),
-    empty: isEmptyDraft(
-      {
-        amount: amount(),
-        vendor: vendor(),
-        description: description(),
-        notes: notes(),
-        reason: reasonFrom(reasonChoice(), otherReason()),
-      },
-      files(),
-    ),
+    empty: !started(),
   })
   if (saver) {
     createEffect(() => {
@@ -407,7 +436,12 @@ export default function ExpenseForm(props) {
     }
     await saver?.clear()
     rememberPaymentMethod(paymentMethod())
-    showToast(`Logged ${formatMoney(amount())} · ${vendor()}`)
+    const missing = missingBasics({ type: 'expense', fields })
+    showToast(
+      missing.length > 0
+        ? `Saved — add the ${listInWords(missing)} whenever you like`
+        : `Logged ${formatMoney(amount())} · ${vendor()}`,
+    )
     setSaving(false)
     props.onLogged()
   }
@@ -527,7 +561,7 @@ export default function ExpenseForm(props) {
       <Show when={category() === ''}>
         <p class="form-note" role="note">
           <Icon name="info" />
-          <span>Choose a category to save this.</span>
+          <span>No category chosen. Pick one now, or save and choose it later.</span>
         </p>
       </Show>
       <Show when={tip()}>
@@ -796,6 +830,7 @@ export default function ExpenseForm(props) {
           choice={reasonChoice()}
           other={otherReason()}
           onExcusing={setExcusing}
+          given={noReceiptReason() !== ''}
           onChoice={setReasonChoice}
           onOther={setOtherReason}
         />
@@ -830,22 +865,23 @@ export default function ExpenseForm(props) {
         </p>
       </Show>
 
-      <button
-        class="btn btn-primary btn-block"
-        disabled={!valid() || saving() || attachBusy()}
-        onClick={handleSave}
-        type="button"
-      >
-        {saving()
-          ? 'Saving…'
-          : attachBusy()
-            ? 'Preparing files…'
-            : isEdit
-              ? 'Save changes'
-              : catchUp
-                ? catchUp.saveLabel
-                : 'Save expense'}
-      </button>
+      <SaveBar
+        blocker={blocker()}
+        later={later()}
+        busy={saving() || attachBusy()}
+        onSave={handleSave}
+        label={
+          saving()
+            ? 'Saving…'
+            : attachBusy()
+              ? 'Preparing files…'
+              : isEdit
+                ? 'Save changes'
+                : catchUp
+                  ? catchUp.saveLabel
+                  : 'Save expense'
+        }
+      />
 
       <Show when={catchUp}>
         <CatchUpActions catchUp={catchUp} onLater={close} />

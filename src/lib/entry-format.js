@@ -1,6 +1,6 @@
 import { shortId } from './id.js'
 import { sheetAmount, toCents, tripCents } from './money.js'
-import { titleOf } from './entry-types.js'
+import { labelOf, titleOf } from './entry-types.js'
 
 //
 // One place that defines how an entry becomes a spreadsheet row and how
@@ -52,6 +52,11 @@ export const textCell = (value) => {
 //
 const number = (value) => Number(value) || 0
 
+// A figure not filled in yet is an empty cell, not a 0 that reads as a fact.
+const isBlank = (value) =>
+  value === '' || value === undefined || value === null || !Number.isFinite(Number(value))
+const amountCell = (value) => (isBlank(value) ? '' : sheetAmount(toCents(value)))
+
 // A date that may not apply: forced text like the others, or an empty cell.
 const dateCell = (date) => (date ? `'${date}` : '')
 
@@ -67,7 +72,7 @@ export function buildExpenseRow(fields, receiptUrl, entryId, loggedAt, editedAt 
   return [
     `'${fields.date}`,
     textCell(fields.vendor),
-    sheetAmount(toCents(fields.amount)),
+    amountCell(fields.amount),
     textCell(fields.category),
     textCell(fields.paymentMethod),
     textCell(fields.description),
@@ -107,7 +112,7 @@ export function buildIncomeRow(fields, entryId, loggedAt, editedAt = '') {
   return [
     `'${fields.date}`,
     textCell(fields.payer),
-    sheetAmount(toCents(fields.amount)),
+    amountCell(fields.amount),
     textCell(fields.kind),
     textCell(fields.receivedVia),
     textCell(fields.form),
@@ -126,9 +131,9 @@ export function buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt
     textCell(fields.from),
     textCell(fields.to),
     textCell(fields.purpose),
-    number(fields.miles),
+    isBlank(fields.miles) ? '' : number(fields.miles),
     number(fields.rate),
-    sheetAmount(tripCents(fields)),
+    isBlank(fields.miles) ? '' : sheetAmount(tripCents(fields)),
     evidenceUrl ? `=HYPERLINK("${evidenceUrl}","Evidence")` : '',
     textCell(fields.notes),
     `'${loggedAt}`,
@@ -154,7 +159,12 @@ export function buildMileageRow(fields, evidenceUrl, entryId, loggedAt, editedAt
 //
 function evidenceBaseName(item) {
   const id = shortId(item.id)
-  const descriptor = titleOf(item, 'to')
+  // A file is named once, when it's uploaded, so an entry with no name yet is
+  // called by its kind rather than by a placeholder that would outlive it.
+  const f = item.fields
+  const named =
+    item.type === 'mileage' ? f.from && f.to : item.type === 'income' ? f.payer : f.vendor
+  const descriptor = named ? titleOf(item, 'to') : labelOf(item.type)
   const safeDescriptor = String(descriptor || '')
     .replace(/[\\/:*?"<>|]/g, ' ')
     .replace(/\s+/g, ' ')
