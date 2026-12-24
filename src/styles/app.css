@@ -323,7 +323,9 @@ a {
   white-space: nowrap;
 }
 
-@media (min-width: 640px) {
+/* From the width at which the column widens: in the narrow one it pushes the
+   navigation off the screen. */
+@media (min-width: 720px) {
   .brand-tag {
     display: block;
   }
