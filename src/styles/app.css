@@ -784,6 +784,9 @@ a {
    can't nest) — so unlike a Ledger row it's a column, not one flex line. */
 .entry-row-split {
   flex-direction: column;
+  /* .entry-row wraps, and a column that wraps sizes its lines by their content
+     instead of by the card: a long vendor name would widen the whole page. */
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 6px;
   padding: 4px 0;
@@ -832,6 +835,8 @@ a {
 .entry-sub {
   font-size: 12px;
   color: var(--text-tertiary);
+  /* An error message or a name with no spaces in it breaks rather than spills. */
+  overflow-wrap: anywhere;
 }
 
 /* Says an entry has files, at the end of its detail line. */
@@ -1474,6 +1479,7 @@ a {
 .month-header {
   width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -1513,7 +1519,9 @@ a {
   font-size: 13px;
   letter-spacing: -0.02em;
   color: var(--text-secondary);
-  white-space: nowrap;
+  /* Three totals don't fit beside the month on a phone: they take their own line. */
+  margin-left: auto;
+  text-align: right;
 }
 
 .month-group .entry-list {
