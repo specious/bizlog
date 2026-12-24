@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { describeEntryFiles, localFilesOf, receiptsLost } from '../src/lib/entry-files.js'
+import {
+  describeEntryFiles,
+  filesDiffer,
+  localFilesOf,
+  receiptsLost,
+} from '../src/lib/entry-files.js'
 
 const file = (name, size = 10) => ({ name, size, type: 'image/jpeg' })
 
@@ -60,4 +65,13 @@ test('having a link in Drive, or the files here, or never having had any, is not
 
 test('an entry still waiting to send is not lost — its files are on the way', () => {
   assert.equal(receiptsLost({ status: 'pending', attachments: thumbs, files: [] }), false)
+})
+
+test('files a form opened with are not a change until one is added, removed or swapped', () => {
+  const [a, b] = [{ name: 'a.jpg' }, { name: 'b.jpg' }]
+  assert.equal(filesDiffer([a, b], [a, b]), false)
+  assert.equal(filesDiffer([], []), false)
+  assert.equal(filesDiffer([a], [a, b]), true)
+  assert.equal(filesDiffer([a, b], [a]), true)
+  assert.equal(filesDiffer([b], [a]), true)
 })

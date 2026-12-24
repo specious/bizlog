@@ -14,6 +14,11 @@ export function localFilesOf(item) {
   return item.photo ? [item.photo] : []
 }
 
+// Whether the files staged in a form are no longer the ones it opened with.
+export function filesDiffer(staged, opened) {
+  return staged.length !== opened.length || staged.some((file, i) => file !== opened[i])
+}
+
 //
 // An entry that synced, had files, and now has none anywhere: it was added
 // back to a rebuilt Sheet after its Drive files were deleted, and this

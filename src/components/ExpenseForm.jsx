@@ -25,7 +25,7 @@ import { RULES, usd } from '../lib/rules.js'
 import { figureText, formatMoney, todayISO } from '../lib/format.js'
 import { anythingEntered, listInWords, missingBasics } from '../lib/completeness.js'
 import { enqueueEntry, updateQueuedEntry, deleteQueuedEntry } from '../lib/outbox.js'
-import { localFilesOf } from '../lib/entry-files.js'
+import { filesDiffer, localFilesOf } from '../lib/entry-files.js'
 import { entryEvidenceUrl, trashEvidence } from '../lib/evidence.js'
 import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { online, showToast, state } from '../lib/store.js'
@@ -112,6 +112,9 @@ export default function ExpenseForm(props) {
   // Once an entry's files are in Drive (a sync got that far and then
   // failed), replacing them here would leave the uploaded ones orphaned.
   const filesLocked = Boolean(props.queued?.evidenceUrl)
+  // The files an entry still on this device already has, which the tray starts
+  // out holding: having them there is not a change.
+  const openedWith = props.queued && !filesLocked ? localFilesOf(props.queued) : []
   const initial = (props.entry ?? props.queued)?.fields
 
   // A new entry comes back as the person left it if the page was lost while
@@ -248,7 +251,7 @@ export default function ExpenseForm(props) {
   const dirty = () => {
     if (saving() || deleting() || catchUp) return false
     if (!isEdit) return started()
-    if (files().length > 0) return true
+    if (!filesLocked && filesDiffer(files(), openedWith)) return true
     const typed =
       amount() !== figureText(initial.amount) ||
       vendor() !== (initial?.vendor || '') ||
