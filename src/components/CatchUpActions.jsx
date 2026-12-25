@@ -2,18 +2,14 @@ import { createSignal, Show } from 'solid-js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 
 //
-// The two ways out of a Catch up card that aren't saving it, under the form's
-// Save button. "Not now" keeps the card, with what's been typed into it, on the
-// list; "Remove" takes it off, after saying exactly what that does and doesn't
-// do. Leaving the card any other way (✕, Back, Escape) is "Not now".
+// Taking a Catch up card off the list, at the end of its form, after saying
+// exactly what that does and doesn't do. ("Not now", which keeps the card and
+// goes to the next, is beside Save; leaving by ✕, Back or Escape keeps it too.)
 //
 export default function CatchUpActions(props) {
   const [confirming, setConfirming] = createSignal(false)
   return (
     <>
-      <button class="btn btn-secondary btn-block" type="button" onClick={props.onLater}>
-        Not now — keep it on my list
-      </button>
       <button
         class="btn btn-danger-outline btn-block"
         type="button"

@@ -4831,6 +4831,44 @@ button.att-preview:not(:disabled):active .att-tile {
   align-self: center;
 }
 
+/* The receipt a card is about, over its form (see CardReceipt.jsx). */
+.card-receipt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-receipt-window {
+  width: 100%;
+  max-height: min(34vh, 300px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+}
+
+.card-receipt-image {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.card-receipt-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.card-receipt-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .catchup-resume {
   display: flex;
   align-items: center;
@@ -5010,6 +5048,19 @@ button.att-preview:not(:disabled):active .att-tile {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.save-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.save-actions .btn-primary {
+  flex: 1;
+}
+
+.save-actions .btn-secondary {
+  flex: none;
 }
 
 /* The button under a long list of lines to tick stays in sight at every width

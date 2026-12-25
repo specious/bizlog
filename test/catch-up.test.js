@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  historyFill,
+  historyNote,
+  knownNames,
   undecided,
   cardFromFile,
   cardFromLine,
@@ -597,6 +600,57 @@ test('a card is called by its vendor, its payer or its route', () => {
     cardTitle({ kind: 'mileage', data: {}, origin: { label: 'Every Tuesday' } }),
     'Every Tuesday',
   )
+})
+
+// --- filling in from history ------------------------------------------------------------
+
+const past = [
+  expense('1', '2026-01-05', 'Home Depot', 10, {
+    category: 'Supplies',
+    paymentMethod: 'Cash',
+    description: 'lumber',
+  }),
+  expense('2', '2026-02-05', 'Staples', 10, { category: 'No such category' }),
+  expense('3', '2026-03-05', 'HOME DEPOT #4412', 10, { category: 'Repairs & maintenance' }),
+]
+
+test('history fills a form in the form’s own terms, from the latest entry', () => {
+  assert.deepEqual(historyFill('Home Depot', 'expense', past.slice(0, 1)), {
+    name: 'Home Depot',
+    values: { category: 'Supplies', paymentMethod: 'cash', description: 'lumber' },
+  })
+  assert.deepEqual(historyFill('Home Depot', 'expense', past).values, {
+    category: 'Repairs & maintenance',
+  })
+  assert.equal(historyFill('Staples', 'expense', past), null, 'nothing usable to fill')
+  assert.equal(historyFill('', 'expense', past), null)
+})
+
+test('while typing, only the same name fills, whatever its case or store number', () => {
+  assert.equal(historyFill('Home', 'expense', past, { exact: true }), null)
+  assert.equal(
+    historyFill('home depot', 'expense', past, { exact: true }).values.category,
+    'Repairs & maintenance',
+  )
+  assert.equal(historyFill('Home Depo', 'expense', past, { exact: true }), null)
+})
+
+test('income is filled with its kind and how it arrived', () => {
+  const paid = {
+    type: 'income',
+    loggedAt: 't',
+    fields: { payer: 'Acme', kind: 'nonsense', receivedVia: 'Check' },
+  }
+  assert.deepEqual(historyFill('Acme', 'income', [paid]).values, { receivedVia: 'Check' })
+  assert.equal(
+    historyNote({ name: 'Acme', values: { receivedVia: 'Check' } }),
+    'Filled in from your earlier entry for Acme: how it was received. Change anything that’s different this time.',
+  )
+})
+
+test('the names to suggest are each once, the latest first', () => {
+  assert.deepEqual(knownNames('expense', past), ['HOME DEPOT #4412', 'Staples'])
+  assert.deepEqual(knownNames('income', past), [])
 })
 
 // --- leaving lines out --------------------------------------------------------------------

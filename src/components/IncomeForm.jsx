@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
 import ConfirmDelete from './ConfirmDelete.jsx'
 import ChipGroup from './ChipGroup.jsx'
@@ -29,6 +29,7 @@ import {
   formsHint,
   kindOf,
 } from '../lib/income.js'
+import { similarity } from '../lib/duplicates.js'
 
 const LAST_VIA_KEY = 'bizlog.lastReceivedVia'
 
@@ -63,13 +64,13 @@ export default function IncomeForm(props) {
   const isEdit = Boolean(props.entry || props.queued)
   const initial = (props.entry ?? props.queued)?.fields
   // A card from Catch up (see ExpenseForm, and CatchUp.jsx): `prefill` is what it
-  // starts with and `catchUp` its context. It has no draft of its own, and
-  // leaving it keeps what was typed on the list.
+  // starts with and `catchUp` its context. It has no draft of its own (what's
+  // typed is kept on the card), and leaving it keeps that on the list.
   const catchUp = props.catchUp
 
   const [draft, setDraft] = createSignal(isEdit || props.prefill ? null : (props.draft ?? null))
   const d = (props.prefill ?? draft())?.data
-  const saver = isEdit || catchUp ? null : createDraftSaver(props.business.id, 'income')
+  const saver = isEdit ? null : (catchUp?.saver ?? createDraftSaver(props.business.id, 'income'))
 
   const [amount, setAmount] = createSignal(initial ? figureText(initial.amount) : (d?.amount ?? ''))
   const [payer, setPayer] = createSignal(initial?.payer || d?.payer || '')
@@ -82,6 +83,19 @@ export default function IncomeForm(props) {
   const [date, setDate] = createSignal(initial?.date || (d?.dateTouched ? d.date : todayISO()))
   const [description, setDescription] = createSignal(initial?.description || d?.description || '')
   const [notes, setNotes] = createSignal(initial?.notes || d?.notes || '')
+  // Whether anything said the kind and how it was received, as against their
+  // being what a new entry starts on; and what history filled in (see payerTyped).
+  const [kindChosen, setKindChosen] = createSignal(Boolean(d?.kind))
+  const [viaChosen, setViaChosen] = createSignal(Boolean(d?.receivedVia))
+  const chooseKind = (id) => {
+    setKindChosen(true)
+    setKind(id)
+  }
+  const chooseVia = (id) => {
+    setViaChosen(true)
+    setVia(id)
+  }
+  const [fromHistory, setFromHistory] = createSignal(catchUp?.filled ?? null)
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
   const [confirmingDelete, setConfirmingDelete] = createSignal(false)
@@ -143,8 +157,9 @@ export default function IncomeForm(props) {
   const typedData = () => ({
     amount: amount(),
     payer: payer(),
-    kind: kind(),
-    receivedVia: via(),
+    // On a card, only what something said, so history can still fill them.
+    kind: catchUp && !kindChosen() ? '' : kind(),
+    receivedVia: catchUp && !viaChosen() ? '' : via(),
     form: form(),
     date: date(),
     dateTouched: dateTouched(),
@@ -176,6 +191,8 @@ export default function IncomeForm(props) {
     setAmount('')
     setPayer('')
     setKind(DEFAULT_INCOME_KIND)
+    setKindChosen(false)
+    setViaChosen(false)
     setVia(lastReceivedVia() || '')
     setForm('')
     setDateTouched(false)
@@ -184,10 +201,43 @@ export default function IncomeForm(props) {
     setNotes('')
   }
 
+  function keepCard() {
+    saver.save({ data: typedData(), files: [] })
+    return saver.flush()
+  }
+
   function close() {
-    saver?.clear()
-    if (catchUp && !saving()) catchUp.onKeep?.(typedData(), [])
+    if (!catchUp) saver?.clear()
+    else if (!saving()) catchUp.onKeep(keepCard())
     props.onClose()
+  }
+
+  const notNow = () => {
+    if (!saving()) catchUp.onNotNow(keepCard())
+  }
+
+  // A payer logged before brings the kind and how it arrived (see ExpenseForm's
+  // vendorTyped).
+  function payerTyped(value) {
+    setPayer(value)
+    if (!catchUp?.fill) return
+    const found = catchUp.fill(value)
+    const before = fromHistory()
+    if (before && !found && similarity(value, before.name) >= 0.85) return
+    if (before?.values.kind === kind()) {
+      setKind(DEFAULT_INCOME_KIND)
+      setKindChosen(false)
+    }
+    if (before?.values.receivedVia === via()) {
+      setVia(blankVia)
+      setViaChosen(false)
+    }
+    const used = {}
+    if (found?.values.kind && !kindChosen()) chooseKind((used.kind = found.values.kind))
+    if (found?.values.receivedVia && !viaChosen()) {
+      chooseVia((used.receivedVia = found.values.receivedVia))
+    }
+    setFromHistory(Object.keys(used).length > 0 ? { name: found.name, values: used } : null)
   }
 
   // Date, payer or amount changed from how the entry was opened.
@@ -281,7 +331,7 @@ export default function IncomeForm(props) {
         ? `Saved — add the ${listInWords(missing)} whenever you like`
         : `Logged ${formatMoney(amount())} · ${payer()}`,
     )
-    setSaving(false)
+    if (!catchUp) setSaving(false)
     props.onLogged()
   }
 
@@ -366,16 +416,28 @@ export default function IncomeForm(props) {
           id="income-payer"
           type="text"
           placeholder="e.g. Acme Corp, or DoorDash"
+          list={catchUp?.names?.length ? 'income-payers' : undefined}
           value={payer()}
-          onInput={(e) => setPayer(e.target.value)}
+          onInput={(e) => payerTyped(e.target.value)}
         />
+        <Show when={catchUp?.names?.length}>
+          <datalist id="income-payers">
+            <For each={catchUp.names}>{(name) => <option value={name} />}</For>
+          </datalist>
+        </Show>
       </div>
+      <Show when={fromHistory()}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>{catchUp.fillNote(fromHistory())}</span>
+        </p>
+      </Show>
 
       <ChipGroup
         label="What kind of income?"
         options={INCOME_KINDS.map((k) => k.id)}
         value={kind()}
-        onChange={setKind}
+        onChange={chooseKind}
         hint={
           <InfoHint title="income on Schedule C" href="https://www.irs.gov/instructions/i1040sc">
             All income from your business counts, from every source: cash and tips as well as checks
@@ -398,7 +460,7 @@ export default function IncomeForm(props) {
         label="Received by"
         options={RECEIVED_VIA}
         value={via()}
-        onChange={setVia}
+        onChange={chooseVia}
         hint={
           <InfoHint
             title="how it reached you"
@@ -480,6 +542,7 @@ export default function IncomeForm(props) {
       </div>
 
       <SaveBar
+        secondary={catchUp && { label: 'Not now', onClick: notNow }}
         blocker={blocker()}
         later={later()}
         busy={saving()}
@@ -496,7 +559,7 @@ export default function IncomeForm(props) {
       />
 
       <Show when={catchUp}>
-        <CatchUpActions catchUp={catchUp} onLater={close} />
+        <CatchUpActions catchUp={catchUp} />
       </Show>
 
       <Show when={isEdit}>

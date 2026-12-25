@@ -523,7 +523,7 @@ If an entry has been attempted before, the app checks the Sheet for its Entry ID
 
 Most people start with a backlog: a box of receipts, photos on their phone, a card or bank statement, last year's mileage log. **Catch up** is how all of that comes in, and how you add anything a while after it happened. It's the line under the buttons on the home screen (or a row of its own while something is waiting).
 
-**How it works.** You choose a source. Bizlog turns what's in it into **cards** on a list kept on your device. You finish the cards one after another in the same forms as any other entry, so each has the same questions, receipts and checks. Nothing reaches your Sheet until you save a card, and the list survives closing the app, so a shoebox can be a week of ten-minute sittings.
+**How it works.** You choose a source. Bizlog turns what's in it into **cards** on a list kept on your device. You finish the cards one after another in the same forms as any other entry, so each has the same questions, receipts and checks. Nothing reaches your Sheet until you save a card, and both the list and what you've typed into a card survive closing the app, so a shoebox can be a week of ten-minute sittings.
 
 | Bring in…                        | How                                                          | The card then asks for…                                                       |
 | -------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -536,7 +536,7 @@ Catch up offers only what the business tracks (see [Use as much or as little as 
 
 ### Receipts and photos
 
-Pick as many as you like, or take a photo. Each becomes a card with its file attached. Photos are shrunk like any attachment. A file picked twice (or the same receipt from two places), or one already attached to an entry, is left out, and the message says how many and why. A file's own date is offered only when it's more than a day old (a camera shot of an old receipt is dated today, which says nothing), and the card says it's the file's, so you check it against the receipt.
+Pick as many as you like, or take a photo. Each becomes a card with its file attached, shown at the top of its form so you can read the amount, vendor and date off it as you type (tap it for full screen). Photos are shrunk like any attachment. A file picked twice (or the same receipt from two places), or one already attached to an entry, is left out, and the message says how many and why. A file's own date is offered only when it's more than a day old (a camera shot of an old receipt is dated today, which says nothing), and the card says it's the file's, so you check it against the receipt.
 
 ### A statement
 
@@ -562,7 +562,7 @@ A pattern isn't a record. The IRS asks for each use of the car, and a log put to
 
 ### Finishing cards
 
-**Save and next** logs the entry (offline, like any other) and opens the next card. When you've logged a vendor, payer or route before, its category, how you paid and its business purpose (or a trip's purpose and vehicle) are filled in from the latest entry, and the card says so. **Not now** (or ✕, or Back) keeps the card, with what you typed, on the list; **Remove** takes it off after saying exactly what that does and doesn't. The home screen says how many cards are left.
+**Save and next** logs the entry (offline, like any other) and opens the next card. When you've logged a vendor, payer or route before, its category, how you paid and its business purpose (or a trip's purpose and vehicle) are filled in from the latest entry, and the card says so. That happens when a card opens with a name, and as you type one (the name box suggests those you've used). **Not now**, beside Save, keeps the card and goes to the next; ✕ or Back keeps it and returns to the list. **Remove** takes it off after saying exactly what that does and doesn't. The home screen says how many cards are left.
 
 A card never starts with a guess at something that could be wrong: a statement line or a photo has no category until you choose one, and a card with no date can't be saved until you enter it.
 
@@ -893,7 +893,7 @@ src/
 │  ├─ FieldLabel.jsx        # Shared label+hint row for every field
 │  ├─ NoReceiptReason.jsx   # "I don't have a receipt" — the reason that clears a receipt flag
 │  ├─ DraftNotice.jsx       # "Picked up where you left off" on a restored form
-│  ├─ SaveBar.jsx           # A form's Save button, with why it can't be pressed or what can be filled in later
+│  ├─ SaveBar.jsx           # A form's Save button, with why it can't be pressed or what can be filled in later, and a second way on beside it
 │  ├─ LateNote.jsx          # The note under a new entry's date when it's far enough back to be added later
 │  ├─ DuplicateDialog.jsx   # "This looks like one you already logged": what it found, and the choice to save anyway
 │
@@ -901,6 +901,7 @@ src/
 │  ├─ AttachmentTray.jsx    # Staging area: sources, previews, drag-and-drop, existing-attachment tile
 │  ├─ AttachmentTile.jsx    # One recognisable file preview (picture, or a color-coded type tile)
 │  ├─ AttachmentViewer.jsx  # Full-size viewer: zoomable images and PDFs, text, open-in-app fallback
+│  ├─ LocalFilesViewer.jsx  # That viewer for files held on this device, read-only
 │  ├─ ExistingEvidence.jsx  # An edited entry's current attachments as previews
 │  ├─ EntryFiles.jsx        # The thumbnails and count under a home-screen entry
 │  ├─ EntryFilesViewer.jsx  # Opens those files in the full-size viewer, from the device or from Drive
@@ -920,7 +921,8 @@ src/
 │  ├─ RepeatTrip.jsx        # Repeat a trip: a drive made again and again, listed by date for you to tick
 │  ├─ ColumnPickers.jsx     # Choosing which column of a CSV holds what, for the two imports
 │  ├─ CatchUpBanner.jsx     # What a card says about where it came from and what was filled in
-│  ├─ CatchUpActions.jsx    # "Not now" and "Remove" under a card's Save button
+│  ├─ CatchUpActions.jsx    # "Remove from my list" at the end of a card's form
+│  ├─ CardReceipt.jsx       # A card's receipt at the top of its form, to read from while typing
 │
 │  # Businesses and Drive
 │  ├─ ModulePicker.jsx      # Which parts of Bizlog a business uses, as checkboxes
@@ -1010,6 +1012,7 @@ src/
 │  # Late entries and Catch up
 │  ├─ lateness.js           # How long after its date an entry was logged, and how that's put in words (pure, tested)
 │  ├─ catch-up.js           # Cards from files, statement lines, log rows and repeated drives; what's already logged; how a vendor or route was logged before (pure, tested)
+│  ├─ catch-up-cards.js     # Keeping a card as it's filled in (tested)
 │  ├─ catch-up-store.js     # The Catch up list kept on this device, and the lines left out (tested)
 │  ├─ statement-csv.js      # Reading a bank's CSV: delimiter, header, columns, dates, amounts, which sign is spending (pure, tested)
 │  ├─ trip-csv.js           # Reading a mileage log's CSV: columns, dates, distances, kilometres (pure, tested)

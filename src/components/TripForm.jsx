@@ -56,7 +56,7 @@ export default function TripForm(props) {
   const catchUp = props.catchUp
   const [draft, setDraft] = createSignal(isEdit || props.prefill ? null : (props.draft ?? null))
   const d = (props.prefill ?? draft())?.data
-  const saver = isEdit || catchUp ? null : createDraftSaver(props.business.id, 'trip')
+  const saver = isEdit ? null : (catchUp?.saver ?? createDraftSaver(props.business.id, 'trip'))
 
   // A date nobody picked is "today", so a draft from yesterday doesn't carry
   // yesterday's date (and rate) into a trip that is being logged now.
@@ -232,10 +232,19 @@ export default function TripForm(props) {
 
   // Closing is only ever reached once the person has chosen to throw away
   // what's in the form (or there's nothing in it): the draft goes too.
+  function keepCard() {
+    saver.save({ data: typedData(), files: files() })
+    return saver.flush()
+  }
+
   function close() {
-    saver?.clear()
-    if (catchUp && !saving()) catchUp.onKeep?.(typedData(), files())
+    if (!catchUp) saver?.clear()
+    else if (!saving()) catchUp.onKeep(keepCard())
     props.onClose()
+  }
+
+  const notNow = () => {
+    if (!saving()) catchUp.onNotNow(keepCard())
   }
 
   // Date, route or distance changed from how the entry was opened.
@@ -348,7 +357,7 @@ export default function TripForm(props) {
         ? `Saved — add the ${listInWords(missing)} whenever you like`
         : `Logged ${formatMiles(miles())} · ${formatMoney(amount())}`,
     )
-    setSaving(false)
+    if (!catchUp) setSaving(false)
     props.onLogged()
   }
 
@@ -658,6 +667,7 @@ export default function TripForm(props) {
       </div>
 
       <SaveBar
+        secondary={catchUp && { label: 'Not now', onClick: notNow }}
         blocker={blocker()}
         later={later()}
         busy={saving() || attachBusy()}
@@ -676,7 +686,7 @@ export default function TripForm(props) {
       />
 
       <Show when={catchUp}>
-        <CatchUpActions catchUp={catchUp} onLater={close} />
+        <CatchUpActions catchUp={catchUp} />
       </Show>
 
       <Show when={isEdit}>

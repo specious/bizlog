@@ -30,6 +30,7 @@ const {
   unmarkLeftOut,
   updateCard,
 } = await import('../src/lib/catch-up-store.js')
+const { createCardSaver } = await import('../src/lib/catch-up-cards.js')
 
 const card = (id, businessId, order, extra = {}) => ({
   id,
@@ -161,4 +162,60 @@ test('a row of a mileage log is remembered and queued like a statement line', as
   await removeCard('a', { leftOut: true })
   await removeCard('r', { leftOut: true }) // a repeated drive has no key to remember
   assert.deepEqual([...(await leftOutKeys('b1'))], ['k1'])
+})
+
+// --- keeping a card as it's filled in ---------------------------------------------------
+
+const typedInto = (amount, files = []) => ({ data: { amount }, files })
+
+test('looking at a card writes nothing; typing does', async () => {
+  await addCards([card('a', 'b1', 1)])
+  const saver = createCardSaver(await getCard('a'))
+  saver.save(typedInto(''))
+  await saver.flush()
+  assert.deepEqual((await getCard('a')).data, {})
+  saver.save(typedInto('5'))
+  await saver.flush()
+  assert.deepEqual((await getCard('a')).data, { amount: '5' })
+  // Back to how it opened is a change too, once something has been written.
+  saver.save(typedInto(''))
+  await saver.flush()
+  assert.deepEqual((await getCard('a')).data, { amount: '' })
+})
+
+test('it is written a moment after typing, without being asked', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  await addCards([card('a', 'b1', 1)])
+  const saver = createCardSaver(await getCard('a'))
+  saver.save(typedInto(''))
+  saver.save(typedInto('12'))
+  t.mock.timers.tick(400)
+  await saver.flush()
+  assert.deepEqual((await getCard('a')).data, { amount: '12' })
+})
+
+test('after clear nothing is written, so a removed card stays removed', async () => {
+  await addCards([card('a', 'b1', 1)])
+  const saver = createCardSaver(await getCard('a'))
+  saver.save(typedInto(''))
+  saver.save(typedInto('5'))
+  await saver.clear()
+  await removeCard('a')
+  saver.save(typedInto('6'))
+  await saver.flush()
+  assert.equal(await getCard('a'), undefined)
+})
+
+test('files that won’t fit don’t take what was typed with them, and it is said', async () => {
+  await addCards([card('a', 'b1', 1)])
+  const big = new File([new Uint8Array([1])], 'big.jpg')
+  globalThis.__failWrite = (key, value) => value.files?.length > 0
+  const errors = []
+  const saver = createCardSaver(await getCard('a'), { onError: (e) => errors.push(e.message) })
+  saver.save(typedInto(''))
+  saver.save(typedInto('5', [big]))
+  await saver.flush()
+  assert.deepEqual((await getCard('a')).data, { amount: '5' })
+  assert.deepEqual((await getCard('a')).files, [])
+  assert.deepEqual(errors, ['QuotaExceededError'])
 })

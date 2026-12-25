@@ -34,6 +34,7 @@ import { createDraftSaver } from '../lib/drafts.js'
 import { checkForDuplicates } from '../lib/known-entries.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
 import { reasonFrom, receiptRule, stateFrom } from '../lib/receipts.js'
+import { similarity } from '../lib/duplicates.js'
 import {
   MEAL_TYPES,
   MEAL_WITH_ASSOCIATE,
@@ -76,10 +77,12 @@ function rememberPaymentMethod(id) {
 // A third way in is Catch up (see CatchUp.jsx), which brings in old receipts and
 // statement lines one card at a time: `prefill` ({ data, files }, in the shape
 // of a draft) is what the card starts with, and `catchUp` its context. Such a
-// card keeps no draft of its own (the card is the draft), asks for a category
-// and a date rather than assuming them, doesn't repeat the late-entry note on
-// every card, and leaving it keeps what was typed on the list instead of
-// asking whether to throw it away.
+// card keeps no draft of its own (what's typed is kept on the card), asks for a
+// category and a date rather than assuming them, doesn't repeat the late-entry
+// note on every card, and leaving it keeps what was typed on the list instead of
+// asking whether to throw it away. Its receipt is shown at the top with the date
+// up beside what else is read off it, and a vendor logged before fills in the
+// rest.
 //
 export default function ExpenseForm(props) {
   // Editing either a row already in the Sheet (`entry`, from the Ledger or
@@ -99,7 +102,9 @@ export default function ExpenseForm(props) {
   const catchUp = props.catchUp
   const [draft, setDraft] = createSignal(isEdit || props.prefill ? null : (props.draft ?? null))
   const d = (props.prefill ?? draft())?.data
-  const saver = isEdit || catchUp ? null : createDraftSaver(props.business.id, 'expense')
+  const saver = isEdit ? null : (catchUp?.saver ?? createDraftSaver(props.business.id, 'expense'))
+  // A card that came with a receipt: the date is read off it with the rest.
+  const dateFirst = Boolean(catchUp && props.prefill?.files?.length)
 
   // What the chips of a blank form start on, to tell a choice from a default.
   const blankPayment = lastPaymentMethod() || 'card'
@@ -112,6 +117,15 @@ export default function ExpenseForm(props) {
   const [vendor, setVendor] = createSignal(initial?.vendor || d?.vendor || '')
   const [category, setCategory] = createSignal(initial?.category || d?.category || blankCategory)
   const [paymentMethod, setPaymentMethod] = createSignal(initialPaymentId)
+  // Whether the card's payment method was said by anything (the person, the
+  // statement, history), as against being what a new expense starts on.
+  const [paymentChosen, setPaymentChosen] = createSignal(Boolean(d?.paymentMethod))
+  const choosePayment = (id) => {
+    setPaymentChosen(true)
+    setPaymentMethod(id)
+  }
+  // What history filled in, and for which vendor (see vendorTyped).
+  const [fromHistory, setFromHistory] = createSignal(catchUp?.filled ?? null)
   // A date nobody picked is "today", so a draft from yesterday doesn't carry
   // yesterday's date into an entry that is being logged now.
   const [dateTouched, setDateTouched] = createSignal(Boolean(d?.dateTouched))
@@ -267,7 +281,9 @@ export default function ExpenseForm(props) {
       amount: amount(),
       vendor: vendor(),
       category: category(),
-      paymentMethod: paymentMethod(),
+      // On a card, only one that something said, so that history and a matched
+      // statement line can still fill it next time.
+      paymentMethod: catchUp && !paymentChosen() ? '' : paymentMethod(),
       date: date(),
       dateTouched: dateTouched(),
       description: description(),
@@ -310,6 +326,7 @@ export default function ExpenseForm(props) {
     setAmount('')
     setVendor('')
     setCategory(EXPENSE_CATEGORIES[0])
+    setPaymentChosen(false)
     setPaymentMethod(lastPaymentMethod() || 'card')
     setDateTouched(false)
     setDate(todayISO())
@@ -327,17 +344,51 @@ export default function ExpenseForm(props) {
     setTrayKey((k) => k + 1)
   }
 
+  // A Catch up card keeps what was typed (see CatchUp.jsx): it was never going to
+  // be thrown away by leaving. Resolves once it's written.
+  function keepCard() {
+    saver.save(snapshot())
+    return saver.flush()
+  }
+
   // Closing is only ever reached once the person has chosen to throw away
   // what's in the form (or there's nothing in it): the draft goes too.
   function close() {
-    saver?.clear()
-    // A Catch up card keeps what was typed (see CatchUp.jsx); it was never
-    // going to be thrown away by leaving.
-    if (catchUp && !saving()) {
-      const { data, files: kept } = snapshot()
-      catchUp.onKeep?.(data, kept)
-    }
+    if (!catchUp) saver?.clear()
+    else if (!saving()) catchUp.onKeep(keepCard())
     props.onClose()
+  }
+
+  const notNow = () => {
+    if (!saving()) catchUp.onNotNow(keepCard())
+  }
+
+  // A vendor logged before brings its category, payment method and purpose, into
+  // whatever is still empty. They're taken back if the name turns out to be
+  // someone else's, unless they've been changed since.
+  function vendorTyped(value) {
+    setVendor(value)
+    if (!catchUp?.fill) return
+    const found = catchUp.fill(value)
+    const before = fromHistory()
+    if (before && !found && similarity(value, before.name) >= 0.85) return
+    if (before?.values.category === category()) setCategory(blankCategory)
+    if (before?.values.description === description()) setDescription('')
+    if (before?.values.paymentMethod === paymentMethod()) {
+      setPaymentMethod(blankPayment)
+      setPaymentChosen(false)
+    }
+    const used = {}
+    if (found?.values.category && category() === '') {
+      setCategory((used.category = found.values.category))
+    }
+    if (found?.values.paymentMethod && !paymentChosen()) {
+      choosePayment((used.paymentMethod = found.values.paymentMethod))
+    }
+    if (found?.values.description && description().trim() === '') {
+      setDescription((used.description = found.values.description))
+    }
+    setFromHistory(Object.keys(used).length > 0 ? { name: found.name, values: used } : null)
   }
 
   // Date, vendor or amount changed from how the entry was opened — the only
@@ -451,7 +502,9 @@ export default function ExpenseForm(props) {
         ? `Saved — add the ${listInWords(missing)} whenever you like`
         : `Logged ${formatMoney(amount())} · ${vendor()}`,
     )
-    setSaving(false)
+    // A card stays held until the next one replaces it, so a second tap can't
+    // log it twice.
+    if (!catchUp) setSaving(false)
     props.onLogged()
   }
 
@@ -490,6 +543,41 @@ export default function ExpenseForm(props) {
     props.onDeleted({ queued })
   }
 
+  // Drawn in one of two places: with the amount and vendor on a card that came
+  // with a receipt, further down otherwise.
+  const dateField = () => (
+    <>
+      <div class="field">
+        <FieldLabel
+          for="expense-date"
+          hint={
+            <InfoHint title="the date" href="https://www.irs.gov/publications/p463">
+              The day the expense happened. When you logged it is stamped separately, because the
+              IRS wants records made at or near the time, not reconstructed later.
+            </InfoHint>
+          }
+        >
+          Date
+        </FieldLabel>
+        <input
+          id="expense-date"
+          type="date"
+          value={date()}
+          onInput={(e) => {
+            setDateTouched(true)
+            setDate(e.target.value)
+          }}
+        />
+      </div>
+      <Show when={date() === ''}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>Enter the date to save this.</span>
+        </p>
+      </Show>
+    </>
+  )
+
   return (
     <Sheet
       title={
@@ -511,6 +599,7 @@ export default function ExpenseForm(props) {
       </Show>
       <Show when={catchUp}>
         <CatchUpBanner catchUp={catchUp} />
+        <catchUp.Receipt files={files()} />
       </Show>
       <NumberField
         id="expense-amount"
@@ -521,7 +610,7 @@ export default function ExpenseForm(props) {
         placeholder="0.00"
         value={amount()}
         onInput={setAmount}
-        autofocus={!isEdit && !d?.amount}
+        autofocus={!isEdit && !d?.amount && !dateFirst}
         hint={
           <InfoHint
             title="what to enter as the amount"
@@ -550,10 +639,23 @@ export default function ExpenseForm(props) {
           id="expense-vendor"
           type="text"
           placeholder="e.g. office supply store, or a private seller"
+          list={catchUp?.names?.length ? 'expense-vendors' : undefined}
           value={vendor()}
-          onInput={(e) => setVendor(e.target.value)}
+          onInput={(e) => vendorTyped(e.target.value)}
         />
+        <Show when={catchUp?.names?.length}>
+          <datalist id="expense-vendors">
+            <For each={catchUp.names}>{(name) => <option value={name} />}</For>
+          </datalist>
+        </Show>
       </div>
+      <Show when={fromHistory()}>
+        <p class="form-note" role="note">
+          <Icon name="info" />
+          <span>{catchUp.fillNote(fromHistory())}</span>
+        </p>
+      </Show>
+      <Show when={dateFirst}>{dateField()}</Show>
 
       <ChipGroup
         label="Category"
@@ -726,7 +828,7 @@ export default function ExpenseForm(props) {
         label="Paid with"
         options={PAYMENT_METHODS}
         value={paymentMethod()}
-        onChange={setPaymentMethod}
+        onChange={choosePayment}
         fill
         hint={
           <InfoHint
@@ -741,34 +843,7 @@ export default function ExpenseForm(props) {
         }
       />
 
-      <div class="field">
-        <FieldLabel
-          for="expense-date"
-          hint={
-            <InfoHint title="the date" href="https://www.irs.gov/publications/p463">
-              The day the expense happened. When you logged it is stamped separately, because the
-              IRS wants records made at or near the time, not reconstructed later.
-            </InfoHint>
-          }
-        >
-          Date
-        </FieldLabel>
-        <input
-          id="expense-date"
-          type="date"
-          value={date()}
-          onInput={(e) => {
-            setDateTouched(true)
-            setDate(e.target.value)
-          }}
-        />
-      </div>
-      <Show when={date() === ''}>
-        <p class="form-note" role="note">
-          <Icon name="info" />
-          <span>Enter the date to save this.</span>
-        </p>
-      </Show>
+      <Show when={!dateFirst}>{dateField()}</Show>
       <Show when={!initial && !catchUp}>
         <LateNote date={date()} evidence="a receipt, a card statement or an order confirmation" />
       </Show>
@@ -877,6 +952,7 @@ export default function ExpenseForm(props) {
       </Show>
 
       <SaveBar
+        secondary={catchUp && { label: 'Not now', onClick: notNow }}
         blocker={blocker()}
         later={later()}
         busy={saving() || attachBusy()}
@@ -895,18 +971,7 @@ export default function ExpenseForm(props) {
       />
 
       <Show when={catchUp}>
-        <CatchUpActions catchUp={catchUp} onLater={close} />
-      </Show>
-
-      <Show when={isEdit}>
-        <button
-          class="btn btn-danger-outline btn-block"
-          type="button"
-          disabled={deleting()}
-          onClick={() => setConfirmingDelete(true)}
-        >
-          {deleting() ? 'Deleting…' : 'Delete entry'}
-        </button>
+        <CatchUpActions catchUp={catchUp} />
       </Show>
 
       <Show when={duplicates()}>

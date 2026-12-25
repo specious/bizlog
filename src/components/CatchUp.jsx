@@ -11,14 +11,13 @@ import Sheet from './Sheet.jsx'
 import Icon from './Icon.jsx'
 import { activeBusiness, showToast } from '../lib/store.js'
 import { catchUpWords, enabledModules } from '../lib/modules.js'
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from '../lib/categories.js'
-import { INCOME_KINDS } from '../lib/income.js'
 import { makeId } from '../lib/id.js'
 import { compressImage } from '../lib/image.js'
 import { canShowAsImage, formatBytes, MAX_FILE_BYTES } from '../lib/attachments.js'
 import { findDuplicateFiles } from '../lib/duplicates.js'
 import { knownEntries } from '../lib/known-entries.js'
 import { formatDateShort, formatMiles, formatMoney } from '../lib/format.js'
+import CardReceipt from './CardReceipt.jsx'
 import { MAX_STATEMENT_BYTES } from '../lib/statement-csv.js'
 import {
   cardFromFile,
@@ -28,11 +27,13 @@ import {
   cardTitle,
   describeIntake,
   describeOrigin,
+  historyFill,
+  historyNote,
   isReceiptFile,
   isStatementFile,
+  knownNames,
   nextCard,
   suggestForTrip,
-  suggestFromHistory,
 } from '../lib/catch-up.js'
 import {
   addCards,
@@ -45,8 +46,8 @@ import {
   refreshCatchUpCount,
   removeCard,
   unmarkLeftOut,
-  updateCard,
 } from '../lib/catch-up-store.js'
+import { createCardSaver } from '../lib/catch-up-cards.js'
 
 const touchFirst = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
 
@@ -441,46 +442,17 @@ export default function CatchUp(props) {
   // --- finishing cards ----------------------------------------------------------------------
 
   // The history of a vendor fills in what the person has already said about it,
-  // never over what's on the card.
+  // never over what's on the card. `filled` is what it put there.
   function withHistory(card, known) {
     const data = { ...card.data }
     if (card.kind === 'mileage') return withTripHistory(card, data, known)
-    const name = card.kind === 'income' ? data.payer : data.vendor
-    const found = name ? suggestFromHistory(name, card.kind, known) : null
-    const notes = []
-    if (!found) return { data, notes }
-    const used = []
-    if (card.kind === 'income') {
-      if (!data.kind && INCOME_KINDS.some((k) => k.id === found.kind)) {
-        data.kind = found.kind
-        used.push('kind')
-      }
-      if (!data.receivedVia && found.receivedVia) {
-        data.receivedVia = found.receivedVia
-        used.push('how it was received')
-      }
-    } else {
-      if (!data.category && EXPENSE_CATEGORIES.includes(found.category)) {
-        data.category = found.category
-        used.push('category')
-      }
-      const method = PAYMENT_METHODS.find((m) => m.label === found.paymentMethod)
-      if (!card.data.paymentMethod && method) {
-        data.paymentMethod = method.id
-        used.push('how you paid')
-      }
-      if (!data.description && found.description) {
-        data.description = found.description
-        used.push('business purpose')
-      }
+    const found = historyFill(card.kind === 'income' ? data.payer : data.vendor, card.kind, known)
+    const used = {}
+    for (const [key, value] of Object.entries(found?.values ?? {})) {
+      if (!data[key]) data[key] = used[key] = value
     }
-    if (used.length > 0) {
-      const name = card.kind === 'income' ? found.entry.fields.payer : found.entry.fields.vendor
-      notes.push(
-        `Filled in from your earlier entry for ${name}: ${used.join(', ')}. Change anything that’s different this time.`,
-      )
-    }
-    return { data, notes }
+    const filled = Object.keys(used).length > 0 ? { name: found.name, values: used } : null
+    return { data, notes: [], filled }
   }
 
   // A route driven before is logged the way it was last time: what it was for, and in
@@ -518,8 +490,12 @@ export default function CatchUp(props) {
     } catch {
       // No history to draw on.
     }
-    const { data, notes } = withHistory(card, known)
+    const { data, notes, filled } = withHistory(card, known)
     const remaining = count()
+    const saver = createCardSaver(card, {
+      onError: (err) => showToast(`Couldn’t keep what you entered: ${err.message}`, 'error'),
+    })
+    const money = card.kind !== 'mileage'
     setOpen({
       card,
       prefill: { data, files: card.files ?? [] },
@@ -534,13 +510,20 @@ export default function CatchUp(props) {
             : card.origin.type === 'trips'
               ? 'The row is remembered as left out, so importing this log again won’t ask about it.'
               : '',
+        saver,
+        filled,
+        // Handed to the forms rather than imported by them: they're loaded with
+        // the app, and these are only needed here.
+        Receipt: CardReceipt,
+        fillNote: historyNote,
+        names: money ? knownNames(card.kind, known) : [],
+        fill: money ? (name) => historyFill(name, card.kind, known, { exact: true }) : null,
         // What was typed stays with the card. Not waited for: leaving shouldn't
-        // hang on it, and a failure is said.
-        onKeep: (typed, files) =>
-          updateCard(card.id, { data: typed, files })
-            .then(refresh)
-            .catch((err) => showToast(`Couldn’t keep what you entered: ${err.message}`, 'error')),
+        // hang on it.
+        onKeep: (written) => written.then(refresh),
+        onNotNow: (written) => notNow(card, written),
         onRemove: async () => {
+          await saver.clear()
           const removed = await removeCard(card.id, { leftOut: true })
           await goOn(removed?.order ?? card.order)
         },
@@ -548,13 +531,28 @@ export default function CatchUp(props) {
     })
   }
 
-  // After a card is done with, on to the next, or back to the list.
-  async function goOn(afterOrder) {
+  // --- moving through the list --------------------------------------------------
+
+  // After a card is done with (or passed over: `skipping`), on to the next, or
+  // back to the list.
+  async function goOn(afterOrder, skipping) {
     const list = await refresh()
     const next = nextCard(list, afterOrder)
-    if (next) return openCard(next.id)
+    if (next && next.id !== skipping) return openCard(next.id)
     setOpen(null)
-    showToast('All caught up — nothing left on your list')
+    if (!next) showToast('All caught up — nothing left on your list')
+  }
+
+  let moving = false
+  async function notNow(card, written) {
+    if (moving) return
+    moving = true
+    try {
+      await written
+      await goOn(card.order, card.id)
+    } finally {
+      moving = false
+    }
   }
 
   async function logged(card) {
