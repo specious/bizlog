@@ -32,15 +32,13 @@ import {
   cardTitle,
   describeIntake,
   describeOrigin,
-  historyFill,
-  historyNote,
   isReceiptFile,
   isStatementFile,
-  knownNames,
   nextCard,
   suggestForTrip,
   takenHere,
 } from '../lib/catch-up.js'
+import { historyFill } from '../lib/vendor-history.js'
 import {
   addCards,
   clearCards,
@@ -533,7 +531,6 @@ export default function CatchUp(props) {
       : canTakeReceipt(card)
         ? others.filter(isReceiptCard)
         : []
-    const money = card.kind !== 'mileage'
     setOpen({
       card,
       prefill: { data, files: card.files ?? [] },
@@ -557,10 +554,8 @@ export default function CatchUp(props) {
         Receipt: CardReceipt,
         Pairing: PairPicker,
         Match: MatchDialog,
-        fillNote: historyNote,
         withLine,
-        names: money ? knownNames(card.kind, known) : [],
-        fill: money ? (name) => historyFill(name, card.kind, known, { exact: true }) : null,
+        known,
         pair:
           candidates.length > 0
             ? {

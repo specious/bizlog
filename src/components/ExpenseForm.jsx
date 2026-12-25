@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
 import ConfirmDelete from './ConfirmDelete.jsx'
 import ChipGroup from './ChipGroup.jsx'
@@ -31,7 +31,8 @@ import { updateLedgerEntry, deleteLedgerEntry } from '../lib/ledger.js'
 import { online, showToast, state } from '../lib/store.js'
 import { shortId } from '../lib/id.js'
 import { createDraftSaver } from '../lib/drafts.js'
-import { checkForDuplicates } from '../lib/known-entries.js'
+import { checkForDuplicates, knownEntries } from '../lib/known-entries.js'
+import { historyLookup, historyNote, knownNames } from '../lib/vendor-history.js'
 import { queueDelete, queueUpdate } from '../lib/pending-edits.js'
 import { reasonFrom, receiptRule, stateFrom } from '../lib/receipts.js'
 import { similarity } from '../lib/duplicates.js'
@@ -74,6 +75,11 @@ function rememberPaymentMethod(id) {
 // component either way, so editing something never feels like a
 // different, lesser-supported app bolted onto the side of the real one.
 //
+// A vendor logged before brings its category and how it was paid into a new
+// entry, over where the chips start and never over a choice. Its business
+// purpose is offered with a tap rather than filled in: that's this purchase's
+// own record.
+//
 // A third way in is Catch up (see CatchUp.jsx), which brings in old receipts and
 // statement lines one card at a time: `prefill` ({ data, files }, in the shape
 // of a draft) is what the card starts with, and `catchUp` its context. Such a
@@ -81,7 +87,8 @@ function rememberPaymentMethod(id) {
 // category and a date rather than assuming them, doesn't repeat the late-entry
 // note on every card, and leaving it keeps what was typed on the list instead of
 // asking whether to throw it away. Its receipt is shown at the top with the date
-// up beside what else is read off it, a vendor logged before fills in the rest,
+// up beside what else is read off it, a vendor logged before fills in the
+// purpose too,
 // and saving asks first when it looks like something on the statement or already
 // logged (see pairing.js).
 //
@@ -118,15 +125,31 @@ export default function ExpenseForm(props) {
   const [vendor, setVendor] = createSignal(initial?.vendor || d?.vendor || '')
   const [category, setCategory] = createSignal(initial?.category || d?.category || blankCategory)
   const [paymentMethod, setPaymentMethod] = createSignal(initialPaymentId)
-  // Whether the card's payment method was said by anything (the person, the
-  // statement, history), as against being what a new expense starts on.
-  const [paymentChosen, setPaymentChosen] = createSignal(Boolean(d?.paymentMethod))
+  // Whether the category and how it was paid were said by the person (or, for
+  // payment, by a statement), as against being where a new expense starts or
+  // what history put there. A kept form from before these were noted counts
+  // whatever it holds as said.
+  const saidBefore = (key) =>
+    d?.[`${key === 'category' ? key : 'payment'}Chosen`] ??
+    (Boolean(d?.[key]) && catchUp?.filled?.values[key] !== d[key])
+  const [categoryChosen, setCategoryChosen] = createSignal(saidBefore('category'))
+  const [paymentChosen, setPaymentChosen] = createSignal(saidBefore('paymentMethod'))
+  const chooseCategory = (name) => {
+    setCategoryChosen(true)
+    setCategory(name)
+  }
   const choosePayment = (id) => {
     setPaymentChosen(true)
     setPaymentMethod(id)
   }
   // What history filled in, and for which vendor (see vendorTyped).
-  const [fromHistory, setFromHistory] = createSignal(catchUp?.filled ?? null)
+  const [fromHistory, setFromHistory] = createSignal(catchUp?.filled ?? d?.history ?? null)
+  // The entries to learn from and suggest vendors from: a card brings them, a new
+  // entry reads them as it opens, and an edit has no use for them.
+  const [known, setKnown] = createSignal(catchUp?.known ?? [])
+  const lookUp = createMemo(() => historyLookup('expense', known()))
+  const vendorNames = createMemo(() => knownNames('expense', known()))
+  let vendorWasTyped = false
   // What a save turned up that this looks like, the answer given (for one
   // amount and date), and the statement line it takes in.
   const [match, setMatch] = createSignal(null)
@@ -288,9 +311,12 @@ export default function ExpenseForm(props) {
       amount: amount(),
       vendor: vendor(),
       category: category(),
+      categoryChosen: categoryChosen(),
       // On a card, only one that something said, so that history and a matched
       // statement line can still fill it next time.
       paymentMethod: catchUp && !paymentChosen() ? '' : paymentMethod(),
+      paymentChosen: paymentChosen(),
+      history: fromHistory(),
       date: date(),
       dateTouched: dateTouched(),
       description: description(),
@@ -333,6 +359,8 @@ export default function ExpenseForm(props) {
     setAmount('')
     setVendor('')
     setCategory(EXPENSE_CATEGORIES[0])
+    setCategoryChosen(false)
+    setFromHistory(null)
     setPaymentChosen(false)
     setPaymentMethod(lastPaymentMethod() || 'card')
     setDateTouched(false)
@@ -383,33 +411,42 @@ export default function ExpenseForm(props) {
     await catchUp.onSeparate()
   }
 
-  // A vendor logged before brings its category, payment method and purpose, into
-  // whatever is still empty. They're taken back if the name turns out to be
-  // someone else's, unless they've been changed since.
+  // A vendor logged before brings its category and how it was paid, unless those
+  // have been chosen; a card gets the purpose too, if it has none. They're taken
+  // back if the name turns out to be someone else's.
   function vendorTyped(value) {
     setVendor(value)
-    if (!catchUp?.fill) return
-    const found = catchUp.fill(value)
+    vendorWasTyped = true
+    if (isEdit) return
+    const found = lookUp()(value)
     const before = fromHistory()
     if (before && !found && similarity(value, before.name) >= 0.85) return
-    if (before?.values.category === category()) setCategory(blankCategory)
+    if (before?.values.category && !categoryChosen()) setCategory(blankCategory)
+    if (before?.values.paymentMethod && !paymentChosen()) setPaymentMethod(blankPayment)
     if (before?.values.description === description()) setDescription('')
-    if (before?.values.paymentMethod === paymentMethod()) {
-      setPaymentMethod(blankPayment)
-      setPaymentChosen(false)
-    }
     const used = {}
-    if (found?.values.category && category() === '') {
-      setCategory((used.category = found.values.category))
-    }
-    if (found?.values.paymentMethod && !paymentChosen()) {
-      choosePayment((used.paymentMethod = found.values.paymentMethod))
-    }
-    if (found?.values.description && description().trim() === '') {
-      setDescription((used.description = found.values.description))
-    }
+    const { category: was, paymentMethod: paid, description: why } = found?.values ?? {}
+    if (was && !categoryChosen()) setCategory((used.category = was))
+    if (paid && !paymentChosen()) setPaymentMethod((used.paymentMethod = paid))
+    if (why && catchUp && description().trim() === '') setDescription((used.description = why))
     setFromHistory(Object.keys(used).length > 0 ? { name: found.name, values: used } : null)
   }
+
+  // Last time's purpose, on a new entry that has none: offered, not filled in.
+  const purposeBefore = () =>
+    !catchUp && description().trim() === '' ? lookUp()(vendor())?.values.description : null
+
+  onMount(() => {
+    if (isEdit || catchUp) return
+    knownEntries(props.business)
+      .then((entries) => {
+        setKnown(entries)
+        // A name typed before they were read is filled in now.
+        if (vendorWasTyped) vendorTyped(vendor())
+      })
+      // Without them there are no suggestions, and nothing else changes.
+      .catch((err) => console.warn('Couldn’t read earlier entries', err))
+  })
 
   // Date, vendor or amount changed from how the entry was opened — the only
   // edits that could make it a double of something else.
@@ -717,20 +754,20 @@ export default function ExpenseForm(props) {
           id="expense-vendor"
           type="text"
           placeholder="e.g. office supply store, or a private seller"
-          list={catchUp?.names?.length ? 'expense-vendors' : undefined}
+          list={vendorNames().length > 0 && !isEdit ? 'expense-vendors' : undefined}
           value={vendor()}
           onInput={(e) => vendorTyped(e.target.value)}
         />
-        <Show when={catchUp?.names?.length}>
+        <Show when={vendorNames().length > 0 && !isEdit}>
           <datalist id="expense-vendors">
-            <For each={catchUp.names}>{(name) => <option value={name} />}</For>
+            <For each={vendorNames()}>{(name) => <option value={name} />}</For>
           </datalist>
         </Show>
       </div>
       <Show when={fromHistory()}>
         <p class="form-note" role="note">
           <Icon name="info" />
-          <span>{catchUp.fillNote(fromHistory())}</span>
+          <span>{historyNote(fromHistory())}</span>
         </p>
       </Show>
       <Show when={dateFirst}>{dateField()}</Show>
@@ -739,7 +776,7 @@ export default function ExpenseForm(props) {
         label="Category"
         options={compact() ? PHONE_CATEGORY_ORDER : EXPENSE_CATEGORIES}
         value={category()}
-        onChange={setCategory}
+        onChange={chooseCategory}
         fill
         hint={
           <InfoHint title="expense categories" href="https://www.irs.gov/instructions/i1040sc">
@@ -946,6 +983,15 @@ export default function ExpenseForm(props) {
           onInput={(e) => setDescription(e.target.value)}
         />
       </div>
+      <Show when={purposeBefore()}>
+        <button
+          type="button"
+          class="text-btn purpose-before"
+          onClick={() => setDescription(purposeBefore())}
+        >
+          Same as last time: “{purposeBefore()}”
+        </button>
+      </Show>
       <Show when={catchUp && description().trim() === ''}>
         <p class="form-note" role="note">
           <Icon name="info" />

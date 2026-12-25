@@ -430,6 +430,7 @@ Bizlog only renames what it named. If you've already renamed the folder or the S
 From the home screen, tap **Add expense**, **Add mileage trip** or **Add income** at the bottom (only what the business tracks is offered). All three forms are built to be filled out one-handed in a few seconds, and each field has an **ⓘ** that explains what the IRS asks and why, with a link to the source:
 
 - **Expense**: amount (numeric keypad opens automatically), vendor or payee, a category chip, how you paid, and optional attachments (see below). Works fine for a Home Depot receipt, an online order, or a cash purchase from someone on Facebook Marketplace — for the last one, a screenshot of the listing or chat is good enough evidence. The categories follow Schedule C and include the ones gig workers lean on: **Commissions & fees** (what a delivery or rideshare platform keeps), **Parking & tolls**, **Phone & internet**.
+  Type a vendor you've logged before and its category and how you paid are filled in from the latest entry, with a note saying so; anything you've picked yourself stays. Last time's business purpose is offered under its box, to take with a tap. It isn't filled in for you, because the purpose is this purchase's own record.
 - **Mileage trip**: miles, from/to, and a business purpose. The $/mile rate fills in automatically based on the date (see [mileage-rate.js](src/lib/mileage-rate.js), kept current by a [weekly check against the IRS](#customizing)) and is editable if you need to override it. If the table doesn't have the IRS's rate for that year yet, the form says so instead of presenting a guess as the IRS's number. A collapsed **Odometer and vehicle** section takes optional start and end readings (the miles fill in from them, and a mismatch is pointed out) and a vehicle name if you use more than one car. A round trip or a whole delivery shift can be one entry; say what it was in the purpose.
 
 ### Save what you have, finish later
@@ -1025,7 +1026,8 @@ src/
 │
 │  # Late entries and Catch up
 │  ├─ lateness.js           # How long after its date an entry was logged, and how that's put in words (pure, tested)
-│  ├─ catch-up.js           # Cards from files, statement lines, log rows and repeated drives; what's already logged; how a vendor or route was logged before (pure, tested)
+│  ├─ catch-up.js           # Cards from files, statement lines, log rows and repeated drives; what's already logged; how a route was driven before (pure, tested)
+│  ├─ vendor-history.js     # How a vendor or payer was logged before: filling it in, and the names to suggest (pure, tested)
 │  ├─ catch-up-store.js     # The Catch up list kept on this device, each card kept as it's filled in, and the lines logged or left out (tested)
 │  ├─ catch-up-cards.js     # Keeping a card as it's filled in, and making a receipt's and a line's one, or two again (tested)
 │  ├─ pairing.js            # A receipt and its statement line made one card (and separated), and what a receipt looks like it belongs to (pure, tested)

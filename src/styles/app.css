@@ -4831,6 +4831,15 @@ button.att-preview:not(:disabled):active .att-tile {
   align-self: center;
 }
 
+/* Last time's purpose, offered under the box (see ExpenseForm.jsx). */
+.purpose-before {
+  align-self: flex-start;
+  margin-top: -12px;
+  text-align: left;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
 .catchup-separate {
   align-self: flex-start;
 }
@@ -5681,6 +5690,13 @@ button.att-preview:not(:disabled):active .att-tile {
     flex: auto;
     justify-content: center;
     padding-inline: 8px;
+  }
+
+  /* A line of text that's tapped gets room around it. */
+  .purpose-before,
+  .catchup-separate,
+  .card-receipt-open {
+    padding-block: 9px;
   }
 
   /* The ⓘ stays small to look at and gets a full-size target. */

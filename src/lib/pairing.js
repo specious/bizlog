@@ -74,8 +74,11 @@ export function pairCards(receiptCard, lineCard, { order }) {
 //
 export function separateCards(merged) {
   const { receipt: taken, ...rest } = merged
+  // Compared as written: some values are objects, stored and read back.
   const since = Object.fromEntries(
-    Object.entries(merged.data).filter(([key, value]) => value !== taken.paired[key]),
+    Object.entries(merged.data).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(taken.paired[key]),
+    ),
   )
   const receipts = taken.card.files ?? []
   return {

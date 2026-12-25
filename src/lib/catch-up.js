@@ -2,8 +2,6 @@ import { daysAfter, localDateOf } from './lateness.js'
 import { daysBetween, normalizeText, similarity } from './duplicates.js'
 import { kindOf } from './attachments.js'
 import { vendorFromDescription } from './statement-csv.js'
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from './categories.js'
-import { INCOME_KINDS } from './income.js'
 
 //
 // Catching up: bringing in what wasn't logged at the time (a box of receipts,
@@ -387,94 +385,6 @@ export function cardTitle(card) {
     return card.origin.label || card.origin.name || 'Trip'
   }
   return d.vendor || card.origin.name || 'Expense'
-}
-
-// --- remembering how something was logged before ------------------------------------------
-
-//
-// How the same vendor (or payer) was last logged: its category, how it was paid,
-// and its business purpose — or for income its kind and how it was received.
-// From the most recently logged of the entries `known` (see known-entries.js) whose
-// name is much like `name`. Null when nothing is, or when what it has is empty.
-//
-export function suggestFromHistory(name, kind, known) {
-  const type = kind === 'income' ? 'income' : 'expense'
-  const matches = known
-    .filter((e) => e.type === type && similarity(name, nameOf(e)) >= MATCH)
-    .sort(
-      (a, b) =>
-        String(b.loggedAt ?? '').localeCompare(String(a.loggedAt ?? '')) ||
-        String(b.fields.date).localeCompare(String(a.fields.date)),
-    )
-  const entry = matches[0]
-  if (!entry) return null
-  const pick =
-    type === 'income'
-      ? { kind: entry.fields.kind, receivedVia: entry.fields.receivedVia }
-      : {
-          category: entry.fields.category,
-          paymentMethod: entry.fields.paymentMethod,
-          description: entry.fields.description,
-        }
-  const filled = Object.fromEntries(Object.entries(pick).filter(([, v]) => v))
-  return Object.keys(filled).length === 0 ? null : { entry, ...filled }
-}
-
-//
-// What history would put in a card's form for `name`: { name, values }, with the
-// form's own field names (a payment method by its id), or null. `exact` asks
-// for the same name (case, punctuation and store numbers aside) rather than one
-// much like it — for filling in while the person types, where a near match
-// would change things under them.
-//
-export function historyFill(name, kind, known, { exact = false } = {}) {
-  const same = normalizeText(name)
-  const pool = exact ? known.filter((e) => normalizeText(nameOf(e)) === same) : known
-  const found = suggestFromHistory(name, kind, pool)
-  if (!found) return null
-  const values = {}
-  if (kind === 'income') {
-    if (INCOME_KINDS.some((k) => k.id === found.kind)) values.kind = found.kind
-    if (found.receivedVia) values.receivedVia = found.receivedVia
-  } else {
-    if (EXPENSE_CATEGORIES.includes(found.category)) values.category = found.category
-    const method = PAYMENT_METHODS.find((m) => m.label === found.paymentMethod)
-    if (method) values.paymentMethod = method.id
-    if (found.description) values.description = found.description
-  }
-  if (Object.keys(values).length === 0) return null
-  return { name: nameOf(found.entry), values }
-}
-
-const FILLED_WORDS = {
-  category: 'category',
-  paymentMethod: 'how you paid',
-  description: 'business purpose',
-  kind: 'kind',
-  receivedVia: 'how it was received',
-}
-
-// Says what history filled in, so it's known not to have been typed. `filled`
-// is { name, values }, as from historyFill.
-export const historyNote = ({ name, values }) =>
-  `Filled in from your earlier entry for ${name}: ${Object.keys(values)
-    .map((key) => FILLED_WORDS[key])
-    .join(', ')}. Change anything that’s different this time.`
-
-// The vendors (or payers) logged before, each once, the latest first — what the
-// name box suggests.
-export function knownNames(kind, known) {
-  const type = kind === 'income' ? 'income' : 'expense'
-  const latest = known
-    .filter((e) => e.type === type)
-    .sort((a, b) => String(b.loggedAt ?? '').localeCompare(String(a.loggedAt ?? '')))
-  const names = new Map()
-  for (const entry of latest) {
-    const name = String(nameOf(entry) ?? '').trim()
-    const key = normalizeText(name)
-    if (key && !names.has(key)) names.set(key, name)
-  }
-  return [...names.values()]
 }
 
 //

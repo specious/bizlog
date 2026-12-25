@@ -30,6 +30,7 @@ import {
   kindOf,
 } from '../lib/income.js'
 import { similarity } from '../lib/duplicates.js'
+import { historyLookup, historyNote, knownNames } from '../lib/vendor-history.js'
 
 const LAST_VIA_KEY = 'bizlog.lastReceivedVia'
 
@@ -96,6 +97,9 @@ export default function IncomeForm(props) {
     setVia(id)
   }
   const [fromHistory, setFromHistory] = createSignal(catchUp?.filled ?? null)
+  // A card suggests the payers logged before and fills in from them.
+  const lookUp = catchUp && historyLookup('income', catchUp.known)
+  const payerNames = catchUp ? knownNames('income', catchUp.known) : []
   const [saving, setSaving] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
   const [confirmingDelete, setConfirmingDelete] = createSignal(false)
@@ -220,8 +224,8 @@ export default function IncomeForm(props) {
   // vendorTyped).
   function payerTyped(value) {
     setPayer(value)
-    if (!catchUp?.fill) return
-    const found = catchUp.fill(value)
+    if (!lookUp) return
+    const found = lookUp(value)
     const before = fromHistory()
     if (before && !found && similarity(value, before.name) >= 0.85) return
     if (before?.values.kind === kind()) {
@@ -416,20 +420,20 @@ export default function IncomeForm(props) {
           id="income-payer"
           type="text"
           placeholder="e.g. Acme Corp, or DoorDash"
-          list={catchUp?.names?.length ? 'income-payers' : undefined}
+          list={payerNames.length > 0 ? 'income-payers' : undefined}
           value={payer()}
           onInput={(e) => payerTyped(e.target.value)}
         />
-        <Show when={catchUp?.names?.length}>
+        <Show when={payerNames.length > 0}>
           <datalist id="income-payers">
-            <For each={catchUp.names}>{(name) => <option value={name} />}</For>
+            <For each={payerNames}>{(name) => <option value={name} />}</For>
           </datalist>
         </Show>
       </div>
       <Show when={fromHistory()}>
         <p class="form-note" role="note">
           <Icon name="info" />
-          <span>{catchUp.fillNote(fromHistory())}</span>
+          <span>{historyNote(fromHistory())}</span>
         </p>
       </Show>
 
