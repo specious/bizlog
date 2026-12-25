@@ -323,3 +323,79 @@ test('a name with any lowercase in it is left as the bank wrote it', () => {
   assert.equal(vendorFromDescription(null), '')
   assert.equal(vendorFromDescription('1234'), '1234')
 })
+
+// --- which sign is spending -------------------------------------------------------------
+
+const statement = (header, ...rows) => readStatement([header, ...rows].join('\n'))
+const directions = (s) => s.lines.map((l) => l.direction)
+
+test('an account that’s mostly paid into is read by its running balance', () => {
+  const oldestFirst = statement(
+    'Date,Description,Amount,Running Bal.',
+    '03/02/2026,UBER USA EDI,210.00,710.00',
+    '03/09/2026,UBER USA EDI,185.50,895.50',
+    '03/10/2026,SHELL,-40.00,855.50',
+    '03/16/2026,UBER USA EDI,190.25,1045.75',
+  )
+  assert.equal(oldestFirst.spendingIs, 'negative')
+  assert.deepEqual(directions(oldestFirst), ['in', 'in', 'out', 'in'])
+  const newestFirst = statement(
+    'Date,Description,Amount,Balance',
+    '03/16/2026,UBER USA EDI,190.25,1045.75',
+    '03/10/2026,SHELL,-40.00,855.50',
+    '03/09/2026,UBER USA EDI,185.50,895.50',
+    '03/02/2026,UBER USA EDI,210.00,710.00',
+  )
+  assert.equal(newestFirst.spendingIs, 'negative')
+})
+
+test('a column marking debits and credits says which sign is which', () => {
+  const s = statement(
+    'Details,Posting Date,Description,Amount,Type',
+    'CREDIT,03/02/2026,UBER,210.00,ACH_CREDIT',
+    'CREDIT,03/09/2026,UBER,185.50,ACH_CREDIT',
+    'DEBIT,03/10/2026,SHELL,-40.00,DEBIT_CARD',
+  )
+  assert.equal(s.spendingIs, 'negative')
+  assert.deepEqual(directions(s), ['in', 'in', 'out'])
+  // "Credit card payment" is no sign of money coming in.
+  const card = statement(
+    'Date,Description,Amount,Type',
+    '03/02/2026,A,10.00,Purchase',
+    '03/03/2026,B,11.00,Purchase',
+    '03/09/2026,C,-21.00,Credit Card Payment',
+  )
+  assert.equal(card.spendingIs, 'positive')
+})
+
+test('wording that only means money arriving is taken at its word', () => {
+  const s = statement(
+    'Date,Description,Amount',
+    '03/02/2026,DOORDASH PAYOUT,210.00',
+    '03/09/2026,MOBILE DEPOSIT,185.50',
+    '03/10/2026,SHELL,-40.00',
+  )
+  assert.equal(s.spendingIs, 'negative')
+  assert.deepEqual(directions(s), ['in', 'in', 'out'])
+})
+
+test('a card with a balance owed is still read by its payment’s wording', () => {
+  const s = statement(
+    'Date,Description,Amount,Balance',
+    '03/02/2026,AMAZON,40.00,140.00',
+    '03/03/2026,UBER,10.00,150.00',
+    '03/09/2026,PAYMENT - THANK YOU,-150.00,0.00',
+  )
+  assert.equal(s.spendingIs, 'positive')
+})
+
+test('a balance that doesn’t add up is ignored, and the commoner sign stands', () => {
+  const s = statement(
+    'Date,Description,Amount,Balance',
+    '03/02/2026,A,-10.00,500.00',
+    '03/03/2026,B,-11.00,777.00',
+    '03/04/2026,C,-12.00,123.00',
+    '03/09/2026,D,30.00,9.00',
+  )
+  assert.equal(s.spendingIs, 'negative')
+})

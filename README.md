@@ -540,7 +540,7 @@ Pick as many as you like, or take a photo. Each becomes a card with its file att
 
 ### A statement
 
-Export it from your bank's or card's website as CSV. Bizlog works out which column is the date, the description and the amount, and **which sign means money you spent** (a checking account shows it as negative, an Amex export as positive). It shows both guesses and lets you change either.
+Export it from your bank's or card's website as CSV. Bizlog works out which column is the date, the description and the amount, and **which sign means money you spent** (a checking account shows it as negative, an Amex export as positive). For the sign it goes by a column marking debits and credits, wording such as a payout or a card payment, or a running balance, where the file has one, and otherwise takes the commoner sign for spending. It shows both guesses and lets you change either.
 
 Then you tick the lines that were for the business. Nothing is ticked to begin with. You can search ("Home Depot") and tick everything that matches, and money coming in can become income. Each ticked line becomes a card with its date and amount and the bank's own wording (kept in Notes) filled in.
 

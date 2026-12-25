@@ -285,6 +285,104 @@ function guessColumns(rows) {
   return { date, description, amount, debit: -1, credit: -1 }
 }
 
+// --- which sign is spending -----------------------------------------------------
+//
+// With one signed amount column, banks disagree on which sign is money going out.
+// The file often says, and is believed in this order: a column marking each row
+// debit or credit, wording that can only be money coming in, and a running
+// balance, whose arithmetic settles it. Only without any of those is the
+// commoner sign taken for spending, which is right for a card or a spending
+// account and backwards for one that's mostly paid into.
+//
+
+const signOf = (value) => (value < 0 ? 'negative' : 'positive')
+const opposite = (sign) => (sign === 'negative' ? 'positive' : 'negative')
+
+// The sign these votes are for, when they're near enough of one mind.
+function agreed(votes) {
+  const share = votes.filter((v) => v === 'negative').length / votes.length
+  if (share >= 0.8) return 'negative'
+  if (share <= 0.2) return 'positive'
+  return null
+}
+
+const TYPE_HEADER = /^(type|details|transaction type|dr cr|debit credit|credit debit)$/
+const OUT_TYPE = /\b(debit|withdrawal|dr)\b/
+const IN_TYPE = /\b(credit|deposit|cr)\b/
+
+function byTypeColumn(rows, headers, columns) {
+  const marked = headers.flatMap((header, i) => (TYPE_HEADER.test(norm(header)) ? [i] : []))
+  const votes = []
+  for (const row of rows) {
+    const value = parseAmount(row.cells[columns.amount])
+    if (!value) continue
+    for (const i of marked) {
+      const type = norm(row.cells[i])
+      // "Credit card payment" says nothing about which way the money went.
+      if (type.includes('credit card')) continue
+      if (OUT_TYPE.test(type)) votes.push(signOf(value))
+      else if (IN_TYPE.test(type)) votes.push(opposite(signOf(value)))
+    }
+  }
+  return agreed(votes)
+}
+
+// Words a statement uses only for money arriving: a deposit, a platform's payout,
+// or a card being paid off.
+const MONEY_IN =
+  /\b(direct dep(osit)?|(mobile|atm|cash|check) deposit|payout|payment thank you|thank you for your payment)\b/
+
+function byWording(rows, columns) {
+  if (columns.description === -1) return null
+  const votes = []
+  for (const row of rows) {
+    const value = parseAmount(row.cells[columns.amount])
+    if (value && MONEY_IN.test(norm(row.cells[columns.description]))) {
+      votes.push(opposite(signOf(value)))
+    }
+  }
+  return agreed(votes)
+}
+
+// Where each row's balance is the last one plus or minus its amount. A bank lists
+// rows oldest or newest first, which the dates tell.
+function byRunningBalance(rows, headers, columns, dateOrder) {
+  const at = headers.findIndex((header) => /balance|running/.test(norm(header)))
+  if (at === -1) return null
+  const points = rows.map((row) => ({
+    date: parseDate(row.cells[columns.date], dateOrder),
+    amount: parseAmount(row.cells[columns.amount]),
+    balance: parseAmount(row.cells[at]),
+  }))
+  const dated = points.filter((p) => p.date)
+  if (dated.length > 0 && dated[0].date > dated[dated.length - 1].date) points.reverse()
+  const votes = []
+  let pairs = 0
+  for (let i = 1; i < points.length; i++) {
+    const { amount, balance } = points[i]
+    const before = points[i - 1].balance
+    if (!amount || balance === null || before === null) continue
+    pairs++
+    if (Math.abs(balance - before) !== Math.abs(amount)) continue
+    // The balance moved with the amount's sign: spending is what takes it down.
+    votes.push(balance - before === amount ? 'negative' : 'positive')
+  }
+  // A chance match or two in a column that isn't really a balance proves nothing.
+  return votes.length * 2 >= pairs ? agreed(votes) : null
+}
+
+function byCount(rows, columns) {
+  const signed = rows.map((r) => parseAmount(r.cells[columns.amount])).filter(Boolean)
+  const positives = signed.filter((v) => v > 0).length
+  return positives > signed.length - positives ? 'positive' : 'negative'
+}
+
+const guessSpending = (rows, headers, columns, dateOrder) =>
+  byTypeColumn(rows, headers, columns) ??
+  byWording(rows, columns) ??
+  byRunningBalance(rows, headers, columns, dateOrder) ??
+  byCount(rows, columns)
+
 //
 // Reads a statement's text into its lines.
 //
@@ -355,14 +453,9 @@ export function readStatement(text, overrides = {}) {
   const dateOrder =
     overrides.dateOrder ?? detectDateOrder(dataRows.map((r) => r.cells[columns.date]))
 
-  // With one signed amount column, the sign that's more common is the spending
-  // (more purchases than payments or refunds, in a statement of a card or an
-  // account that's spent from).
-  const signed =
-    columns.amount !== -1 ? dataRows.map((r) => parseAmount(r.cells[columns.amount])) : []
-  const negatives = signed.filter((v) => v !== null && v < 0).length
-  const positives = signed.filter((v) => v !== null && v > 0).length
-  const spendingIs = overrides.spendingIs ?? (positives > negatives ? 'positive' : 'negative')
+  const spendingIs =
+    overrides.spendingIs ??
+    (columns.amount === -1 ? 'negative' : guessSpending(dataRows, headers, columns, dateOrder))
 
   const lines = []
   let unreadable = 0
