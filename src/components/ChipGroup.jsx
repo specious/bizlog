@@ -4,7 +4,8 @@ import FieldLabel from './FieldLabel.jsx'
 //
 // A row of mutually-exclusive toggle chips — used for category and
 // payment method. Accepts either a plain string array or an array of
-// { id, label } objects.
+// { id, label } objects. With `fill`, a phone stretches the chips so that each
+// row reaches both edges.
 //
 // Implements the ARIA radiogroup keyboard pattern rather than just
 // borrowing its roles: a roving tabindex (only the selected chip — or
@@ -57,6 +58,7 @@ export default function ChipGroup(props) {
       </FieldLabel>
       <div
         class="chip-row"
+        classList={{ 'chip-row-fill': props.fill }}
         role="radiogroup"
         aria-label={props.label}
         ref={rowEl}

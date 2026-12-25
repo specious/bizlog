@@ -14,7 +14,13 @@ import CatchUpActions from './CatchUpActions.jsx'
 import NoReceiptReason from './NoReceiptReason.jsx'
 import Icon from './Icon.jsx'
 import SaveBar from './SaveBar.jsx'
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS, categoryTip } from '../lib/categories.js'
+import {
+  EXPENSE_CATEGORIES,
+  PAYMENT_METHODS,
+  PHONE_CATEGORY_ORDER,
+  categoryTip,
+} from '../lib/categories.js'
+import { compact } from '../lib/media.js'
 import { RULES, usd } from '../lib/rules.js'
 import { figureText, formatMoney, todayISO } from '../lib/format.js'
 import { anythingEntered, listInWords, missingBasics } from '../lib/completeness.js'
@@ -551,9 +557,10 @@ export default function ExpenseForm(props) {
 
       <ChipGroup
         label="Category"
-        options={EXPENSE_CATEGORIES}
+        options={compact() ? PHONE_CATEGORY_ORDER : EXPENSE_CATEGORIES}
         value={category()}
         onChange={setCategory}
+        fill
         hint={
           <InfoHint title="expense categories" href="https://www.irs.gov/instructions/i1040sc">
             These mirror the expense categories on Schedule C (Form 1040), Part II — the form most
@@ -720,6 +727,7 @@ export default function ExpenseForm(props) {
         options={PAYMENT_METHODS}
         value={paymentMethod()}
         onChange={setPaymentMethod}
+        fill
         hint={
           <InfoHint
             title="paying for the business"

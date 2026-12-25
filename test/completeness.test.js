@@ -14,6 +14,7 @@ import { EXPENSE_HEADERS, INCOME_HEADERS, MILEAGE_HEADERS } from '../src/lib/goo
 import { parseExpenseRow, parseMileageRow, sameFields } from '../src/lib/ledger.js'
 import { findDuplicates } from '../src/lib/duplicates.js'
 import { summarize } from '../src/lib/summary.js'
+import { EXPENSE_CATEGORIES, PHONE_CATEGORY_ORDER } from '../src/lib/categories.js'
 
 const expense = (fields = {}) => ({
   type: 'expense',
@@ -131,4 +132,8 @@ test('the year counts the entries still to be finished', () => {
   const summary = summarize(entries, 2026)
   assert.equal(summary.incomplete, 2)
   assert.equal(summary.expenseCents, 1200, 'and leaves what is missing out of the totals')
+})
+
+test('a phone’s category chips are every category, once each', () => {
+  assert.deepEqual([...PHONE_CATEGORY_ORDER].sort(), [...EXPENSE_CATEGORIES].sort())
 })

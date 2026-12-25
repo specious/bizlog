@@ -5499,6 +5499,18 @@ button.att-preview:not(:disabled):active .att-tile {
     font-size: 30px;
   }
 
+  /* Long lists of chips pack tight and stretch to both edges, leaving no ragged
+     side. The padding is only the least a chip gets. */
+  .chip-row-fill {
+    gap: 6px;
+  }
+
+  .chip-row-fill .chip {
+    flex: auto;
+    justify-content: center;
+    padding-inline: 8px;
+  }
+
   /* The ⓘ stays small to look at and gets a full-size target. */
   .info-hint-trigger {
     position: relative;
@@ -5593,6 +5605,12 @@ button.att-preview:not(:disabled):active .att-tile {
 }
 
 @media (max-width: 359px) {
+  /* Four chips (the ways of paying) no longer share a row here: two and two
+     beats three and one stretched alone. */
+  .chip-row-fill:has(> .chip:nth-child(4):last-child) > .chip {
+    flex-basis: 40%;
+  }
+
   /* On the narrowest phones the business's name needs the mark's room. */
   .topbar > .brand {
     display: none;

@@ -38,6 +38,36 @@ export const EXPENSE_CATEGORIES = [
   'Other',
 ]
 
+//
+// The same categories in the order a phone's chips show them: arranged by the
+// length of their names, so that the rows of a 360 to 412px screen come out
+// full, and with related ones side by side where that fits. All of them are
+// shown, and each stays put. A category added above has to be added here too
+// (a test says so).
+//
+export const PHONE_CATEGORY_ORDER = [
+  'Supplies',
+  'Office expense',
+  'Insurance',
+  'Equipment & tools',
+  'Repairs & maintenance',
+  'Rent or lease',
+  'Utilities',
+  'Phone & internet',
+  'Vehicle & gas',
+  'Parking & tolls',
+  'Travel',
+  'Meals (50%)',
+  'Software & subscriptions',
+  'Taxes & licenses',
+  'Commissions & fees',
+  'Contract labor',
+  'Legal & professional',
+  'Business gifts',
+  'Advertising',
+  'Other',
+]
+
 export const PAYMENT_METHODS = [
   { id: 'card', label: 'Card' },
   { id: 'cash', label: 'Cash' },
