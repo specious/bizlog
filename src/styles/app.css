@@ -5499,12 +5499,6 @@ button.att-preview:not(:disabled):active .att-tile {
     font-size: 30px;
   }
 
-  .chip-more {
-    min-height: 40px;
-    margin-top: 2px;
-    align-self: flex-start;
-  }
-
   /* The ⓘ stays small to look at and gets a full-size target. */
   .info-hint-trigger {
     position: relative;

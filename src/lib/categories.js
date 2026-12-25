@@ -38,22 +38,6 @@ export const EXPENSE_CATEGORIES = [
   'Other',
 ]
 
-//
-// The few categories to offer where all of them would push the rest of a form
-// out of reach (a phone): the one the entry has, the ones used lately, then the
-// first of the list — in the list's own order, so a chip never moves about.
-//
-export function shortCategoryList(selected, recent = [], size = 6) {
-  const picked = new Set(
-    [selected, ...recent].filter((c) => EXPENSE_CATEGORIES.includes(c)).slice(0, size),
-  )
-  for (const category of EXPENSE_CATEGORIES) {
-    if (picked.size >= size) break
-    picked.add(category)
-  }
-  return EXPENSE_CATEGORIES.filter((c) => picked.has(c))
-}
-
 export const PAYMENT_METHODS = [
   { id: 'card', label: 'Card' },
   { id: 'cash', label: 'Cash' },

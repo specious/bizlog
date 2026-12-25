@@ -1,11 +1,10 @@
-import { createSignal, For, Show } from 'solid-js'
+import { For } from 'solid-js'
 import FieldLabel from './FieldLabel.jsx'
 
 //
 // A row of mutually-exclusive toggle chips — used for category and
 // payment method. Accepts either a plain string array or an array of
-// { id, label } objects. Given a `shortlist` (values), only those and the
-// selected one are shown until the rest are asked for with `moreLabel`.
+// { id, label } objects.
 //
 // Implements the ARIA radiogroup keyboard pattern rather than just
 // borrowing its roles: a roving tabindex (only the selected chip — or
@@ -17,7 +16,6 @@ import FieldLabel from './FieldLabel.jsx'
 //
 export default function ChipGroup(props) {
   let rowEl
-  const [expanded, setExpanded] = createSignal(false)
 
   function valueOf(option) {
     return typeof option === 'string' ? option : option.id
@@ -26,19 +24,11 @@ export default function ChipGroup(props) {
     return typeof option === 'string' ? option : option.label
   }
 
-  const folded = () => Boolean(props.shortlist) && !expanded()
-  const shown = () =>
-    folded()
-      ? props.options.filter(
-          (o) => props.shortlist.includes(valueOf(o)) || valueOf(o) === props.value,
-        )
-      : props.options
-
   // A value that matches no option (an old Sheet row whose category has
   // since been renamed — see categories.js) leaves nothing selected; the
   // first chip still needs to be reachable by keyboard in that case.
   const tabbableValue = () => {
-    const values = shown().map(valueOf)
+    const values = props.options.map(valueOf)
     return values.includes(props.value) ? props.value : values[0]
   }
 
@@ -56,7 +46,7 @@ export default function ChipGroup(props) {
     else return
 
     e.preventDefault()
-    props.onChange(valueOf(shown()[next]))
+    props.onChange(valueOf(props.options[next]))
     chips[next].focus()
   }
 
@@ -72,7 +62,7 @@ export default function ChipGroup(props) {
         ref={rowEl}
         onKeyDown={handleKeyDown}
       >
-        <For each={shown()}>
+        <For each={props.options}>
           {(option) => (
             <button
               type="button"
@@ -87,11 +77,6 @@ export default function ChipGroup(props) {
           )}
         </For>
       </div>
-      <Show when={folded()}>
-        <button type="button" class="text-btn chip-more" onClick={() => setExpanded(true)}>
-          {props.moreLabel}
-        </button>
-      </Show>
     </fieldset>
   )
 }
