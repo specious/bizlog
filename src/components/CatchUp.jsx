@@ -39,6 +39,7 @@ import {
   knownNames,
   nextCard,
   suggestForTrip,
+  takenHere,
 } from '../lib/catch-up.js'
 import {
   addCards,
@@ -133,7 +134,7 @@ export default function CatchUp(props) {
 
   // --- bringing receipts in -------------------------------------------------------
 
-  async function addReceipts(fileList) {
+  async function addReceipts(fileList, { camera = false } = {}) {
     const picked = Array.from(fileList).sort((a, b) => a.lastModified - b.lastModified)
     if (picked.length === 0 || busy()) return
     const biz = business()
@@ -206,6 +207,7 @@ export default function CatchUp(props) {
           id: makeId(),
           order: order++,
           now: new Date().toISOString(),
+          camera,
         })
         batch.push(card)
         made.push(card)
@@ -226,12 +228,12 @@ export default function CatchUp(props) {
     }
   }
 
-  function receiptsPicked(e) {
+  function receiptsPicked(e, from) {
     // Copied before the input is reset: resetting empties the live list, and
     // without it choosing the same files again wouldn't fire a change.
     const files = Array.from(e.currentTarget.files || [])
     e.currentTarget.value = ''
-    addReceipts(files)
+    addReceipts(files, from)
   }
 
   // --- bringing a statement in ---------------------------------------------------------
@@ -547,6 +549,7 @@ export default function CatchUp(props) {
             : card.origin.type === 'trips'
               ? 'The row is remembered as left out, so importing this log again won’t ask about it.'
               : '',
+        takenHere: takenHere(card),
         saver,
         filled,
         // Handed to the forms rather than imported by them: they're loaded with
@@ -746,7 +749,7 @@ export default function CatchUp(props) {
                     accept="image/*"
                     capture="environment"
                     disabled={Boolean(busy())}
-                    onChange={receiptsPicked}
+                    onChange={(e) => receiptsPicked(e, { camera: true })}
                   />
                   <Icon name="camera" />
                   <span>Take a photo</span>
@@ -957,10 +960,19 @@ export default function CatchUp(props) {
           </p>
           <p>
             Nothing is deleted from your Sheet or Drive, entries you’ve already saved stay saved,
-            and the original photos and files stay where they came from. Statement lines that were
-            on the list show as new again if you import their statement again; lines you left out
+            and photos and files you picked stay where they came from. Statement lines that were on
+            the list show as new again if you import their statement again; lines you left out
             before stay left out.
           </p>
+          <Show when={cards()?.some(takenHere)}>
+            <p>
+              <strong>
+                {cards().filter(takenHere).length === 1
+                  ? 'One picture was taken with “Take a photo” and may not be saved anywhere else.'
+                  : `${cards().filter(takenHere).length} pictures were taken with “Take a photo” and may not be saved anywhere else.`}
+              </strong>
+            </p>
+          </Show>
         </ConfirmDialog>
       </Show>
     </main>

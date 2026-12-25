@@ -6,6 +6,7 @@ import {
   historyNote,
   knownNames,
   undecided,
+  takenHere,
   cardFromFile,
   cardFromLine,
   cardFromRepeat,
@@ -702,4 +703,22 @@ test('the words name only what the business tracks', () => {
     'Catching up on older receipts, a statement or trips?',
   )
   assert.equal(catchUpWords(['mileage']).empty, 'Your list is empty. Add trips above to start.')
+})
+
+test('a picture taken from inside Bizlog is known to have, maybe, no other copy', () => {
+  const made = (camera) =>
+    cardFromFile({
+      file: {},
+      original: { name: 'a.jpg', size: 1, lastModified: 0 },
+      businessId: 'b',
+      id: 'c',
+      order: 1,
+      now: '2026-03-04T10:00:00.000Z',
+      camera,
+    })
+  assert.equal(takenHere(made(true)), true)
+  assert.equal(takenHere(made(false)), false)
+  const matched = { origin: { type: 'statement' }, receipt: { card: made(true) } }
+  assert.equal(takenHere(matched), true)
+  assert.equal(takenHere({ origin: { type: 'statement' } }), false)
 })

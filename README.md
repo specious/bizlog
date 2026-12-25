@@ -536,7 +536,7 @@ Catch up offers only what the business tracks (see [Use as much or as little as 
 
 ### Receipts and photos
 
-Pick as many as you like, or take a photo. Each becomes a card with its file attached, shown at the top of its form so you can read the amount, vendor and date off it as you type (tap it for full screen). Photos are shrunk like any attachment. A file picked twice (or the same receipt from two places), or one already attached to an entry, is left out, and the message says how many and why. A file's own date is offered only when it's more than a day old (a camera shot of an old receipt is dated today, which says nothing), and the card says it's the file's, so you check it against the receipt.
+Pick as many as you like, or take a photo. Each becomes a card with its file attached, shown at the top of its form so you can read the amount, vendor and date off it as you type (tap it for full screen). Photos are shrunk like any attachment. A file picked twice (or the same receipt from two places), or one already attached to an entry, is left out, and the message says how many and why. A picture taken with **Take a photo** may exist only in Bizlog until its card is saved, since many phones don't add it to the gallery, so removing such a card says so first. A file's own date is offered only when it's more than a day old (a camera shot of an old receipt is dated today, which says nothing), and the card says it's the file's, so you check it against the receipt.
 
 ### A statement
 

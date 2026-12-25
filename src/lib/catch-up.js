@@ -16,7 +16,7 @@ import { INCOME_KINDS } from './income.js'
 //
 // A card is { id, businessId, kind: 'expense' | 'income' | 'mileage', order,
 // createdAt, origin, data, files }:
-//   origin  where it came from: { type: 'file', name, size, lastModified },
+//   origin  where it came from: { type: 'file', name, size, lastModified, camera? },
 //           { type: 'statement', name, line, key } (key: see lineKeys),
 //           { type: 'trips', name, line, key } (a mileage log's row; see tripKeys)
 //           or { type: 'repeat', label } (a drive made again and again)
@@ -183,8 +183,9 @@ export function cardFromLine({ line, businessId, statement, paymentId, id, order
   }
 }
 
-// A card for a receipt file (already prepared for attaching).
-export function cardFromFile({ file, original, businessId, id, order, now }) {
+// A card for a receipt file (already prepared for attaching). `camera` says it
+// was photographed from inside Bizlog.
+export function cardFromFile({ file, original, businessId, id, order, now, camera = false }) {
   // The date comes from the file only when that says something (see
   // dateFromFile); otherwise it's left for the person, who has the receipt.
   const guess = dateFromFile(original, new Date(now))
@@ -200,11 +201,17 @@ export function cardFromFile({ file, original, businessId, id, order, now }) {
       size: original.size,
       lastModified: original.lastModified,
       dateGuess: guess,
+      ...(camera ? { camera: true } : {}),
     },
     data: { date: guess, dateTouched: true, category: '' },
     files: [file],
   }
 }
+
+// Whether a card's picture was taken from inside Bizlog, and so may be saved
+// nowhere else: a phone often keeps such a photo out of its gallery. What's said
+// before a card is thrown away must not promise an original then.
+export const takenHere = (card) => Boolean(card.origin.camera || card.receipt?.card.origin.camera)
 
 // What's said about where a card came from, at the top of its form.
 export function describeOrigin(card) {
