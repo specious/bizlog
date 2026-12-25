@@ -643,7 +643,7 @@ The steps are in [Put Bizlog on your phone](#put-bizlog-on-your-phone) (step 5).
 
 ## Backup and multiple devices
 
-Your list of businesses (their names and Drive/Sheet IDs) is kept in two places: your browser's local storage on each device, and a small file, `bizlog-businesses.json`, in the **Bizlog** folder in your Drive. Sign in on a new phone or laptop and your businesses are there. Each sync merges the two (the more recently changed copy of a business wins, and a business you remove on one device stays removed everywhere), so devices that were offline never overwrite each other; **Configuration** shows when it last synced, and has a **Sync now** button. A business removed elsewhere is kept on a device that still has entries waiting to send for it. If the file can't be read (say it was edited by hand), syncing stops rather than overwriting it, and says why.
+Your list of businesses (their names and Drive/Sheet IDs) is kept in two places: your browser's local storage on each device, and a small file, `bizlog-businesses.json`, in the **Bizlog** folder in your Drive. Sign in on a new phone or laptop and your businesses are there. Each sync merges the two (the more recently changed copy of a business wins, and a business you remove on one device stays removed everywhere), so devices that were offline never overwrite each other; **Configuration** shows when it last synced, and has a **Sync now** button. A business removed elsewhere is kept on a device that still has work for it that isn't in the Sheet: entries or changes waiting to send, or cards on its [Catch up](#catching-up-on-older-entries) list. Removing a business discards all of that along with the rest of what the device kept for it, and says how much there is before you do. If the file can't be read (say it was edited by hand), syncing stops rather than overwriting it, and says why.
 
 **Export config** still downloads a JSON copy as a file backup, and **Add from file** adds the businesses in one — it only ever adds, since with the shared list a business dropped by an import would just come back at the next sync.
 
@@ -969,6 +969,7 @@ src/
 │  ├─ config.js             # Business list persistence (localStorage) + import/export
 │  ├─ config-sync.js        # How the list of businesses is merged with the copy in Drive (pure, tested)
 │  ├─ business-sync.js      # Keeps this device's businesses in step with the shared copy in Drive: when to sync, what to protect
+│  ├─ business-data.js      # Everything this device keeps for one business: counting it, forgetting it, and what keeps a business from being dropped (tested)
 │  ├─ locale.js             # The browser's locale for formatting; decimal/group separators
 │  ├─ media.js              # Whether the screen is phone-sized, where a phone gets a different layout
 │  ├─ modules.js            # What a business tracks, and what's offered because of it (pure, tested)

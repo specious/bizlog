@@ -115,6 +115,30 @@ export async function clearCards(businessId) {
   return cards.length
 }
 
+// --- when a business goes ---------------------------------------------------------
+
+// Every business with a card waiting.
+export async function cardBusinessIds() {
+  return (await all())
+    .filter(({ key }) => key.startsWith('card:'))
+    .map(({ value }) => value.businessId)
+}
+
+async function forgetKeys(prefixes) {
+  const doomed = (await all()).filter(({ key }) => prefixes.some((p) => key.startsWith(p)))
+  for (const { key } of doomed) await del(key, store)
+}
+
+// The lines logged from statements were logged to a Sheet that's being left.
+export const forgetLoggedLines = (businessId) => forgetKeys([`done:${businessId}:`])
+
+// Everything kept for a business that's being removed: its cards and their
+// files, and what's remembered about its statement lines.
+export async function forgetCatchUp(businessId) {
+  await clearCards(businessId)
+  await forgetKeys([`done:${businessId}:`, `left-out:${businessId}:`])
+}
+
 // --- statement lines left out ----------------------------------------------------------
 
 // The keys of a business's statement lines and log rows already in the list.

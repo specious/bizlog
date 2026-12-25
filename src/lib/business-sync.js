@@ -3,7 +3,7 @@ import { state, applySyncedBusinesses, setListChangedHandler, online } from './s
 import { isListDirty, loadRemoved, setListDirty } from './config.js'
 import { syncConfigWithDrive } from './config-sync.js'
 import { isSignedIn } from './google-auth.js'
-import { listEntries } from './outbox.js'
+import { businessesWithWork } from './business-data.js'
 import { clearLedgerCache } from './ledger-cache.js'
 import { logActivity } from './activity.js'
 
@@ -29,13 +29,6 @@ let timer = null
 let running = null
 let lastRunAt = 0
 
-// Businesses that must stay on this device even if another removed them:
-// there are entries for them still waiting to be sent.
-async function businessesWithUnsentEntries() {
-  const unsent = (await listEntries()).filter((i) => i.status !== 'synced')
-  return new Set(unsent.map((i) => i.businessId))
-}
-
 export function syncBusinessList() {
   if (running) return running
   if (!online() || !isSignedIn()) {
@@ -46,7 +39,7 @@ export function syncBusinessList() {
     try {
       const { merge, wrote } = await syncConfigWithDrive(
         { businesses: [...state.businesses], removed: loadRemoved() },
-        { protectedIds: await businessesWithUnsentEntries() },
+        { protectedIds: await businessesWithWork() },
       )
       if (merge.changedLocal) {
         applySyncedBusinesses(merge.list, merge.removed)

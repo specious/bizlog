@@ -62,6 +62,15 @@ export function cannotQueue(entry) {
 }
 
 //
+// Drops every change waiting for one business: it was removed, or started over,
+// and there's no longer a row for them to be written to.
+export async function deletePendingEdits(businessId) {
+  const doomed = await listPendingEdits(businessId)
+  for (const record of doomed) await del(record.key, store)
+  return doomed.length
+}
+
+//
 // Records an edit. `entry` is the entry as the person saw it ({ type, id,
 // loggedAt, fields }); `fields` is what they changed it to; `files` are new
 // ones to add. Returns the record.

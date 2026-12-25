@@ -48,6 +48,18 @@ export async function latestDraft(businessId, maxAgeMs, now = Date.now()) {
   }
 }
 
+const draftsOf = async (businessId) =>
+  (await entries(store)).filter(([, record]) => record.businessId === businessId)
+
+// How many half-filled forms are kept for a business, and forgetting them.
+export async function countDrafts(businessId) {
+  return (await draftsOf(businessId)).length
+}
+
+export async function clearDrafts(businessId) {
+  for (const [key] of await draftsOf(businessId)) await del(key, store)
+}
+
 async function writeDraft(businessId, kind, { data, files, empty }) {
   if (empty) return clearDraft(businessId, kind)
   const record = {

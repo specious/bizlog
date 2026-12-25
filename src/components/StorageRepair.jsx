@@ -6,6 +6,7 @@ import { signIn } from '../lib/google-auth.js'
 import { isDrivePickerConfigured, pickDriveItem, preloadDrivePicker } from '../lib/drive-picker.js'
 import { listEntries, previewResend, resetForNewStorage, startOverLocally } from '../lib/outbox.js'
 import { backupStats, backupsEnabled } from '../lib/backups.js'
+import { forgetOldSheet, unfinishedWork } from '../lib/business-data.js'
 import { formatBytes } from '../lib/attachments.js'
 import { ROLE_FIELD, ROLE_LABEL, accountHint, heldNote, ROLES } from '../lib/storage-health.js'
 import { provisionBusiness } from '../lib/google-api.js'
@@ -73,6 +74,8 @@ export default function StorageRepair(props) {
         resend: await previewResend(id),
         // The receipt copies kept here for this business.
         copies: await backupStats(id),
+        // Changes waiting to be sent to rows of the Sheet as it is now.
+        work: await unfinishedWork(id),
       }
     },
   )
@@ -144,6 +147,10 @@ export default function StorageRepair(props) {
       const fresh = await provisionBusiness(business().name)
       updateBusiness(props.businessId, fresh)
       await startOverLocally(props.businessId, { discardUnsent: discardUnsent() })
+      // The new files are in place: tidying up after the old ones mustn't undo that.
+      await forgetOldSheet(props.businessId).catch((err) =>
+        console.warn('Failed to forget what was waiting for the old Sheet', err),
+      )
       setStartingOver(false)
       await refreshHealth(business(), { force: true })
     })
@@ -369,6 +376,24 @@ export default function StorageRepair(props) {
                 </Show>
                 . Nothing in your Drive is deleted; the old files just aren’t used any more.
               </p>
+              <Show when={local()?.work.changes > 0}>
+                <p>
+                  <strong>
+                    {local().work.changes === 1
+                      ? 'A change to a logged entry, not sent yet, is'
+                      : `${local().work.changes} changes to logged entries, not sent yet, are`}{' '}
+                    discarded
+                  </strong>
+                  <Show when={local().work.changeFiles > 0}>
+                    , with{' '}
+                    {local().work.changeFiles === 1
+                      ? 'a receipt file'
+                      : `${local().work.changeFiles} receipt files`}{' '}
+                    added and not uploaded
+                  </Show>
+                  . {local().work.changes === 1 ? 'It was' : 'They were'} for the old Sheet.
+                </p>
+              </Show>
               <Show when={local()?.copies.files > 0}>
                 <p>
                   <strong>

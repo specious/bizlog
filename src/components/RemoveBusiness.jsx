@@ -3,7 +3,7 @@ import Sheet from './Sheet.jsx'
 import Icon from './Icon.jsx'
 import { state, online, removeBusiness, showToast } from '../lib/store.js'
 import { trashBusinessFiles } from '../lib/google-api.js'
-import { deleteEntriesForBusiness, listEntries } from '../lib/outbox.js'
+import { forgetBusiness, unfinishedWork } from '../lib/business-data.js'
 import { backupStats } from '../lib/backups.js'
 import { formatBytes } from '../lib/attachments.js'
 
@@ -21,9 +21,9 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 // trashing fails, it stays listed, the reason is shown here, and trying
 // again is safe.
 //
-// What's forgotten on this device (unsent entries, receipt copies) is
-// counted up front rather than described in the abstract, because that part
-// can't be undone whichever choice is made.
+// What's forgotten on this device (entries and changes not sent, Catch up cards,
+// half-filled forms, receipt copies) is counted up front rather than described
+// in the abstract, because that part can't be undone whichever choice is made.
 //
 export default function RemoveBusiness(props) {
   const business = () => state.businesses.find((b) => b.id === props.businessId)
@@ -33,12 +33,7 @@ export default function RemoveBusiness(props) {
 
   const [local] = createResource(
     () => props.businessId,
-    async (id) => {
-      const unsent = (await listEntries()).filter(
-        (i) => i.businessId === id && i.status !== 'synced',
-      ).length
-      return { unsent, copies: await backupStats(id) }
-    },
+    async (id) => ({ ...(await unfinishedWork(id)), copies: await backupStats(id) }),
   )
 
   const trashing = () => choice() === 'trash'
@@ -72,10 +67,10 @@ export default function RemoveBusiness(props) {
       setWorking(false)
       return
     }
-    deleteEntriesForBusiness(b.id).catch((err) => {
+    forgetBusiness(b.id).catch((err) => {
       // Best-effort cleanup — if it fails, a few orphaned local records
       // remain, harmless and invisible, but worth a trace for debugging.
-      console.warn('Failed to clean up local entries for removed business', err)
+      console.warn('Failed to clean up what was kept for a removed business', err)
     })
     showToast(
       trashing()
@@ -185,6 +180,53 @@ export default function RemoveBusiness(props) {
                       sent yet
                     </strong>{' '}
                     {local().unsent === 1 ? 'is' : 'are'} discarded and will never reach the Sheet.
+                  </span>
+                </li>
+              </Show>
+              <Show when={local().changes > 0}>
+                <li data-tone="warn">
+                  <Icon name="alert" />
+                  <span>
+                    <strong>
+                      {plural(local().changes, 'change', 'changes')} to logged entries, not sent
+                      yet,
+                    </strong>{' '}
+                    {local().changes === 1 ? 'is' : 'are'} discarded. Your Sheet keeps what it has.
+                    <Show when={local().changeFiles > 0}>
+                      {' '}
+                      That includes {plural(
+                        local().changeFiles,
+                        'receipt file',
+                        'receipt files',
+                      )}{' '}
+                      added and not uploaded.
+                    </Show>
+                  </span>
+                </li>
+              </Show>
+              <Show when={local().cards > 0}>
+                <li data-tone="warn">
+                  <Icon name="alert" />
+                  <span>
+                    <strong>{plural(local().cards, 'card', 'cards')} on your Catch up list</strong>{' '}
+                    {local().cards === 1 ? 'is' : 'are'} discarded, with anything typed into{' '}
+                    {local().cards === 1 ? 'it' : 'them'}
+                    <Show when={local().cardFiles > 0}>
+                      {' '}
+                      and {plural(local().cardFiles, 'receipt file', 'receipt files')}
+                    </Show>
+                    .
+                  </span>
+                </li>
+              </Show>
+              <Show when={local().drafts > 0}>
+                <li data-tone="warn">
+                  <Icon name="alert" />
+                  <span>
+                    <strong>
+                      {plural(local().drafts, 'form', 'forms')} you started and didn’t save
+                    </strong>{' '}
+                    {local().drafts === 1 ? 'is' : 'are'} discarded.
                   </span>
                 </li>
               </Show>

@@ -66,9 +66,9 @@ export function parseConfigDoc(value) {
 //
 // Merges this device's list with Drive's. `local` and `remote` are both
 // { businesses, removed: [{ id, removedAt }] }. `protectedIds` are businesses
-// that stay on this device even though another removed them, because entries
-// for them are still waiting here to be sent — dropping the business would
-// strand those. Returns:
+// that stay on this device even though another removed them, because work for
+// them is still waiting here (see business-data.js) — dropping the business
+// would strand it. Returns:
 //   doc       what Drive should hold ({ businesses, removed })
 //   list      what this device should hold (doc's businesses, plus the protected)
 //   removed   the tombstones, for this device to remember
