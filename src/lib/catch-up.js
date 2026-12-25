@@ -92,6 +92,8 @@ function indexKnown(known) {
 //   queued    it's already a card in the list
 //   logged    an entry of the same amount on the same day, to something named
 //             much like it, is already there
+//   done      a card made from this line was saved (`done`: its keys), which
+//             still says so when the entry was given another date or name
 //   left-out  it was left out of an earlier import
 //   maybe     an entry of the same amount a few days either side, to anyone
 //   new       none of those
@@ -101,7 +103,7 @@ function indexKnown(known) {
 export function classifyLines(
   lines,
   kind,
-  { known = [], queued = new Set(), leftOut = new Set() },
+  { known = [], queued = new Set(), leftOut = new Set(), done = new Set() },
 ) {
   const index = indexKnown(known)
   const type = kind === 'income' ? 'income' : 'expense'
@@ -114,6 +116,7 @@ export function classifyLines(
         similarity(line.description, nameOf(entry)) >= SAME_PLACE,
     )
     if (exact) return { line, status: 'logged', match: exact }
+    if (done.has(line.key)) return { line, status: 'done' }
     if (leftOut.has(line.key)) return { line, status: 'left-out' }
     const near = sameAmount.find((entry) => daysBetween(line.date, entry.fields.date) <= DAY_NEAR)
     if (near) return { line, status: 'maybe', match: near }
@@ -206,6 +209,9 @@ export function cardFromFile({ file, original, businessId, id, order, now }) {
 // What's said about where a card came from, at the top of its form.
 export function describeOrigin(card) {
   const o = card.origin
+  if (o.type === 'statement' && card.receipt) {
+    return `From the statement “${o.name}”, line ${o.line}, with the receipt “${card.receipt.card.origin.name}”.`
+  }
   if (o.type === 'statement') return `From the statement “${o.name}”, line ${o.line}.`
   if (o.type === 'trips') return `From the trip log “${o.name}”, line ${o.line}.`
   if (o.type === 'repeat') {
@@ -462,6 +468,23 @@ export function knownNames(kind, known) {
     if (key && !names.has(key)) names.set(key, name)
   }
   return [...names.values()]
+}
+
+//
+// Entries that may be the very thing a statement line is about: the same amount
+// within a few days, to the same day or to something named at all like it. For
+// saying so on the line's card, before anything is typed into it.
+//
+export function alreadyLogged(card, known) {
+  const type = card.kind === 'income' ? 'income' : 'expense'
+  const cents = Math.round(Number(card.data.amount) * 100)
+  const name = type === 'income' ? card.data.payer : card.data.vendor
+  if (!(cents > 0) || !card.data.date) return []
+  return known.filter((e) => {
+    if (e.type !== type || e.deleting || centsOf(e) !== cents) return false
+    const days = daysBetween(card.data.date, e.fields.date)
+    return days === 0 || (days <= DAY_NEAR && similarity(name, nameOf(e)) >= SAME_PLACE)
+  })
 }
 
 // --- walking the list -------------------------------------------------------------------------

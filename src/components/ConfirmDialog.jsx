@@ -27,7 +27,8 @@ const FOCUSABLE_SELECTOR =
 //
 // props: title, tone ('danger' | undefined), confirmLabel, cancelLabel
 // (default "Cancel"), busyLabel, onConfirm, onClose, children (what's about
-// to happen).
+// to happen), and optionally `alternative` { label, onClick } — a second way of
+// going ahead, between the two buttons.
 //
 export default function ConfirmDialog(props) {
   const titleId = createUniqueId()
@@ -155,6 +156,19 @@ export default function ConfirmDialog(props) {
             >
               {working() ? props.busyLabel || 'Working…' : props.confirmLabel}
             </button>
+            <Show when={props.alternative}>
+              <button
+                type="button"
+                class="btn btn-secondary btn-block"
+                disabled={working()}
+                onClick={() => {
+                  props.alternative.onClick()
+                  props.onClose()
+                }}
+              >
+                {props.alternative.label}
+              </button>
+            </Show>
             <button
               type="button"
               class="btn btn-secondary btn-block"

@@ -16,6 +16,7 @@ const STATUS_TEXT = {
   logged: 'Looks already logged',
   queued: 'Already on your list',
   'left-out': 'You left this out before',
+  done: 'You logged this before',
 }
 
 // Which columns can be chosen, for a file with a single amount, with a column each
@@ -58,15 +59,15 @@ const SIGN_OPTIONS = [
 //
 // Each line is marked with what's already known about it, as information and not
 // as a rule: one that looks already logged, one that's already on the list, one
-// left out from an earlier import. Any of them can still be ticked. A
+// logged or left out from an earlier import. Any of them can still be ticked. A
 // second export that overlaps the first shows only what's new; the rest is one
 // tap away. A line is left out only when the person says so: an unticked one is
 // offered again otherwise, since a statement is often gone through a few names
 // at a time.
 //
 // props: statement { name, text }, known (entries this device knows), queued,
-// leftOut (sets of line keys), business, onAdd({ lines, leftOut, unmark,
-// paymentId, statement }), onClose.
+// leftOut and done (sets of line keys), business, onAdd({ lines, leftOut,
+// unmark, paymentId, statement }), onClose.
 //
 export default function StatementImport(props) {
   const [columns, setColumns] = createSignal(null)
@@ -112,6 +113,7 @@ export default function StatementImport(props) {
     known: props.known,
     queued: props.queued,
     leftOut: props.leftOut,
+    done: props.done,
   })
   const out = createMemo(() =>
     classifyLines(
@@ -157,7 +159,7 @@ export default function StatementImport(props) {
     setChosen((set) => {
       const next = new Set(set)
       for (const r of visible())
-        if (r.status !== 'logged' && r.status !== 'queued') next.add(r.line.key)
+        if (!['logged', 'done', 'queued'].includes(r.status)) next.add(r.line.key)
       return next
     })
   }

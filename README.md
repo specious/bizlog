@@ -546,7 +546,17 @@ Then you tick the lines that were for the business. Nothing is ticked to begin w
 
 A line you don't tick is offered again next time, so you can go through a statement a few names at a time. Once you're done with it, tick **Leave out the unticked lines** and they won't be asked about again.
 
-A statement shows that you paid, not what it was for, so each card still asks for the business purpose. Lines that look already logged, are already on the list, or were left out of an earlier import are marked and tucked away, so a second statement that overlaps the first shows only what's new. The check is the amount and a date close by, so the same purchase under two names shows as "same amount on…" and is left for you to judge.
+A statement shows that you paid, not what it was for, so each card still asks for the business purpose. Lines that look already logged, were logged from an earlier import, are already on the list, or were left out are marked and tucked away, so a second statement that overlaps the first shows only what's new. The check is the amount and a date close by, so the same purchase under two names shows as "same amount on…" and is left for you to judge.
+
+### A receipt and its statement line
+
+If you bring in both, one purchase is two cards, and finishing both would log it twice. Make them one:
+
+- **From either card.** On a receipt's card, **Match a line on your statement**; on a line's card, **Attach a receipt from your list**. The likeliest are listed first. The merged card has the line's amount, vendor and date with the receipt attached, and anything you'd typed on the receipt wins (including a date you entered: the day you paid, where a statement may show the day it posted). **Separate them** puts both back.
+- **When you save.** If a receipt's amount matches a line on your list dated within a week, Bizlog asks whether they're the same purchase before saving.
+- **If it's already logged without a receipt** (from its statement line, or at the time), saving the photo offers to add it to that entry instead of logging a second one. The entry keeps its details and its `Logged At`; only what it had blank is filled in. If it's already in your Sheet, the addition is sent like any other edit, so `Last Edited` says when, and it waits if you're offline or signed out.
+
+Bizlog only suggests. Two purchases can share an amount, so nothing is merged unless you say so.
 
 ### A mileage log
 
@@ -574,7 +584,8 @@ Entries made this way carry the date the thing happened and are logged as of tod
 
 - **CSV only.** Statements and mileage logs come in as CSV, up to 5,000 rows and 5 MB at a time. A PDF statement or a map's timeline export can't be read, and Bizlog doesn't connect to banks.
 - **The file isn't kept.** Bizlog reads it in your browser and doesn't store or send it; keep it where you keep your statements. The line each entry came from is noted in its Notes.
-- **Left-out lines are remembered on this device only**, so a second device asks again.
+- **Lines you left out or logged are remembered on this device only**, so a second device asks again (and still marks what looks already logged).
+- **Matching goes by amount and date.** Bizlog doesn't read receipts, so a tip or a split payment that changes the total has to be matched by hand.
 - **Repeat a trip lists up to 400 dates** at a time.
 
 ---
@@ -923,6 +934,8 @@ src/
 │  ├─ CatchUpBanner.jsx     # What a card says about where it came from and what was filled in
 │  ├─ CatchUpActions.jsx    # "Remove from my list" at the end of a card's form
 │  ├─ CardReceipt.jsx       # A card's receipt at the top of its form, to read from while typing
+│  ├─ PairPicker.jsx        # Matching a receipt with its statement line, from either card
+│  ├─ MatchDialog.jsx       # Asked at save: is this the line on your statement, or the entry with no receipt?
 │
 │  # Businesses and Drive
 │  ├─ ModulePicker.jsx      # Which parts of Bizlog a business uses, as checkboxes
@@ -1012,8 +1025,10 @@ src/
 │  # Late entries and Catch up
 │  ├─ lateness.js           # How long after its date an entry was logged, and how that's put in words (pure, tested)
 │  ├─ catch-up.js           # Cards from files, statement lines, log rows and repeated drives; what's already logged; how a vendor or route was logged before (pure, tested)
-│  ├─ catch-up-cards.js     # Keeping a card as it's filled in (tested)
-│  ├─ catch-up-store.js     # The Catch up list kept on this device, and the lines left out (tested)
+│  ├─ catch-up-store.js     # The Catch up list kept on this device, each card kept as it's filled in, and the lines logged or left out (tested)
+│  ├─ catch-up-cards.js     # Keeping a card as it's filled in, and making a receipt's and a line's one, or two again (tested)
+│  ├─ pairing.js            # A receipt and its statement line made one card (and separated), and what a receipt looks like it belongs to (pure, tested)
+│  ├─ attach-receipt.js     # Adding a receipt to an expense already logged without one, sent or not (tested)
 │  ├─ statement-csv.js      # Reading a bank's CSV: delimiter, header, columns, dates, amounts, which sign is spending (pure, tested)
 │  ├─ trip-csv.js           # Reading a mileage log's CSV: columns, dates, distances, kilometres (pure, tested)
 │  ├─ trip-repeat.js        # The dates a regular drive falls on: weekly, every other week, monthly (pure, tested)
@@ -1089,7 +1104,7 @@ Everything that's likely to differ between businesses or people lives in a few s
 - What you've half-typed in an entry form (and any files attached) is kept in IndexedDB on the device until you save or discard it — see [Logging entries](#logging-entries).
 - The OAuth scopes requested are `drive.file` (only files this app creates, plus any you explicitly pick in the Drive picker — never the rest of your Drive) and `spreadsheets`, plus the basic `openid`, `email` and `profile` identity scopes, used only to show which Google account is signed in. Your name, email and profile-picture URL are held in memory for the session and never stored. The picture itself is fetched from Google's avatar host (`googleusercontent.com`) when you open the Configuration screen; accounts without one show initials instead.
 - Business config (names + Drive/Sheet IDs) is stored in your browser's local storage. Entries waiting to sync are held in IndexedDB on your device, attachments included (photos resized on-device first). Once an entry syncs, its files are dropped from the local record; only a lightweight activity entry — no files — is kept for the home screen, capped at the 50 most recent.
-- Your Catch up list (the receipts and photos you've brought in, the statement lines and mileage rows made into cards, and what you've typed into them) is held in IndexedDB on the device until you save a card or remove it. The CSV files themselves are read in the browser and aren't stored or sent anywhere.
+- Your Catch up list (the receipts and photos you've brought in, the statement lines and mileage rows made into cards, what you've typed into them, and which lines you've logged or left out) is held in IndexedDB on the device until you save a card or remove it. The CSV files themselves are read in the browser and aren't stored or sent anywhere.
 - Vehicle details (the Vehicles tab) are read when you open the Summary and kept on the device, like the Ledger, so the Summary works offline; they're dropped with their business.
 - The Ledger reads your Sheet each time it's opened, and keeps the last copy on the device (IndexedDB) so it can be opened offline and checked for duplicates; it's replaced on every read and dropped with its business. Changes made offline are held on the device until they're sent.
 - Your list of businesses is also stored as `bizlog-businesses.json` in your Drive's Bizlog folder (names and Drive/Sheet IDs only), and sharing a business uses Drive's permissions on its folder. Both use the existing `drive.file` scope; no new access is requested.

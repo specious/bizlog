@@ -20,7 +20,9 @@ const {
   addCards,
   catchUpCount,
   clearCards,
+  doneKeys,
   getCard,
+  markDone,
   leftOutKeys,
   listCards,
   markLeftOut,
@@ -30,7 +32,7 @@ const {
   unmarkLeftOut,
   updateCard,
 } = await import('../src/lib/catch-up-store.js')
-const { createCardSaver } = await import('../src/lib/catch-up-cards.js')
+const { createCardSaver, pairStored, separateStored } = await import('../src/lib/catch-up-cards.js')
 
 const card = (id, businessId, order, extra = {}) => ({
   id,
@@ -162,6 +164,49 @@ test('a row of a mileage log is remembered and queued like a statement line', as
   await removeCard('a', { leftOut: true })
   await removeCard('r', { leftOut: true }) // a repeated drive has no key to remember
   assert.deepEqual([...(await leftOutKeys('b1'))], ['k1'])
+})
+
+// --- pairing ---------------------------------------------------------------------------
+
+const receipt = card('r', 'b1', 1, { data: { date: '', category: '' } })
+const line = card('l', 'b1', 5, {
+  origin: { type: 'statement', name: 's.csv', line: 2, key: 'k', dateGuess: '' },
+  data: { amount: '5.00', date: '2026-03-04' },
+})
+
+test('pairing leaves one card, with the line still queued, and separating gives back two', async () => {
+  await addCards([receipt, line])
+  const merged = await pairStored('r', 'l', { order: 1 })
+  assert.equal(merged.id, 'l')
+  assert.deepEqual(
+    (await listCards('b1')).map((c) => c.id),
+    ['l'],
+  )
+  assert.deepEqual([...(await queuedKeys('b1'))], ['k'])
+  await separateStored('l')
+  assert.deepEqual(
+    (await listCards('b1')).map((c) => [c.id, c.order]),
+    [
+      ['r', 1],
+      ['l', 5],
+    ],
+  )
+  assert.equal(await separateStored('l'), null)
+  assert.equal(await pairStored('gone', 'l', { order: 1 }), null)
+})
+
+test('a pairing that can’t be written loses neither card', async () => {
+  await addCards([receipt, line])
+  globalThis.__failWrite = (key) => key === 'card:l'
+  await assert.rejects(pairStored('r', 'l', { order: 1 }))
+  assert.equal((await listCards('b1')).length, 2)
+})
+
+test('a line that was logged is remembered, apart from lines left out', async () => {
+  await markDone('b1', 'k1')
+  await markDone('b2', 'k2')
+  assert.deepEqual([...(await doneKeys('b1'))], ['k1'])
+  assert.deepEqual([...(await leftOutKeys('b1'))], [])
 })
 
 // --- keeping a card as it's filled in ---------------------------------------------------

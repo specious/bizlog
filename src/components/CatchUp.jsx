@@ -17,9 +17,14 @@ import { canShowAsImage, formatBytes, MAX_FILE_BYTES } from '../lib/attachments.
 import { findDuplicateFiles } from '../lib/duplicates.js'
 import { knownEntries } from '../lib/known-entries.js'
 import { formatDateShort, formatMiles, formatMoney } from '../lib/format.js'
+import { canTakeReceipt, isReceiptCard, receiptMatches, withLine } from '../lib/pairing.js'
 import CardReceipt from './CardReceipt.jsx'
+import PairPicker from './PairPicker.jsx'
+import MatchDialog from './MatchDialog.jsx'
+import { attachReceipt } from '../lib/attach-receipt.js'
 import { MAX_STATEMENT_BYTES } from '../lib/statement-csv.js'
 import {
+  alreadyLogged,
   cardFromFile,
   cardFromLine,
   cardFromRepeat,
@@ -38,16 +43,18 @@ import {
 import {
   addCards,
   clearCards,
+  doneKeys,
   getCard,
   leftOutKeys,
   listCards,
+  markDone,
   markLeftOut,
   queuedKeys,
   refreshCatchUpCount,
   removeCard,
   unmarkLeftOut,
 } from '../lib/catch-up-store.js'
-import { createCardSaver } from '../lib/catch-up-cards.js'
+import { createCardSaver, pairStored, separateStored } from '../lib/catch-up-cards.js'
 
 const touchFirst = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
 
@@ -57,7 +64,9 @@ const touchFirst = () => window.matchMedia?.('(pointer: coarse)').matches ?? fal
 // this device, and the cards are finished one after another in the same forms as
 // any other entry, which is what makes each one a normal entry with the same
 // questions, receipts and checks. Nothing reaches the Sheet until a card is saved,
-// the list survives closing the app, and a card can be put off or removed.
+// the list survives closing the app, and a card can be put off or removed. A
+// receipt and the statement line for the same purchase can be made one card, so
+// it's logged once (see pairing.js).
 //
 // The entries made this way are dated for when the thing happened and logged as
 // of today, which the Sheet shows (see lateness.js): nothing has to be declared.
@@ -259,6 +268,7 @@ export default function CatchUp(props) {
         known,
         queued: await queuedKeys(biz.id),
         leftOut: await leftOutKeys(biz.id),
+        done: await doneKeys(biz.id),
       })
       setStatement({ name: file.name, text })
     } catch (err) {
@@ -478,6 +488,26 @@ export default function CatchUp(props) {
     return { data, notes }
   }
 
+  // What the form is told before anything is typed: that this may be logged
+  // already, or that a matched receipt and line disagree about the amount.
+  function cardNotes(card, known) {
+    const notes = []
+    const statement = card.receipt && card.receipt.line.data.amount
+    if (statement && Number(card.data.amount) !== Number(statement)) {
+      notes.push(`The statement shows ${formatMoney(statement)}.`)
+    }
+    if (card.origin.type !== 'statement') return notes
+    const [logged] = alreadyLogged(card, known)
+    if (logged) {
+      const f = logged.fields
+      const name = (logged.type === 'income' ? f.payer : f.vendor) || 'no name'
+      notes.push(
+        `You may have logged this already: ${name}, ${formatDateShort(f.date)}, ${formatMoney(f.amount)}. If it’s the same one, remove this card.`,
+      )
+    }
+    return notes
+  }
+
   async function openCard(id) {
     const card = await getCard(id)
     if (!card) {
@@ -495,6 +525,12 @@ export default function CatchUp(props) {
     const saver = createCardSaver(card, {
       onError: (err) => showToast(`Couldn’t keep what you entered: ${err.message}`, 'error'),
     })
+    const others = (cards() ?? []).filter((c) => c.id !== card.id)
+    const candidates = isReceiptCard(card)
+      ? others.filter(canTakeReceipt)
+      : canTakeReceipt(card)
+        ? others.filter(isReceiptCard)
+        : []
     const money = card.kind !== 'mileage'
     setOpen({
       card,
@@ -503,9 +539,10 @@ export default function CatchUp(props) {
         title: remaining <= 1 ? 'Catch up · last one' : `Catch up · ${remaining} left`,
         saveLabel: remaining <= 1 ? 'Save' : 'Save and next',
         origin: describeOrigin({ ...card, data }),
-        notes,
-        removeNote:
-          card.origin.type === 'statement'
+        notes: [...notes, ...cardNotes(card, known)],
+        removeNote: card.receipt
+          ? 'The receipt matched to it comes off too; to keep that, separate them first. The line is remembered as left out.'
+          : card.origin.type === 'statement'
             ? 'The line is remembered as left out, so importing this statement again won’t ask about it.'
             : card.origin.type === 'trips'
               ? 'The row is remembered as left out, so importing this log again won’t ask about it.'
@@ -515,9 +552,24 @@ export default function CatchUp(props) {
         // Handed to the forms rather than imported by them: they're loaded with
         // the app, and these are only needed here.
         Receipt: CardReceipt,
+        Pairing: PairPicker,
+        Match: MatchDialog,
         fillNote: historyNote,
+        withLine,
         names: money ? knownNames(card.kind, known) : [],
         fill: money ? (name) => historyFill(name, card.kind, known, { exact: true }) : null,
+        pair:
+          candidates.length > 0
+            ? {
+                mode: isReceiptCard(card) ? 'line' : 'receipt',
+                cards: candidates,
+                thumbs: thumbs(),
+                onPick: (other) => matchCards(card, other, saver),
+              }
+            : null,
+        onSeparate: card.receipt ? () => unmatch(card, saver) : null,
+        findMatch: (fields, files) => findMatch(card, fields, files),
+        attach: (entry, files, fields) => attachReceipt(business(), entry, files, fields),
         // What was typed stays with the card. Not waited for: leaving shouldn't
         // hang on it.
         onKeep: (written) => written.then(refresh),
@@ -529,6 +581,55 @@ export default function CatchUp(props) {
         },
       },
     })
+  }
+
+  // --- one purchase, two cards ----------------------------------------------------
+
+  // Chosen by hand from either card. The form stops writing first, so it can't
+  // put the old card back over the merged one.
+  async function matchCards(card, other, saver) {
+    await saver.clear()
+    const [receipt, line] = isReceiptCard(card) ? [card, other] : [other, card]
+    try {
+      const merged = await pairStored(receipt.id, line.id, { order: card.order })
+      await refresh()
+      if (merged) return openCard(merged.id)
+      showToast('That card isn’t on your list any more', 'error')
+    } catch (err) {
+      showToast(`Couldn’t match them: ${err.message}`, 'error')
+      await refresh()
+    }
+    return openCard(card.id)
+  }
+
+  async function unmatch(card, saver) {
+    await saver.clear()
+    try {
+      const both = await separateStored(card.id)
+      await refresh()
+      // Back to whichever of the two was in this place.
+      if (both) return openCard(both.receipt.order === card.order ? both.receipt.id : card.id)
+    } catch (err) {
+      showToast(`Couldn’t separate them: ${err.message}`, 'error')
+      await refresh()
+    }
+    return openCard(card.id)
+  }
+
+  // What a receipt being saved looks like. Like the duplicate check, one that
+  // fails is no check, and doesn't stand in the way of saving.
+  async function findMatch(card, fields, files) {
+    const fromReceipt = card.origin.type === 'file'
+    if (card.kind !== 'expense' || files.length === 0) return null
+    if (!fromReceipt && card.origin.type !== 'statement') return null
+    try {
+      const lines = fromReceipt ? await listCards(business().id) : []
+      const entries = await knownEntries(business())
+      return receiptMatches(fields, { lines, entries })[0] ?? null
+    } catch (err) {
+      console.warn('Matching check failed', err)
+      return null
+    }
   }
 
   // --- moving through the list --------------------------------------------------
@@ -555,9 +656,16 @@ export default function CatchUp(props) {
     }
   }
 
-  async function logged(card) {
+  // `taken` is a statement line's card that was saved as part of this one.
+  async function logged(card, taken) {
+    const biz = business()
     try {
-      await removeCard(card.id)
+      for (const done of [card, taken]) {
+        if (!done) continue
+        await removeCard(done.id)
+        // Its line is remembered, whatever date or name the entry was given.
+        if (done.origin.type === 'statement') await markDone(biz.id, done.origin.key)
+      }
     } catch (err) {
       showToast(`Saved, but couldn’t update your Catch up list: ${err.message}`, 'error')
     }
@@ -592,6 +700,12 @@ export default function CatchUp(props) {
           log. Each becomes a card to finish here, one after another. Nothing reaches your Sheet
           until you save it, and you can stop and come back whenever.
         </p>
+        <Show when={expensesOn()}>
+          <p>
+            Have the receipts and the statement? Bring in both, and match each receipt with its line
+            so the purchase is logged once.
+          </p>
+        </Show>
         <p class="hint">
           Entries made this way carry the date the thing happened and are logged as of today, and
           your Sheet shows both. That’s the honest record, and nothing needs declaring.
@@ -737,6 +851,7 @@ export default function CatchUp(props) {
                       <span class="catchup-row-sub">
                         {card.data.date ? formatDateShort(card.data.date) : 'No date yet'}
                         <Show when={card.kind === 'income'}>{' · Income'}</Show>
+                        <Show when={card.receipt}>{' · With receipt'}</Show>
                         <Show when={card.origin.name && card.origin.type !== 'file'}>
                           {` · ${card.origin.name}`}
                         </Show>
@@ -787,7 +902,7 @@ export default function CatchUp(props) {
                 prefill={current.prefill}
                 catchUp={current.catchUp}
                 onClose={closeCard}
-                onLogged={() => logged(current.card)}
+                onLogged={(taken) => logged(current.card, taken)}
               />
             )
           }}
@@ -802,6 +917,7 @@ export default function CatchUp(props) {
           known={importContext().known}
           queued={importContext().queued}
           leftOut={importContext().leftOut}
+          done={importContext().done}
           onAdd={addLines}
           onClose={() => setStatement(null)}
         />

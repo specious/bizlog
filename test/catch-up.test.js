@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  alreadyLogged,
   historyFill,
   historyNote,
   knownNames,
@@ -653,25 +654,42 @@ test('the names to suggest are each once, the latest first', () => {
   assert.deepEqual(knownNames('income', past), [])
 })
 
-// --- leaving lines out --------------------------------------------------------------------
+test('a line’s card says when what it’s about may be logged already', () => {
+  const card = (data) => ({ kind: 'expense', data: { amount: '10.00', ...data } })
+  const ids = (c) => alreadyLogged(c, past).map((e) => e.id)
+  assert.deepEqual(ids(card({ date: '2026-01-05', vendor: 'Anyone' })), ['1'], 'the same day')
+  assert.deepEqual(ids(card({ date: '2026-01-07', vendor: 'Home Depot' })), ['1'])
+  assert.deepEqual(ids(card({ date: '2026-01-07', vendor: 'Anyone' })), [])
+  assert.deepEqual(ids(card({ date: '2026-01-20', vendor: 'Home Depot' })), [])
+  assert.deepEqual(ids(card({ date: '', vendor: 'Home Depot' })), [])
+  assert.deepEqual(
+    alreadyLogged(card({ date: '2026-01-05' }), [{ ...past[0], deleting: true }]),
+    [],
+  )
+})
 
-test('what is undecided leaves out what is dealt with or picked, in either import', () => {
-  const rows = [
-    { status: 'new', line: { key: 'a' } },
-    { status: 'maybe', line: { key: 'b' } },
-    { status: 'logged', line: { key: 'c' } },
-    { status: 'left-out', line: { key: 'd' } },
-    { status: 'new', line: { key: 'e' } },
-  ]
-  assert.deepEqual(undecided(rows, new Set(['e'])), ['a', 'b'])
+test('a line logged from before is said to be, and what is undecided leaves it out', () => {
+  const lines = lineKeys([
+    line('2026-03-04', 100, 'A'),
+    line('2026-03-04', 200, 'B'),
+    line('2026-03-04', 300, 'C'),
+    line('2026-03-04', 400, 'D'),
+  ])
+  const rows = classifyLines(lines, 'expense', {
+    done: new Set([lines[0].key]),
+    leftOut: new Set([lines[1].key]),
+  })
+  assert.deepEqual(
+    rows.map((r) => r.status),
+    ['done', 'left-out', 'new', 'new'],
+  )
+  assert.deepEqual(undecided(rows, new Set([lines[3].key])), [lines[2].key])
   const trips = [
     { status: 'maybe', trip: { key: 't1' } },
     { status: 'queued', trip: { key: 't2' } },
   ]
   assert.deepEqual(undecided(trips, new Set()), ['t1'])
 })
-
-// --- the words ----------------------------------------------------------------------------
 
 test('the words name only what the business tracks', () => {
   const invite = (modules) => catchUpWords(modules).invite

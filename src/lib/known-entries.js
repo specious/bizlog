@@ -2,6 +2,7 @@ import { shortId } from './id.js'
 import { listEntries } from './outbox.js'
 import { listBackups } from './backups.js'
 import { loadLedgerCache } from './ledger-cache.js'
+import { listPendingEdits } from './pending-edits.js'
 import { localFilesOf } from './entry-files.js'
 import { hasReceipt } from './receipts.js'
 import { findDuplicateFiles, findDuplicates } from './duplicates.js'
@@ -18,7 +19,8 @@ import { findDuplicateFiles, findDuplicates } from './duplicates.js'
 //   - the receipt backups: every entry this device has sent, with its files.
 // One record per entry (by Entry ID); where more than one place has it, the
 // outbox's is the freshest, then the Ledger's, then the backup's, and the files
-// from any of them are kept.
+// from any of them are kept. A change waiting to be sent is laid over the top;
+// `deleting` and `conflict` mark an entry that shouldn't be added to.
 //
 export async function knownEntries(business) {
   const known = new Map()
@@ -62,7 +64,30 @@ export async function knownEntries(business) {
       files: b.files ?? [],
     })
   }
+  for (const change of await waitingChanges(business.id)) {
+    const entry = known.get(change.entryId)
+    if (!entry) continue
+    if (change.op === 'delete') {
+      entry.deleting = true
+      continue
+    }
+    entry.fields = change.fields
+    entry.conflict = change.status === 'conflict'
+    if (change.files?.length) {
+      entry.hasReceipt = true
+      entry.files = [...entry.files, ...change.files]
+    }
+  }
   return [...known.values()]
+}
+
+// Without them the check is only less exact, so it still runs.
+async function waitingChanges(businessId) {
+  try {
+    return await listPendingEdits(businessId)
+  } catch {
+    return []
+  }
 }
 
 //

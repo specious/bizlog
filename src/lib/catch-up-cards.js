@@ -1,10 +1,40 @@
-import { updateCard } from './catch-up-store.js'
+import { getCard, removeCard, saveCard, updateCard } from './catch-up-store.js'
+import { pairCards, separateCards } from './pairing.js'
 
 //
-// Keeping a card on the Catch up list as it's filled in. Apart from
+// Changing a card on the Catch up list from the Catch up screen: keeping it as
+// it's filled in, and making a receipt's and a statement line's one. Apart from
 // catch-up-store.js so that the app's first load, which only counts the cards,
 // doesn't carry it.
 //
+
+// --- a receipt and its statement line -----------------------------------------------------
+
+//
+// Makes one card of a receipt's and a statement line's (see pairing.js), at
+// `order` in the list. The merged card is written before the other is taken off,
+// so a failure in between leaves a card too many and never one too few. Returns
+// it, or null if either has gone.
+//
+export async function pairStored(receiptId, lineId, { order }) {
+  const receipt = await getCard(receiptId)
+  const line = await getCard(lineId)
+  if (!receipt || !line) return null
+  const merged = pairCards(receipt, line, { order })
+  await saveCard(merged)
+  await removeCard(receipt.id)
+  return merged
+}
+
+// Takes a pairing back. Returns { receipt, line }, or null if there was none.
+export async function separateStored(id) {
+  const merged = await getCard(id)
+  if (!merged?.receipt) return null
+  const cards = separateCards(merged)
+  await saveCard(cards.receipt)
+  await saveCard(cards.line)
+  return cards
+}
 
 // --- keeping a card as it's filled in ------------------------------------------------------
 

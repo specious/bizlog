@@ -81,8 +81,9 @@ function rememberPaymentMethod(id) {
 // category and a date rather than assuming them, doesn't repeat the late-entry
 // note on every card, and leaving it keeps what was typed on the list instead of
 // asking whether to throw it away. Its receipt is shown at the top with the date
-// up beside what else is read off it, and a vendor logged before fills in the
-// rest.
+// up beside what else is read off it, a vendor logged before fills in the rest,
+// and saving asks first when it looks like something on the statement or already
+// logged (see pairing.js).
 //
 export default function ExpenseForm(props) {
   // Editing either a row already in the Sheet (`entry`, from the Ledger or
@@ -126,6 +127,12 @@ export default function ExpenseForm(props) {
   }
   // What history filled in, and for which vendor (see vendorTyped).
   const [fromHistory, setFromHistory] = createSignal(catchUp?.filled ?? null)
+  // What a save turned up that this looks like, the answer given (for one
+  // amount and date), and the statement line it takes in.
+  const [match, setMatch] = createSignal(null)
+  let answered = null
+  let takenLine = null
+  const turnedDown = new Set()
   // A date nobody picked is "today", so a draft from yesterday doesn't carry
   // yesterday's date into an entry that is being logged now.
   const [dateTouched, setDateTouched] = createSignal(Boolean(d?.dateTouched))
@@ -363,6 +370,19 @@ export default function ExpenseForm(props) {
     if (!saving()) catchUp.onNotNow(keepCard())
   }
 
+  async function pickPair(card) {
+    // A file still being prepared isn't kept yet.
+    if (saving() || attachBusy()) return
+    await keepCard()
+    await catchUp.pair.onPick(card)
+  }
+
+  async function separate() {
+    if (saving() || attachBusy()) return
+    await keepCard()
+    await catchUp.onSeparate()
+  }
+
   // A vendor logged before brings its category, payment method and purpose, into
   // whatever is still empty. They're taken back if the name turns out to be
   // someone else's, unless they've been changed since.
@@ -402,11 +422,13 @@ export default function ExpenseForm(props) {
   // True if something looks like this entry and the person should be asked.
   async function askAboutDuplicates(fields) {
     if (dupAcknowledged() || !keyFieldsChanged(fields)) return false
-    const found = await checkForDuplicates(
-      props.business,
-      { type: 'expense', fields },
-      { files: files(), excludeId: ownId() },
-    )
+    const found = (
+      await checkForDuplicates(
+        props.business,
+        { type: 'expense', fields },
+        { files: files(), excludeId: ownId() },
+      )
+    ).filter((m) => !turnedDown.has(m.entry.id))
     if (found.length === 0) return false
     setDuplicates(found)
     return true
@@ -426,7 +448,7 @@ export default function ExpenseForm(props) {
   async function handleSave() {
     if (!valid() || saving()) return
     setSaving(true)
-    const fields = {
+    let fields = {
       date: date(),
       vendor: vendor().trim(),
       amount: amount(),
@@ -438,6 +460,20 @@ export default function ExpenseForm(props) {
       noReceiptReason: noReceiptReason(),
       ...details(),
     }
+
+    // The same purchase as a statement line, or as something logged without a
+    // receipt? Asked once for an amount and date.
+    const asked = `${fields.amount}|${fields.date}`
+    if (catchUp?.findMatch && answered !== asked) {
+      takenLine = null
+      const found = await catchUp.findMatch(fields, files())
+      if (found) {
+        setMatch({ ...found, asked, fields })
+        setSaving(false)
+        return
+      }
+    }
+    if (takenLine) fields = catchUp.withLine(fields, takenLine, { paymentChosen: paymentChosen() })
 
     if (await askAboutDuplicates(fields)) {
       setSaving(false)
@@ -505,6 +541,41 @@ export default function ExpenseForm(props) {
     // A card stays held until the next one replaces it, so a second tap can't
     // log it twice.
     if (!catchUp) setSaving(false)
+    props.onLogged(takenLine)
+  }
+
+  // Yes, it's the line on the statement: saved as one, with what the line adds.
+  function samePurchase() {
+    takenLine = match().card
+    answered = match().asked
+    handleSave()
+  }
+
+  // Not the same: save as it stands, without asking again.
+  function notTheSame() {
+    const found = match()
+    answered = found.asked
+    if (found.type === 'entry') turnedDown.add(found.entry.id)
+    handleSave()
+  }
+
+  // The receipt goes onto the entry that's there, and no new one is made.
+  async function addToEntry() {
+    const { entry, fields } = match()
+    setSaving(true)
+    let how
+    try {
+      how = await catchUp.attach(entry, files(), fields)
+    } catch (err) {
+      setSaving(false)
+      throw err
+    }
+    await saver.clear()
+    showToast(
+      how === 'unsent'
+        ? 'Receipt added to the entry that’s waiting to send'
+        : 'Receipt added — it goes to your Sheet with the next sync',
+    )
     props.onLogged()
   }
 
@@ -598,8 +669,15 @@ export default function ExpenseForm(props) {
         />
       </Show>
       <Show when={catchUp}>
-        <CatchUpBanner catchUp={catchUp} />
+        <CatchUpBanner catchUp={{ ...catchUp, onSeparate: catchUp.onSeparate && separate }} />
         <catchUp.Receipt files={files()} />
+        <Show when={catchUp.pair}>
+          <catchUp.Pairing
+            pair={{ ...catchUp.pair, onPick: pickPair }}
+            amount={amount()}
+            date={date()}
+          />
+        </Show>
       </Show>
       <NumberField
         id="expense-amount"
@@ -972,6 +1050,29 @@ export default function ExpenseForm(props) {
 
       <Show when={catchUp}>
         <CatchUpActions catchUp={catchUp} />
+      </Show>
+
+      <Show when={match()} keyed>
+        {(found) => (
+          <catchUp.Match
+            match={found}
+            onSamePurchase={samePurchase}
+            onAddToEntry={addToEntry}
+            onSeparate={notTheSame}
+            onClose={() => setMatch(null)}
+          />
+        )}
+      </Show>
+
+      <Show when={isEdit}>
+        <button
+          class="btn btn-danger-outline btn-block"
+          type="button"
+          disabled={deleting()}
+          onClick={() => setConfirmingDelete(true)}
+        >
+          {deleting() ? 'Deleting…' : 'Delete entry'}
+        </button>
       </Show>
 
       <Show when={duplicates()}>

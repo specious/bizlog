@@ -4,10 +4,12 @@ import assert from 'node:assert/strict'
 let outbox
 let cache
 let backups
+let edits
 const url = (p) => new URL(`../src/lib/${p}`, import.meta.url).href
 mock.module(url('outbox.js'), { exports: { listEntries: async () => outbox } })
 mock.module(url('ledger-cache.js'), { exports: { loadLedgerCache: async () => cache } })
 mock.module(url('backups.js'), { exports: { listBackups: async () => backups } })
+mock.module(url('pending-edits.js'), { exports: { listPendingEdits: async () => edits } })
 const { checkForDuplicates, knownEntries } = await import('../src/lib/known-entries.js')
 
 const business = { id: 'biz' }
@@ -24,6 +26,7 @@ beforeEach(() => {
   outbox = []
   cache = null
   backups = []
+  edits = []
 })
 
 test('entries are gathered from the outbox, the last Ledger read and the backups, once each', async () => {
@@ -107,6 +110,34 @@ test('the entry being edited is not a duplicate of itself', async () => {
     ),
     [],
   )
+})
+
+test('a change waiting to be sent is how the entry reads, and a waiting file is a receipt', async () => {
+  cache = {
+    entries: [
+      { id: 'cccccccc', type: 'expense', fields: fields(), loggedAt: 't' },
+      { id: 'dddddddd', type: 'expense', fields: fields(), loggedAt: 't' },
+      { id: 'eeeeeeee', type: 'expense', fields: fields(), loggedAt: 't' },
+    ],
+  }
+  edits = [
+    {
+      entryId: 'cccccccc',
+      op: 'update',
+      status: 'pending',
+      fields: fields({ amount: 20 }),
+      files: [bytes(1)],
+    },
+    { entryId: 'dddddddd', op: 'delete', status: 'pending', fields: null, files: [] },
+    { entryId: 'eeeeeeee', op: 'update', status: 'conflict', fields: fields(), files: [] },
+  ]
+  const byId = Object.fromEntries((await knownEntries(business)).map((e) => [e.id, e]))
+  assert.equal(byId.cccccccc.fields.amount, 20)
+  assert.equal(byId.cccccccc.hasReceipt, true)
+  assert.equal(byId.cccccccc.files.length, 1)
+  assert.equal(byId.dddddddd.deleting, true)
+  assert.equal(byId.dddddddd.fields.amount, 12.5)
+  assert.equal(byId.eeeeeeee.conflict, true)
 })
 
 test('a check that breaks finds nothing rather than stopping the save', async () => {

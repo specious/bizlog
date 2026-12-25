@@ -11,16 +11,17 @@ import { requestPersistentStorage } from './persist-storage.js'
 // person's own choice, and one that can't be stored says so instead of seeming
 // to have been kept.
 //
-// Beside the cards, two small records per statement line the person has dealt
+// Beside the cards, a small record per statement line the person has dealt
 // with, so a second export of an overlapping stretch doesn't ask again:
 //   left out   they chose not to bring it in (not a business purchase)
-// A line that's in the list is found from its card; one that's been saved is
-// found among the entries themselves.
+//   done       a card made from it was saved
+// A line that's in the list is found from its card.
 //
 const store = createStore('bizlog-catchup', 'cards')
 
 const cardKey = (id) => `card:${id}`
 const markKey = (businessId, key) => `left-out:${businessId}:${key}`
+const doneKey = (businessId, key) => `done:${businessId}:${key}`
 
 // How many cards the current business has waiting, for the home screen. Kept by
 // refreshCatchUpCount, which whatever changes the list calls.
@@ -47,6 +48,8 @@ export async function refreshCatchUpCount(businessId) {
 }
 
 export const getCard = (id) => get(cardKey(id), store)
+// Writes a card as it stands, new or not (see catch-up-cards.js).
+export const saveCard = (card) => set(cardKey(card.id), card, store)
 
 //
 // Adds cards. One at a time, so that if storage fills up part-way the ones
@@ -123,8 +126,14 @@ export async function queuedKeys(businessId) {
   return keys
 }
 
-export async function leftOutKeys(businessId) {
-  const prefix = `left-out:${businessId}:`
+export const leftOutKeys = (businessId) => keysAfter(`left-out:${businessId}:`)
+export const doneKeys = (businessId) => keysAfter(`done:${businessId}:`)
+
+export async function markDone(businessId, key) {
+  await set(doneKey(businessId, key), key, store)
+}
+
+async function keysAfter(prefix) {
   return new Set(
     (await all())
       .filter(({ key }) => key.startsWith(prefix))
