@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  undecided,
   cardFromFile,
   cardFromLine,
   cardFromRepeat,
@@ -20,6 +21,7 @@ import {
   suggestFromHistory,
   tripKeys,
 } from '../src/lib/catch-up.js'
+import { catchUpWords } from '../src/lib/modules.js'
 
 const line = (date, cents, description, direction = 'out', n = 1) => ({
   line: n,
@@ -595,4 +597,37 @@ test('a card is called by its vendor, its payer or its route', () => {
     cardTitle({ kind: 'mileage', data: {}, origin: { label: 'Every Tuesday' } }),
     'Every Tuesday',
   )
+})
+
+// --- leaving lines out --------------------------------------------------------------------
+
+test('what is undecided leaves out what is dealt with or picked, in either import', () => {
+  const rows = [
+    { status: 'new', line: { key: 'a' } },
+    { status: 'maybe', line: { key: 'b' } },
+    { status: 'logged', line: { key: 'c' } },
+    { status: 'left-out', line: { key: 'd' } },
+    { status: 'new', line: { key: 'e' } },
+  ]
+  assert.deepEqual(undecided(rows, new Set(['e'])), ['a', 'b'])
+  const trips = [
+    { status: 'maybe', trip: { key: 't1' } },
+    { status: 'queued', trip: { key: 't2' } },
+  ]
+  assert.deepEqual(undecided(trips, new Set()), ['t1'])
+})
+
+// --- the words ----------------------------------------------------------------------------
+
+test('the words name only what the business tracks', () => {
+  const invite = (modules) => catchUpWords(modules).invite
+  assert.equal(invite(['expenses']), 'Catching up on older receipts or a statement?')
+  assert.equal(invite(['mileage']), 'Catching up on older trips?')
+  assert.equal(invite(['income']), 'Catching up on an older statement?')
+  assert.equal(invite(['income', 'mileage']), 'Catching up on an older statement or older trips?')
+  assert.equal(
+    invite(['expenses', 'income', 'mileage']),
+    'Catching up on older receipts, a statement or trips?',
+  )
+  assert.equal(catchUpWords(['mileage']).empty, 'Your list is empty. Add trips above to start.')
 })

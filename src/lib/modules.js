@@ -107,3 +107,29 @@ export function visibleTypes(business, presentTypes = []) {
     (type) => type && (on.has(type) || presentTypes.includes(type)),
   )
 }
+
+// --- what there is to catch up on -------------------------------------------------------------
+
+// The words for the way in and for an empty list, naming only what this
+// business tracks.
+export function catchUpWords(modules) {
+  const receipts = modules.includes('expenses')
+  const statement = receipts || modules.includes('income')
+  const trips = modules.includes('mileage')
+  const sources = [receipts && 'receipts', statement && 'a statement', trips && 'trips'].filter(
+    Boolean,
+  )
+  const listed =
+    sources.length > 2
+      ? `${sources.slice(0, -1).join(', ')} or ${sources.at(-1)}`
+      : sources.join(' or ')
+  const older = receipts
+    ? `older ${listed}`
+    : statement
+      ? `an older statement${trips ? ' or older trips' : ''}`
+      : 'older trips'
+  return {
+    invite: `Catching up on ${older}?`,
+    empty: `Your list is empty. Add ${listed} above to start.`,
+  }
+}

@@ -119,6 +119,18 @@ export function classifyLines(
   })
 }
 
+//
+// The keys of the rows (statement lines or log rows) still to be decided about:
+// not on the list, logged or left out already, and not picked now. What "I've
+// been through the rest" leaves out, and what it says the number of.
+//
+export function undecided(rows, picked) {
+  return rows
+    .filter((r) => r.status === 'new' || r.status === 'maybe')
+    .map((r) => (r.line ?? r.trip).key)
+    .filter((key) => !picked.has(key))
+}
+
 // --- building cards ---------------------------------------------------------------------
 
 const amountText = (cents) => (cents / 100).toFixed(2)

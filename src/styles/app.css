@@ -5012,6 +5012,20 @@ button.att-preview:not(:disabled):active .att-tile {
   gap: 8px;
 }
 
+/* The button under a long list of lines to tick stays in sight at every width
+   (an entry form's Save only does on a phone). */
+@media (min-width: 720px) {
+  .import-bar {
+    position: sticky;
+    bottom: -28px;
+    z-index: 3;
+    margin: 0 -28px -28px;
+    padding: 12px 28px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+}
+
 .save-note {
   margin: 0;
   font-size: 13px;

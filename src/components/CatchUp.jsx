@@ -10,7 +10,7 @@ import CrashNotice from './CrashNotice.jsx'
 import Sheet from './Sheet.jsx'
 import Icon from './Icon.jsx'
 import { activeBusiness, showToast } from '../lib/store.js'
-import { enabledModules } from '../lib/modules.js'
+import { catchUpWords, enabledModules } from '../lib/modules.js'
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from '../lib/categories.js'
 import { INCOME_KINDS } from '../lib/income.js'
 import { makeId } from '../lib/id.js'
@@ -288,7 +288,11 @@ export default function CatchUp(props) {
       // Taken off "left out" now they're on the list; the others are remembered.
       await unmarkLeftOut(biz.id, unmark)
       await markLeftOut(biz.id, leftOut)
-      showToast(`Added ${fresh.length} ${fresh.length === 1 ? 'line' : 'lines'} to your list`)
+      showToast(
+        fresh.length > 0
+          ? `Added ${fresh.length} ${fresh.length === 1 ? 'line' : 'lines'} to your list`
+          : `Left out ${leftOut.length} ${leftOut.length === 1 ? 'line' : 'lines'}`,
+      )
     } catch (err) {
       showToast(err.message, 'error')
       await refresh()
@@ -374,15 +378,20 @@ export default function CatchUp(props) {
   async function addTrips({ trips, leftOut, unmark, name }) {
     const biz = business()
     try {
-      await addMade(
-        (order, now) =>
-          trips.map((trip, i) =>
-            cardFromTrip({ trip, businessId: biz.id, name, id: makeId(), order: order + i, now }),
-          ),
-        'trip',
-      )
+      if (trips.length > 0) {
+        await addMade(
+          (order, now) =>
+            trips.map((trip, i) =>
+              cardFromTrip({ trip, businessId: biz.id, name, id: makeId(), order: order + i, now }),
+            ),
+          'trip',
+        )
+      }
       await unmarkLeftOut(biz.id, unmark)
       await markLeftOut(biz.id, leftOut)
+      if (trips.length === 0) {
+        showToast(`Left out ${leftOut.length} ${leftOut.length === 1 ? 'trip' : 'trips'}`)
+      }
     } catch (err) {
       showToast(err.message, 'error')
       await refresh()
@@ -574,6 +583,7 @@ export default function CatchUp(props) {
   // Catch up makes expenses, income and trips; a business that tracks none of them
   // has nothing for it to do.
   const available = () => moneyOn() || mileageOn()
+  const words = () => catchUpWords(modules())
 
   return (
     <main class="catchup">
@@ -755,9 +765,7 @@ export default function CatchUp(props) {
       </Show>
 
       <Show when={cards() !== null && count() === 0 && !busy()}>
-        <p class="hint catchup-empty">
-          Your list is empty. Add receipts or a statement above to start.
-        </p>
+        <p class="hint catchup-empty">{words().empty}</p>
       </Show>
 
       <ErrorBoundary

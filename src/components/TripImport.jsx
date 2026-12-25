@@ -1,10 +1,10 @@
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
 import ChipGroup from './ChipGroup.jsx'
 import ColumnPickers from './ColumnPickers.jsx'
 import FieldLabel from './FieldLabel.jsx'
 import Icon from './Icon.jsx'
-import { classifyTrips, tripKeys } from '../lib/catch-up.js'
+import { classifyTrips, tripKeys, undecided } from '../lib/catch-up.js'
 import { formatDateShort, formatMiles } from '../lib/format.js'
 import { readTrips } from '../lib/trip-csv.js'
 
@@ -39,8 +39,8 @@ const COLUMN_ROLES = [
 // the drives that were for the business, before any of them becomes a card to
 // finish. The same shape as a statement's lines (see StatementImport.jsx): what
 // the file says is guessed and can be changed, each row is marked with what's
-// known about it, rows dealt with before are tucked away, and only the rows that
-// were shown and not ticked are remembered as left out.
+// known about it, rows dealt with before are tucked away, and unticked rows are
+// left out only when the person says so.
 //
 // A file that says which drives were business and which personal is believed
 // only so far as to start with those ticked; nothing else is, and every row can
@@ -60,8 +60,7 @@ export default function TripImport(props) {
   const [adding, setAdding] = createSignal(false)
   const [showDealt, setShowDealt] = createSignal(false)
   const [showColumns, setShowColumns] = createSignal(false)
-  // The rows that have been drawn: the only ones that can have been seen.
-  const seen = new Set()
+  const [leaveRest, setLeaveRest] = createSignal(false)
 
   const read = createMemo(() =>
     readTrips(props.file.text, {
@@ -72,15 +71,16 @@ export default function TripImport(props) {
   const keyed = createMemo(() => (read().ok ? tripKeys(read().trips) : []))
 
   // Where the file says a drive was for the business, those start ticked.
-  const [chosen, setChosen] = createSignal(
-    new Set(
-      read().hasCategory
-        ? keyed()
-            .filter((t) => t.business === true)
-            .map((t) => t.key)
-        : [],
-    ),
+  const startTicked = new Set(
+    read().hasCategory
+      ? keyed()
+          .filter((t) => t.business === true)
+          .map((t) => t.key)
+      : [],
   )
+  const [chosen, setChosen] = createSignal(startTicked)
+  const ticksChanged = () =>
+    chosen().size !== startTicked.size || [...chosen()].some((key) => !startTicked.has(key))
 
   const span = createMemo(() => {
     const trips = keyed()
@@ -106,9 +106,6 @@ export default function TripImport(props) {
       )
   })
   const rendered = createMemo(() => visible().slice(0, shown()))
-  createEffect(() => {
-    for (const r of rendered()) seen.add(r.trip.key)
-  })
 
   const isChosen = (key) => chosen().has(key)
   function toggle(key) {
@@ -143,21 +140,17 @@ export default function TripImport(props) {
   )
   const pickedMiles = () => picked().reduce((sum, t) => sum + t.miles, 0)
 
-  const toLeaveOut = () => {
-    const keys = new Set(picked().map((t) => t.key))
-    return rows()
-      .filter((r) => r.status !== 'queued' && r.status !== 'logged')
-      .filter((r) => seen.has(r.trip.key) && !keys.has(r.trip.key))
-      .map((r) => r.trip.key)
-  }
+  const rest = createMemo(() => undecided(rows(), new Set(picked().map((t) => t.key))))
+  const leaving = () => (leaveRest() ? rest() : [])
+  const ready = () => picked().length > 0 || leaving().length > 0
 
   async function add() {
-    if (adding() || picked().length === 0) return
+    if (adding() || !ready()) return
     setAdding(true)
     try {
       await props.onAdd({
         trips: picked(),
-        leftOut: toLeaveOut(),
+        leftOut: leaving(),
         unmark: picked().map((t) => t.key),
         name: props.file.name,
       })
@@ -170,7 +163,11 @@ export default function TripImport(props) {
   const setColumn = (role, index) => setColumns({ ...(columns() ?? read().columns), [role]: index })
 
   return (
-    <Sheet title="Import a trip log" onClose={props.onClose}>
+    <Sheet
+      title="Import a trip log"
+      dirty={!adding() && (ticksChanged() || leaveRest())}
+      onClose={props.onClose}
+    >
       <p class="hint">
         <strong>{props.file.name}</strong>
         <Show when={read().ok}>
@@ -386,22 +383,40 @@ export default function TripImport(props) {
           <span>
             Each trip you add still opens as a card to check, where you can add the business purpose
             (the IRS asks why you made each drive) and fix anything the file got wrong. Drives you
-            don’t tick aren’t added, and Bizlog remembers that you left them out.
+            don’t tick aren’t added, and are offered again next time unless you leave them out
+            below.
           </span>
         </p>
 
-        <button
-          type="button"
-          class="btn btn-primary btn-block"
-          disabled={picked().length === 0 || adding()}
-          onClick={add}
-        >
-          {adding()
-            ? 'Adding…'
-            : picked().length === 0
-              ? 'Tick the trips for your business'
-              : `Add ${picked().length} ${picked().length === 1 ? 'trip' : 'trips'} to my list · ${formatMiles(pickedMiles())}`}
-        </button>
+        <div class="save-bar import-bar">
+          <Show when={rest().length > 0}>
+            <label class="repair-check">
+              <input
+                type="checkbox"
+                checked={leaveRest()}
+                onChange={(e) => setLeaveRest(e.currentTarget.checked)}
+              />
+              <span>
+                Leave out the {rest().length} unticked {rest().length === 1 ? 'trip' : 'trips'}, so{' '}
+                {rest().length === 1 ? 'it isn’t' : 'they aren’t'} asked about again
+              </span>
+            </label>
+          </Show>
+          <button
+            type="button"
+            class="btn btn-primary btn-block"
+            disabled={!ready() || adding()}
+            onClick={add}
+          >
+            {adding()
+              ? 'Adding…'
+              : picked().length > 0
+                ? `Add ${picked().length} ${picked().length === 1 ? 'trip' : 'trips'} to my list · ${formatMiles(pickedMiles())}`
+                : leaving().length > 0
+                  ? `Leave out ${leaving().length} ${leaving().length === 1 ? 'trip' : 'trips'}`
+                  : 'Tick the trips for your business'}
+          </button>
+        </div>
       </Show>
     </Sheet>
   )

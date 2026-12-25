@@ -544,6 +544,8 @@ Export it from your bank's or card's website as CSV. Bizlog works out which colu
 
 Then you tick the lines that were for the business. Nothing is ticked to begin with. You can search ("Home Depot") and tick everything that matches, and money coming in can become income. Each ticked line becomes a card with its date and amount and the bank's own wording (kept in Notes) filled in.
 
+A line you don't tick is offered again next time, so you can go through a statement a few names at a time. Once you're done with it, tick **Leave out the unticked lines** and they won't be asked about again.
+
 A statement shows that you paid, not what it was for, so each card still asks for the business purpose. Lines that look already logged, are already on the list, or were left out of an earlier import are marked and tucked away, so a second statement that overlaps the first shows only what's new. The check is the amount and a date close by, so the same purchase under two names shows as "same amount on…" and is left for you to judge.
 
 ### A mileage log

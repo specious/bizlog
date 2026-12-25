@@ -125,7 +125,14 @@ export default function RepeatTrip(props) {
   }
 
   return (
-    <Sheet title="Repeat a trip" onClose={props.onClose}>
+    <Sheet
+      title="Repeat a trip"
+      dirty={
+        !adding() &&
+        (weekdays().length > 0 || [from(), to(), purpose(), miles(), vehicle()].some(Boolean))
+      }
+      onClose={props.onClose}
+    >
       <p class="hint">
         For a drive you made again and again: say what it was once, choose how often, and tick the
         dates you made it.
@@ -338,18 +345,20 @@ export default function RepeatTrip(props) {
         </ul>
       </Show>
 
-      <button
-        type="button"
-        class="btn btn-primary btn-block"
-        disabled={!ready() || adding()}
-        onClick={add}
-      >
-        {adding()
-          ? 'Adding…'
-          : picked().length === 0
-            ? 'Tick the dates you made the drive'
-            : `Add ${picked().length} ${picked().length === 1 ? 'trip' : 'trips'} to my list`}
-      </button>
+      <div class="save-bar import-bar">
+        <button
+          type="button"
+          class="btn btn-primary btn-block"
+          disabled={!ready() || adding()}
+          onClick={add}
+        >
+          {adding()
+            ? 'Adding…'
+            : picked().length === 0
+              ? 'Tick the dates you made the drive'
+              : `Add ${picked().length} ${picked().length === 1 ? 'trip' : 'trips'} to my list`}
+        </button>
+      </div>
     </Sheet>
   )
 }

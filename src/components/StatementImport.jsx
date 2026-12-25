@@ -1,11 +1,11 @@
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import Sheet from './Sheet.jsx'
 import ChipGroup from './ChipGroup.jsx'
 import ColumnPickers from './ColumnPickers.jsx'
 import FieldLabel from './FieldLabel.jsx'
 import Icon from './Icon.jsx'
 import { PAYMENT_METHODS } from '../lib/categories.js'
-import { classifyLines, lineKeys } from '../lib/catch-up.js'
+import { classifyLines, lineKeys, undecided } from '../lib/catch-up.js'
 import { formatDateShort, formatMoney } from '../lib/format.js'
 import { readStatement } from '../lib/statement-csv.js'
 
@@ -58,12 +58,13 @@ const SIGN_OPTIONS = [
 //
 // Each line is marked with what's already known about it, as information and not
 // as a rule: one that looks already logged, one that's already on the list, one
-// left out of an earlier import. Any of them can still be ticked. A second
-// export that overlaps the first shows only what's new, so nothing is asked twice;
-// the rest is one tap away. What's remembered as left out is only what was shown
-// and not ticked when lines were added, never what the person didn't get to see.
+// left out from an earlier import. Any of them can still be ticked. A
+// second export that overlaps the first shows only what's new; the rest is one
+// tap away. A line is left out only when the person says so: an unticked one is
+// offered again otherwise, since a statement is often gone through a few names
+// at a time.
 //
-// props: statement { name, text }, known (entries this device knows), queued and
+// props: statement { name, text }, known (entries this device knows), queued,
 // leftOut (sets of line keys), business, onAdd({ lines, leftOut, unmark,
 // paymentId, statement }), onClose.
 //
@@ -80,9 +81,13 @@ export default function StatementImport(props) {
   const [adding, setAdding] = createSignal(false)
   const [showColumns, setShowColumns] = createSignal(false)
   const [showDealt, setShowDealt] = createSignal(false)
-  // The lines that have been drawn on the screen: the only ones that can have
-  // been seen, and so the only ones to remember as left out.
-  const seen = new Set()
+  const [leaveRest, setLeaveRest] = createSignal(false)
+  // Which of money out and in has been looked at: only those can be left out.
+  const [sides, setSides] = createSignal(new Set([direction()]))
+  const showSide = (side) => {
+    setDirection(side)
+    setSides((seen) => new Set([...seen, side]))
+  }
 
   const read = createMemo(() =>
     readStatement(props.statement.text, {
@@ -103,18 +108,23 @@ export default function StatementImport(props) {
   const inRange = createMemo(() =>
     keyed().filter((l) => l.date >= rangeFrom() && l.date <= rangeTo()),
   )
+  const dealtWith = () => ({
+    known: props.known,
+    queued: props.queued,
+    leftOut: props.leftOut,
+  })
   const out = createMemo(() =>
     classifyLines(
       inRange().filter((l) => l.direction === 'out'),
       'expense',
-      { known: props.known, queued: props.queued, leftOut: props.leftOut },
+      dealtWith(),
     ),
   )
   const into = createMemo(() =>
     classifyLines(
       inRange().filter((l) => l.direction === 'in'),
       'income',
-      { known: props.known, queued: props.queued, leftOut: props.leftOut },
+      dealtWith(),
     ),
   )
   const incomeOn = () => props.modules.includes('income')
@@ -122,7 +132,7 @@ export default function StatementImport(props) {
   const side = () => (direction() === 'out' ? out() : into())
 
   // Lines dealt with before are tucked away unless asked for.
-  const dealt = (r) => r.status === 'logged' || r.status === 'queued' || r.status === 'left-out'
+  const dealt = (r) => r.status !== 'new' && r.status !== 'maybe'
   const dealtCount = () => side().filter(dealt).length
   const visible = createMemo(() => {
     const q = query().trim().toLowerCase()
@@ -131,9 +141,6 @@ export default function StatementImport(props) {
       .filter((r) => !q || r.line.description.toLowerCase().includes(q))
   })
   const rendered = createMemo(() => visible().slice(0, shown()))
-  createEffect(() => {
-    for (const r of rendered()) seen.add(r.line.key)
-  })
 
   const isChosen = (key) => chosen().has(key)
   function toggle(key) {
@@ -173,23 +180,27 @@ export default function StatementImport(props) {
   const pickedOut = () => picked().filter((l) => l.direction === 'out').length
   const pickedIn = () => picked().length - pickedOut()
 
-  // Lines that were shown and not ticked: remembered as left out, so the next
-  // import doesn't ask about them again.
-  const toLeaveOut = () => {
-    const keys = new Set(picked().map((l) => l.key))
-    return [...out(), ...into()]
-      .filter((r) => r.status !== 'queued' && r.status !== 'logged')
-      .filter((r) => seen.has(r.line.key) && !keys.has(r.line.key))
-      .map((r) => r.line.key)
-  }
+  // The lines still undecided, on the sides looked at: what "leave out the
+  // rest" covers.
+  const rest = createMemo(() =>
+    undecided(
+      [
+        ...(sides().has('out') && expensesOn() ? out() : []),
+        ...(sides().has('in') && incomeOn() ? into() : []),
+      ],
+      new Set(picked().map((l) => l.key)),
+    ),
+  )
+  const leaving = () => (leaveRest() ? rest() : [])
+  const ready = () => picked().length > 0 || leaving().length > 0
 
   async function add() {
-    if (adding() || picked().length === 0) return
+    if (adding() || !ready()) return
     setAdding(true)
     try {
       await props.onAdd({
         lines: picked(),
-        leftOut: toLeaveOut(),
+        leftOut: leaving(),
         unmark: picked().map((l) => l.key),
         paymentId: paymentId(),
         statement: props.statement.name,
@@ -205,7 +216,11 @@ export default function StatementImport(props) {
   const countOf = (rows) => rows.length
 
   return (
-    <Sheet title="Import a statement" onClose={props.onClose}>
+    <Sheet
+      title="Import a statement"
+      dirty={!adding() && (chosen().size > 0 || leaveRest())}
+      onClose={props.onClose}
+    >
       <p class="hint">
         <strong>{props.statement.name}</strong>
         <Show when={read().ok}>
@@ -286,7 +301,7 @@ export default function StatementImport(props) {
             class="statement-tab"
             classList={{ 'is-active': direction() === 'out' }}
             disabled={!expensesOn()}
-            onClick={() => setDirection('out')}
+            onClick={() => showSide('out')}
           >
             Money out ({countOf(out())})
           </button>
@@ -297,7 +312,7 @@ export default function StatementImport(props) {
             class="statement-tab"
             classList={{ 'is-active': direction() === 'in' }}
             disabled={!incomeOn()}
-            onClick={() => setDirection('in')}
+            onClick={() => showSide('in')}
           >
             Money in ({countOf(into())})
           </button>
@@ -442,24 +457,43 @@ export default function StatementImport(props) {
           <span>
             A statement shows that you paid, not what it was for, so each line you add still asks
             for its business purpose — and a receipt, where the IRS asks for one. Lines you don’t
-            tick aren’t added, and Bizlog remembers that you left them out.
+            tick aren’t added, and are offered again next time unless you leave them out below.
           </span>
         </p>
 
-        <button
-          type="button"
-          class="btn btn-primary btn-block"
-          disabled={picked().length === 0 || adding()}
-          onClick={add}
-        >
-          {adding()
-            ? 'Adding…'
-            : picked().length === 0
-              ? 'Tick the lines for your business'
-              : `Add ${picked().length} ${picked().length === 1 ? 'line' : 'lines'} to my list${
-                  pickedOut() > 0 && pickedIn() > 0 ? ` (${pickedOut()} out, ${pickedIn()} in)` : ''
-                }`}
-        </button>
+        <div class="save-bar import-bar">
+          <Show when={rest().length > 0}>
+            <label class="repair-check">
+              <input
+                type="checkbox"
+                checked={leaveRest()}
+                onChange={(e) => setLeaveRest(e.currentTarget.checked)}
+              />
+              <span>
+                Leave out the {rest().length} unticked {rest().length === 1 ? 'line' : 'lines'}, so{' '}
+                {rest().length === 1 ? 'it isn’t' : 'they aren’t'} asked about again
+              </span>
+            </label>
+          </Show>
+          <button
+            type="button"
+            class="btn btn-primary btn-block"
+            disabled={!ready() || adding()}
+            onClick={add}
+          >
+            {adding()
+              ? 'Adding…'
+              : picked().length > 0
+                ? `Add ${picked().length} ${picked().length === 1 ? 'line' : 'lines'} to my list${
+                    pickedOut() > 0 && pickedIn() > 0
+                      ? ` (${pickedOut()} out, ${pickedIn()} in)`
+                      : ''
+                  }`
+                : leaving().length > 0
+                  ? `Leave out ${leaving().length} ${leaving().length === 1 ? 'line' : 'lines'}`
+                  : 'Tick the lines for your business'}
+          </button>
+        </div>
       </Show>
     </Sheet>
   )

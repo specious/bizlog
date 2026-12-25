@@ -1,7 +1,7 @@
 import { createEffect, on, Show } from 'solid-js'
 import Icon from './Icon.jsx'
 import { activeBusiness } from '../lib/store.js'
-import { enabledModules } from '../lib/modules.js'
+import { catchUpWords, enabledModules } from '../lib/modules.js'
 import { catchUpCount, refreshCatchUpCount } from '../lib/catch-up-store.js'
 
 //
@@ -30,7 +30,7 @@ export default function CatchUpInvite(props) {
         when={catchUpCount() > 0}
         fallback={
           <button type="button" class="text-btn catchup-link" onClick={props.onOpen}>
-            Catching up on older receipts or a statement?
+            {catchUpWords(enabledModules(business())).invite}
           </button>
         }
       >
